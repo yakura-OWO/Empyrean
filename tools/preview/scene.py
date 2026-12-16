@@ -1,0 +1,206 @@
+"""Procedural test worlds (blocks, light map, mesh) and a hand-painted 16px atlas. No game assets involved."""
+import numpy as np
+
+T = {n: k for k, n in enumerate("""grass_top grass_side dirt stone sand log log_top leaves planks glass water cobble torch glowstone tallgrass flower
+ iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl""".split())}
+
+def atlas():
+    rng = np.random.default_rng(3)
+    a = np.zeros((256, 256, 4), np.float32)
+    def put(name, img):
+        k = T[name]; y, x = divmod(k, 16); a[y*16:y*16+16, x*16:x*16+16] = img
+    def noisy(rgb, amt=.10, lev=4):
+        n = np.floor(rng.random((16, 16)) * lev) / (lev - 1) - .5
+        return np.dstack([np.clip(np.array(rgb)[None, None] * (1 + n[..., None] * amt * 2), 0, 1), np.ones((16, 16))])
+    put("grass_top", noisy((.60, .60, .60), .16)); put("dirt", noisy((.52, .37, .26), .14)); put("stone", noisy((.49, .49, .49), .07)); put("sand", noisy((.86, .81, .64), .05))
+    s = noisy((.52, .37, .26), .14); g = noisy((.42, .62, .28), .14); h = rng.integers(2, 5, 16)
+    for c in range(16): s[:h[c], c] = g[:h[c], c]
+    put("grass_side", s)
+    l = noisy((.42, .33, .20), .08); l[:, ::3, :3] *= .78; put("log", l)
+    q = noisy((.70, .56, .34), .05); yy, xx = np.mgrid[:16, :16]; r = np.maximum(abs(xx-7.5), abs(yy-7.5)).astype(int); q[(r % 2) == 1, :3] *= .85; put("log_top", q)
+    lv = noisy((.55, .55, .55), .35); lv[..., 3] = rng.random((16, 16)) > .24; put("leaves", lv)
+    pl = noisy((.66, .52, .32), .06); pl[3::4, :, :3] *= .62; pl[0:4, 5, :3] *= .7; pl[8:12, 11, :3] *= .7; put("planks", pl)
+    gl = np.zeros((16, 16, 4)); gl[..., :3] = (.85, .95, 1); gl[0, :, 3] = gl[:, 0, 3] = gl[-1, :, 3] = gl[:, -1, 3] = 1; put("glass", gl)
+    w = noisy((.75, .75, .75), .05); w[..., 3] = .7; put("water", w)
+    co = noisy((.50, .50, .50), .12); m = ((xx + (yy // 5) * 3) % 6 == 0) | (yy % 5 == 0); co[m, :3] *= .6; put("cobble", co); put("brick", co)
+    t = np.zeros((16, 16, 4)); t[6:, 7:9] = (.45, .33, .18, 1); t[6:8, 7:9] = (1, .85, .45, 1); t[6, 7:9] = (1, 1, .8, 1); put("torch", t)
+    so = t.copy(); so[6:8, 7:9] = (.35, .9, .95, 1); so[6, 7:9] = (.8, 1, 1, 1); put("soul", so)
+    gs = noisy((.80, .60, .33), .3); gs[rng.random((16, 16)) > .6] = (1, .88, .58, 1); put("glowstone", gs)
+    tg = np.zeros((16, 16, 4))
+    for c in range(16):
+        hh = rng.integers(3, 15) if c % 2 else rng.integers(0, 8); tg[16-hh:, c] = (*(np.array((.60,)*3) * rng.uniform(.75, 1.15)), 1)
+    put("tallgrass", tg)
+    fl = np.zeros((16, 16, 4)); fl[8:, 7] = (.25, .5, .15, 1); fl[4:8, 5:10] = (.85, .12, .10, 1); fl[5:7, 6:9] = (.95, .25, .12, 1); put("flower", fl)
+    ir = noisy((.86, .86, .86), .03); ir[::5, :, :3] *= .9; put("iron", ir); go = noisy((.98, .82, .28), .06); put("gold", go)
+    nr = noisy((.44, .17, .17), .25); put("netherrack", nr); la = noisy((.95, .42, .08), .25, 6); put("lava", la); put("end_stone", noisy((.86, .88, .64), .08))
+    put("obsidian", noisy((.07, .05, .12), .4)); put("redstone", noisy((.72, .08, .04), .25)); put("white", noisy((.82, .84, .85), .01)); put("snow", noisy((.94, .97, .99), .02))
+    for n, c in (("red_glass", (.75, .12, .10)), ("blue_glass", (.12, .18, .80))):
+        g2 = np.zeros((16, 16, 4)); g2[..., :3] = c; g2[..., 3] = .45; g2[0] = g2[-1] = (*c, .8); g2[:, 0] = g2[:, -1] = (*c, .8); put(n, g2)
+    put("lantern", noisy((1, .78, .42), .1))
+    b = noisy((.58, .30, .25), .10); m = (yy % 4 == 3) | ((xx + (yy // 4 % 2) * 4) % 8 == 7); b[m] = (.62, .58, .54, 1); put("bricks", b)
+    put("verdant", noisy((.82, .97, .84), .05)); put("pearl", noisy((.97, .90, .96), .05))
+    return (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
+
+# block: (shader id, top, side, bottom, kind, light)   kind: 0 cube 1 cutout cube 2 cross 3 torch 4 translucent
+G = "grass"
+BL = [None,
+  ("stone", 0, "stone", "stone", 0, 0), ("grass", 0, "grass_top", "grass_side", 0, 0), ("dirt", 0, "dirt", "dirt", 0, 0), ("sand", 75, "sand", "sand", 0, 0),
+  ("water", 10, "water", "water", 4, 0), ("log", 0, "log_top", "log", 0, 0), ("leaves", 50, "leaves", "leaves", 1, 0), ("planks", 78, "planks", "planks", 0, 0),
+  ("glass", 36, "glass", "glass", 4, 0), ("cobble", 0, "cobble", "cobble", 0, 0), ("torch", 100, "torch", "torch", 3, 14), ("glowstone", 103, "glowstone", "glowstone", 0, 15),
+  ("tallgrass", 51, "tallgrass", "tallgrass", 2, 0), ("flower", 51, "flower", "flower", 2, 0), ("iron", 70, "iron", "iron", 0, 0), ("gold", 71, "gold", "gold", 0, 0),
+  ("netherrack", 0, "netherrack", "netherrack", 0, 0), ("lava", 105, "lava", "lava", 0, 15), ("end_stone", 0, "end_stone", "end_stone", 0, 0), ("obsidian", 77, "obsidian", "obsidian", 0, 0),
+  ("soul", 101, "soul", "soul", 3, 10), ("redstone", 102, "redstone", "redstone", 0, 9), ("white", 74, "white", "white", 0, 0), ("red_glass", 34, "red_glass", "red_glass", 4, 0),
+  ("blue_glass", 31, "blue_glass", "blue_glass", 4, 0), ("snow", 76, "snow", "snow", 0, 0), ("bricks", 0, "bricks", "bricks", 0, 0),
+  ("verdant", 110, "verdant", "verdant", 0, 15), ("pearl", 111, "pearl", "pearl", 0, 15)]
+N = {b[0]: k for k, b in enumerate(BL) if b}
+kind = np.array([9] + [b[4] for b in BL[1:]]); opaque = kind == 0
+
+def fractal(n, f0, octv, seed):
+    rng = np.random.default_rng(seed); out = np.zeros((n, n)); x = np.arange(n) / n
+    for o in range(octv):
+        f = f0 * 2 ** o; g = rng.random((f + 2, f + 2)); u = x * f; i = u.astype(int); t = u - i; t = t * t * (3 - 2 * t)
+        a = g[np.ix_(i, i)]; b = g[np.ix_(i + 1, i)]; c = g[np.ix_(i, i + 1)]; d = g[np.ix_(i + 1, i + 1)]; tx, tz = t[:, None], t[None]
+        out += (a * (1 - tx) * (1 - tz) + b * tx * (1 - tz) + c * (1 - tx) * tz + d * tx * tz) * .5 ** o
+    return (out - out.min()) / (out.max() - out.min())
+
+def tree(w, x, y, z, rng):
+    h = rng.integers(4, 7)
+    for dy in range(h - 2, h + 2):
+        r = 2 if dy < h else 1
+        for dx in range(-r, r + 1):
+            for dz in range(-r, r + 1):
+                if abs(dx) == r and abs(dz) == r and rng.random() < .6: continue
+                if w[x+dx, y+dy, z+dz] == 0: w[x+dx, y+dy, z+dz] = N["leaves"]
+    w[x, y:y+h, z] = N["log"]
+
+def overworld():
+    S, H = 224, 128; w = np.zeros((S, H, S), np.uint8); rng = np.random.default_rng(5)
+    f = fractal(S, 3, 6, 11); m = fractal(S, 2, 5, 4); xx, zz = np.mgrid[:S, :S]
+    h = 56 + f * 14 + np.clip(m - .55, 0, 1) ** 1.3 * 130
+    lake = np.exp(-(((xx - 118) / 40.) ** 2 + ((zz - 92) / 30.) ** 2)); h -= lake * 16
+    hut = np.exp(-(((xx - 92) / 13.) ** 2 + ((zz - 132) / 13.) ** 4)); h = h * (1 - hut) + 65 * hut
+    h = h.astype(int)
+    yy = np.arange(H)[None, :, None]; hh = h[:, None, :]
+    w[np.broadcast_to(yy < hh - 3, w.shape)] = N["stone"]; w[np.broadcast_to((yy >= hh - 3) & (yy < hh), w.shape)] = N["dirt"]
+    top = np.broadcast_to(yy == hh, w.shape); hb = np.broadcast_to(hh, w.shape)
+    w[top & (hb >= 64)] = N["grass"]; w[np.broadcast_to((yy <= hh) & (yy > hh - 3), w.shape) & (hb < 64)] = N["sand"]
+    w[top & (hb > 92)] = N["stone"]; w[top & (hb > 102)] = N["snow"]
+    w[(w == 0) & np.broadcast_to(yy <= 62, w.shape)] = N["water"]
+    for _ in range(330):
+        x, z = rng.integers(6, S - 6, 2)
+        if 64 <= h[x, z] < 90 and not (72 < x < 112 and 112 < z < 152): tree(w, x, h[x, z] + 1, z, rng)
+    for _ in range(9000):
+        x, z = rng.integers(1, S - 1, 2); y = h[x, z] + 1
+        if y < 93 and w[x, y-1, z] == N["grass"] and w[x, y, z] == 0: w[x, y, z] = N["flower"] if rng.random() < .08 else N["tallgrass"]
+    # cottage
+    x0, z0, y0 = 84, 126, 65
+    w[x0-3:x0+14, y0+1:y0+12, z0-3:z0+13] = 0
+    w[x0:x0+11, y0, z0:z0+10] = N["planks"]
+    w[x0:x0+11, y0+1:y0+5, z0:z0+10] = N["bricks"]; w[x0+1:x0+10, y0+1:y0+5, z0+1:z0+9] = 0
+    for c in ((x0, z0), (x0+10, z0), (x0, z0+9), (x0+10, z0+9)): w[c[0], y0+1:y0+5, c[1]] = N["log"]
+    for k in range(6): w[x0-1:x0+12, y0+5+k, z0-1+k:z0+11-k] = N["planks"] if k < 5 else 0
+    for k in range(5): w[x0+1:x0+10, y0+5+k-1 if k else y0+5, z0+1+k:z0+9-k] = 0
+    w[x0+2:x0+4, y0+2:y0+4, z0] = N["glass"]; w[x0+7:x0+9, y0+2:y0+4, z0] = N["red_glass"]; w[x0+10, y0+2:y0+4, z0+3:z0+6] = N["blue_glass"]
+    w[x0+5, y0+1:y0+3, z0] = 0; w[x0+5, y0+1, z0+7] = N["glowstone"]; w[x0+2, y0+1, z0+7] = N["gold"]; w[x0+8, y0+1, z0+7] = N["iron"]
+    w[x0+4, y0+2, z0-1] = N["torch"]; w[x0+6, y0+2, z0-1] = N["torch"]; w[x0-3, y0+1, z0-2] = N["soul"]
+    for k, n in enumerate(("soul", "torch", "soul", "torch")): w[x0+2+k*6, y0+1, z0-7] = N[n] if w[x0+2+k*6, y0+1, z0-7] == 0 else w[x0+2+k*6, y0+1, z0-7]
+    # material row on its own sand bar
+    for x in range(65, 86):
+        for z in range(113, 123): w[x, 50:64, z] = N["sand"]; w[x, 64:, z] = 0; h[x, z] = 63
+    for k, n in enumerate(("gold", "iron", "white", "obsidian", "redstone", "verdant", "pearl", "glowstone")):
+        x, z = 68 + k * 2, 118; y = h[x, z] + 1; w[x, y:y+2, z] = N[n]; w[x, y+2:y+6, z] = 0
+    return w
+
+def nether():
+    S, H = 128, 96; w = np.full((S, H, S), N["netherrack"], np.uint8); rng = np.random.default_rng(2)
+    f = fractal(S, 3, 5, 3); c = fractal(S, 3, 5, 9); fl = (24 + f * 22).astype(int); ce = (62 + c * 22).astype(int)
+    for x in range(S):
+        for z in range(S): w[x, fl[x, z]:ce[x, z], z] = 0; w[x, 2:33, z][w[x, 2:33, z] == 0] = N["lava"]
+    for _ in range(60):
+        x, z = rng.integers(4, S-4, 2); y = ce[x, z]
+        if y < H - 2: w[x-1:x+1, y-rng.integers(1, 4):y, z-1:z+1] = N["glowstone"]
+    for x, z, n in ((60, 70, "soul"), (66, 76, "soul"), (58, 64, "torch")): w[x, fl[x, z] if fl[x, z] > 33 else 33, z] = N[n]
+    return w
+
+def end():
+    S, H = 160, 96; w = np.zeros((S, H, S), np.uint8); f = fractal(S, 4, 5, 8); xx, zz = np.mgrid[:S, :S]
+    r = np.hypot(xx - 80, zz - 80); t = (56 + f * 7 - np.clip(r - 52, 0, 99) * .35).astype(int); b = (56 - np.clip(58 - r, 0, 99) * .5 - f * 6).astype(int)
+    for x in range(S):
+        for z in range(S):
+            if t[x, z] > b[x, z] and r[x, z] < 66: w[x, b[x, z]:t[x, z], z] = N["end_stone"]
+    for k in range(8):
+        a = k / 8 * 6.283; cx, cz = int(80 + 36 * np.cos(a)), int(80 + 36 * np.sin(a)); m = np.hypot(xx - cx, zz - cz) < 3.2
+        
+        for y in range(50, 72 + k * 2): w[:, y][m] = N["obsidian"]
+        w[cx, 72 + k * 2, cz] = N["pearl"]
+    return w
+
+def light(w, has_sky=True):
+    op = opaque[w]; trans = ~op; H = w.shape[1]
+    sky = np.zeros(w.shape, np.int8); blk = np.array([0] + [b[5] for b in BL[1:]], np.int8)[w]
+    if has_sky:
+        col = np.cumprod(trans[:, ::-1], 1)[:, ::-1].astype(bool)
+        wat = np.cumsum(((w == N["water"]) | (w == N["leaves"]))[:, ::-1], 1)[:, ::-1]
+        sky = np.where(col, np.clip(15 - wat, 0, 15), 0).astype(np.int8)
+    for L in (sky, blk):
+        for _ in range(15):
+            n = np.zeros_like(L)
+            for ax in range(3):
+                for s in (1, -1):
+                    r = np.roll(L, s, ax); e = [slice(None)] * 3; e[ax] = 0 if s == 1 else -1; r[tuple(e)] = 0; n = np.maximum(n, r)
+            n = np.where(trans, n - 1, 0); L[:] = np.maximum(L, n)
+    return sky.astype(np.float32), blk.astype(np.float32)
+
+F = [((1,0,0), [(1,1,1),(1,0,1),(1,0,0),(1,1,0)]), ((-1,0,0), [(0,1,0),(0,0,0),(0,0,1),(0,1,1)]), ((0,1,0), [(0,1,0),(0,1,1),(1,1,1),(1,1,0)]),
+     ((0,-1,0), [(0,0,1),(0,0,0),(1,0,0),(1,0,1)]), ((0,0,1), [(0,1,1),(0,0,1),(1,0,1),(1,1,1)]), ((0,0,-1), [(1,1,0),(1,0,0),(0,0,0),(0,1,0)])]
+UV = np.array([(0, 0), (0, 1), (1, 1), (1, 0)], np.float32)
+GREEN = np.array((.47, .74, .33), np.float32)
+
+def mesh(w, has_sky=True):
+    """returns {layer: float32[n,4,29]}; pos3 nrm3 col4 uv2 lm2 ent4 mid2->4 tan4 midb4"""
+    sky, blk = light(w, has_sky); S = w.shape; out = {"solid": [], "translucent": []}
+    tile = np.array([[0, 0]] + [[T[b[2]], T[b[3]]] for b in BL[1:]]); ids = np.array([-1] + [b[1] if b[1] else -1 for b in BL[1:]])
+    emi = np.array([0] + [b[5] for b in BL[1:]])
+    def emit(layer, idx, corners, n, tl, lp, uvr=(0, 0, 1, 1), center=None, tint=None):
+        m = len(idx)
+        if not m: return
+        b = w[tuple(idx.T)]; q = np.zeros((m, 4, 30), np.float32); c = np.asarray(corners, np.float32)
+        q[..., :3] = idx[:, None] + c; q[..., 3:6] = n; q[..., 6:10] = 1
+        if tint is not None: q[..., 6:9] = tint[:, None]
+        ty, tx = np.divmod(tl, 16); uv = np.array(uvr[:2]) + UV * (np.array(uvr[2:]) - np.array(uvr[:2]))
+        q[..., 10] = (tx[:, None] + uv[:, 0]) / 16; q[..., 11] = (ty[:, None] + uv[:, 1]) / 16
+        lp = np.clip(lp, 0, np.array(S) - 1)
+        q[..., 12] = blk[tuple(lp.T)][:, None] * 16; q[..., 13] = np.where((lp[:, 1] >= S[1] - 1), 15 if has_sky else 0, sky[tuple(lp.T)])[:, None] * 16
+        q[..., 14] = ids[b][:, None]; q[..., 15] = -1
+        q[..., 18] = (tx[:, None] + np.mean(uv[:, 0])) / 16; q[..., 19] = (ty[:, None] + np.mean(uv[:, 1])) / 16
+        t = c[3] - c[0]; q[..., 22:25] = t / np.linalg.norm(t); q[..., 25] = 1
+        q[..., 26:29] = (.5 - c) * 64; q[..., 29] = emi[b][:, None]
+        out[layer].append(q)
+    pad = np.zeros(np.array(S) + 2, np.uint8); pad[1:-1, 1:-1, 1:-1] = w
+    k = kind[w]
+    for fi, (n, cs) in enumerate(F):
+        nb = pad[1+n[0]:1+n[0]+S[0], 1+n[1]:1+n[1]+S[1], 1+n[2]:1+n[2]+S[2]]
+        cube = ((k == 0) | (k == 1)) & ~opaque[nb] & ~((k == 1) & False)
+        idx = np.argwhere(cube); b = w[tuple(idx.T)]; tl = tile[b, 0 if n[1] else 1].copy()
+        if n[1] == -1: tl[b == N["grass"]] = T["dirt"]
+        tint = np.ones((len(idx), 3), np.float32)
+        if n[1] == 1: tint[b == N["grass"]] = GREEN
+        tint[b == N["leaves"]] = GREEN * .85
+        emit("solid", idx, cs, n, tl, idx + n, tint=tint)
+        tr = (k == 4) & ~opaque[nb] & (nb != w)
+        idx = np.argwhere(tr); b = w[tuple(idx.T)]
+        wt = b == N["water"]; c = np.array(cs, np.float32)
+        cw = c.copy(); cw[:, 1] *= .888
+        emit("translucent", idx[wt], cw if True else c, n, tile[b[wt], 0], idx[wt] + n, tint=np.tile(np.array((.25, .46, .89), np.float32), (wt.sum(), 1)))
+        emit("translucent", idx[~wt], c, n, tile[b[~wt], 0], idx[~wt] + n)
+    idx = np.argwhere(k == 2); b = w[tuple(idx.T)]; tint = np.ones((len(idx), 3), np.float32); tint[b == N["tallgrass"]] = GREEN
+    for a, e in (((.1, .1), (.9, .9)), ((.9, .9), (.1, .1)), ((.1, .9), (.9, .1)), ((.9, .1), (.1, .9))):
+        cs = [(a[0], .95, a[1]), (a[0], 0, a[1]), (e[0], 0, e[1]), (e[0], .95, e[1])]
+        dx, dz = e[0]-a[0], e[1]-a[1]; nn = np.array((-dz, 0, dx)) / np.hypot(dx, dz)
+        emit("solid", idx, cs, nn, tile[b, 0], idx, tint=tint)
+    idx = np.argwhere(k == 3); b = w[tuple(idx.T)]
+    lo, hi, ht = 7/16, 9/16, 10/16
+    for n, cs in F:
+        c = np.array(cs, np.float32); c[:, 0] = lo + c[:, 0] * (hi - lo); c[:, 2] = lo + c[:, 2] * (hi - lo); c[:, 1] *= ht
+        emit("solid", idx, c, n, tile[b, 0], idx, (lo, 6/16, hi, 8/16) if n[1] else (lo, 6/16, hi, 1))
+    return {k: np.concatenate(v) if v else np.zeros((0, 4, 30), np.float32) for k, v in out.items()}

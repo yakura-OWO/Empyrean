@@ -1,0 +1,94 @@
+// Shadow map + scene voxelisation for the coloured light flood fill
+#include "/lib/common.glsl"
+#include "/lib/blocks.glsl"
+uniform sampler2D noisetex;
+#include "/lib/water.glsl"
+
+#ifdef VSH
+in vec4 mc_Entity;
+in vec4 mc_midTexCoord;
+in vec4 at_midBlock;
+out vec2 uv;
+out vec4 tint;
+out vec3 worldPos;
+flat out int bid;
+uniform int renderStage;
+#include "/lib/waving.glsl"
+#include "/lib/shadow.glsl"
+#ifdef COLORED_LIGHT
+layout(r8ui) writeonly uniform uimage3D voxelImg;
+#endif
+
+void main() {
+    uv = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
+    tint = gl_Color;
+    bid = 0;
+    vec3 sp = (shadowModelViewInverse * (gl_ModelViewMatrix * gl_Vertex)).xyz;
+    bool terrain = renderStage == MC_RENDER_STAGE_TERRAIN_SOLID || renderStage == MC_RENDER_STAGE_TERRAIN_CUTOUT
+                || renderStage == MC_RENDER_STAGE_TERRAIN_CUTOUT_MIPPED || renderStage == MC_RENDER_STAGE_TERRAIN_TRANSLUCENT;
+    if (terrain) {
+        bid = int(max(mc_Entity.x, 0.0) + 0.5);
+#ifdef COLORED_LIGHT
+        if (gl_VertexID % 4 == 0) {
+            vec3 v = sp + at_midBlock.xyz / 64.0 + fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5;
+            ivec3 iv = ivec3(floor(v));
+            if (all(greaterThanEqual(iv, ivec3(0))) && all(lessThan(iv, VOXEL_DIM))) {
+                uint id = uint(clamp(bid, 0, 255));
+                if (bid == 0) id = 1u;                               // opaque
+                else if (bid == ID_LEAVES || isPlant(bid) || bid == ID_PARTIAL || bid == ID_WATER) id = 0u;
+                else if ((bid >= 70 && bid < 99) || bid >= 130) id = 1u;
+                if (id != 0u) imageStore(voxelImg, iv, uvec4(id, 0u, 0u, 0u));
+            }
+        }
+#endif
+        float skyl = sat((gl_TextureMatrix[1] * gl_MultiTexCoord1).y);
+        sp += wavingOffset(sp + cameraPosition, bid, gl_MultiTexCoord0.y < mc_midTexCoord.y, skyl);
+    }
+    worldPos = sp + cameraPosition;
+    vec3 c = shadowClip(sp);
+    c.xy /= shadowDistort(c.xy);
+    c.z *= SHADOW_Z;
+    gl_Position = vec4(c, 1.0);
+#ifdef DIM_NETHER
+    gl_Position = vec4(-2.0, -2.0, -2.0, 1.0);      // only the voxelisation matters here
+#endif
+}
+#endif
+
+#ifdef FSH
+in vec2 uv;
+in vec4 tint;
+in vec3 worldPos;
+flat in int bid;
+uniform sampler2D gtexture;
+/* RENDERTARGETS: 0 */
+layout(location = 0) out vec4 outCol;
+
+void main() {
+    if (bid == ID_WATER) {
+        float caustic = 1.0;
+#ifdef WATER_CAUSTICS
+        // light focusing: area ratio of a small surface patch before / after refraction
+        vec3 L = lightDirW;
+        vec3 n = waterNormal(worldPos.xz, 0.0);
+        vec3 r = refract(-L, n, 1.0 / 1.333), r0 = refract(-L, vec3(0.0, 1.0, 0.0), 1.0 / 1.333);
+        vec2 d = (r.xz / -r.y - r0.xz / -r0.y) * 4.5;
+        vec2 np = worldPos.xz + d;
+        vec2 ox = dFdx(worldPos.xz), oy = dFdy(worldPos.xz), nx = dFdx(np), ny = dFdy(np);
+        float a0 = abs(ox.x * oy.y - ox.y * oy.x), a1 = abs(nx.x * ny.y - nx.y * ny.x);
+        caustic = clamp(a0 / max(a1, a0 * 0.2), 0.25, 4.0);
+        
+#endif
+        outCol = vec4(vec3(caustic * 0.25), 0.0);
+        return;
+    }
+    vec4 c = texture(gtexture, uv);
+    if (c.a < 0.1) discard;
+    vec3 col = toLinear(c.rgb * tint.rgb);
+    if ((bid >= ID_STAINED && bid <= ID_PORTAL)) {
+        col = mix(vec3(1.0), col * 1.6, sat(c.a * 1.4));
+        col = sat(col) * (bid == ID_PORTAL ? 0.5 : 0.95);
+    }
+    outCol = vec4(sqrt(col), 1.0);
+}
+#endif

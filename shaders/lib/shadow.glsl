@@ -1,0 +1,84 @@
+#ifndef SHADOW_GLSL
+#define SHADOW_GLSL
+uniform sampler2D shadowtex0, shadowtex1, shadowcolor0;
+
+const float SHADOW_Z = 0.25;
+float shadowDistort(vec2 p) { return length(p) * 0.90 + 0.10; }
+vec3 shadowClip(vec3 scenePos) {    // undistorted shadow clip space
+    return (shadowProjection * (shadowModelView * vec4(scenePos, 1.0))).xyz;
+}
+vec3 shadowUV(vec3 c) {
+    c.xy /= shadowDistort(c.xy);
+    c.z *= SHADOW_Z;
+    return c * 0.5 + 0.5;
+}
+float shadowZBlocks() { return abs(2.0 / (shadowProjection[2][2] * SHADOW_Z)); } // depth-buffer delta -> blocks
+float shadowFade(vec3 scenePos) { return smoothstep(0.80, 0.97, length(scenePos.xz) / shadowDistance); }
+
+// tint of translucent occluder; water is stored with alpha 0 and caustic gain in r
+vec3 shadowTint(vec2 uv, float depthBlocks) {
+    vec4 c = textureLod(shadowcolor0, uv, 0.0);
+    vec3 glass = c.rgb * c.rgb;
+    vec3 water = exp(-waterExt * max(depthBlocks, 0.0) * 1.2) * (c.r * 4.0);
+    return mix(water, glass, step(0.5, c.a));
+}
+vec3 shadowHard(vec3 scenePos) {    // one tap, used by fog and forward passes
+    vec3 uv = shadowUV(shadowClip(scenePos));
+    if (any(greaterThan(abs(uv - 0.5), vec3(0.5)))) return vec3(1.0);
+    float b = 0.00015;
+    float s1 = step(uv.z - b, textureLod(shadowtex1, uv.xy, 0.0).r);
+#ifdef COLORED_SHADOWS
+    float z0 = textureLod(shadowtex0, uv.xy, 0.0).r;
+    if (s1 > 0.5 && uv.z - b > z0) return shadowTint(uv.xy, (uv.z - z0) * shadowZBlocks());
+#endif
+    return vec3(s1);
+}
+// PCSS. out sssDepth = average occluder thickness in blocks (for translucency)
+vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, inout uint rs, out float sssDepth) {
+    float dist = length(scenePos);
+    vec3 c = shadowClip(scenePos);
+    float df = shadowDistort(c.xy);
+    float texel = 2.0 * shadowDistance / float(shadowMapResolution) * df;    // blocks per texel
+    vec3 p = scenePos + n * texel * (1.2 + 1.6 * (1.0 - sat(ndl)));
+    c = shadowClip(p);
+    float zb = shadowZBlocks(), zRef = c.z * SHADOW_Z * 0.5 + 0.5;
+    float u2c = shadowProjection[0][0];             // blocks -> clip
+    float bias = 0.02 / zb;
+    sssDepth = 0.0;
+    if (max(abs(c.x), abs(c.y)) > 1.0) return vec3(1.0);
+
+    float a0 = rnd(rs) * TAU, j0 = rnd(rs);
+    const int BN = 6;
+    float bsum = 0.0, bcnt = 0.0, ssum = 0.0;
+    float search = 0.9 * SHADOW_SOFTNESS;
+    for (int i = 0; i < BN; i++) {
+        float r = sqrt((float(i) + j0) / float(BN)), a = a0 + float(i) * 2.3999632;
+        vec2 o = vec2(cos(a), sin(a)) * r * search * u2c;
+        vec2 uv = (c.xy + o) / shadowDistort(c.xy + o) * 0.5 + 0.5;
+        float z = textureLod(shadowtex0, uv, 0.0).r;
+        float d = (zRef - z) * zb;
+        ssum += max(d, 0.0);
+        if (zRef - bias > z) { bsum += d; bcnt += 1.0; }
+    }
+    sssDepth = ssum / float(BN);
+    if (bcnt < 0.5) return vec3(1.0);
+    float pen = clamp(bsum / bcnt * 0.024 * SHADOW_SOFTNESS * (1.0 + rainStrength * 3.0), texel * 0.9, search);
+
+    vec3 sum = vec3(0.0);
+    float a1 = rnd(rs) * TAU, j1 = rnd(rs);
+    for (int i = 0; i < SHADOW_SAMPLES; i++) {
+        float r = sqrt((float(i) + j1) / float(SHADOW_SAMPLES)), a = a1 + float(i) * 2.3999632;
+        vec2 o = vec2(cos(a), sin(a)) * r * pen * u2c;
+        vec2 uv = (c.xy + o) / shadowDistort(c.xy + o) * 0.5 + 0.5;
+        float z = zRef - bias - r * pen * 0.35 / zb;
+        float s1 = step(z, textureLod(shadowtex1, uv, 0.0).r);
+        vec3 s = vec3(s1);
+#ifdef COLORED_SHADOWS
+        float z0 = textureLod(shadowtex0, uv, 0.0).r;
+        if (s1 > 0.5 && z > z0) s = shadowTint(uv, (z - z0) * zb);
+#endif
+        sum += s;
+    }
+    return sum / float(SHADOW_SAMPLES);
+}
+#endif

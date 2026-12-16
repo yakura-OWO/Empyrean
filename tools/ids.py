@@ -1,0 +1,81 @@
+"""Writes block.properties / item.properties from one table. Run: python tools/ids.py"""
+from pathlib import Path
+ROOT = Path(__file__).resolve().parent.parent / "shaders"
+DYES = "white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black".split()
+WOODS = "oak spruce birch jungle acacia dark_oak mangrove cherry pale_oak bamboo crimson warped".split()
+COPPER = [a + b for a in ("", "waxed_") for b in ("", "exposed_", "weathered_", "oxidized_")]
+
+B = {}
+def add(i, names): B.setdefault(i, []).extend(names.split() if isinstance(names, str) else names)
+
+add(10, "water flowing_water")
+for k, d in enumerate(DYES): add(20 + k, [f"{d}_stained_glass", f"{d}_stained_glass_pane"])
+add(36, "glass glass_pane"); add(37, "ice frosted_ice packed_ice blue_ice"); add(38, "slime_block"); add(39, "honey_block")
+add(40, "nether_portal")
+add(50, [f"{w}_leaves" for w in WOODS[:9]] + ["azalea_leaves", "flowering_azalea_leaves"])
+add(51, """short_grass grass fern dead_bush bush short_dry_grass tall_dry_grass leaf_litter wildflowers pink_petals dandelion poppy blue_orchid allium azure_bluet red_tulip orange_tulip
+ white_tulip pink_tulip oxeye_daisy cornflower lily_of_the_valley wither_rose torchflower open_eyeblossom closed_eyeblossom sugar_cane wheat carrots potatoes beetroots
+ torchflower_crop sweet_berry_bush nether_wart crimson_roots warped_roots nether_sprouts seagrass kelp kelp_plant brown_mushroom red_mushroom attached_melon_stem attached_pumpkin_stem
+ melon_stem pumpkin_stem""")
+add(51, [f"{w}_sapling" for w in ("oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "cherry", "pale_oak")])
+tall = "tall_grass large_fern sunflower lilac rose_bush peony tall_seagrass pitcher_plant small_dripleaf".split()
+add(52, [f"{t}:half=lower" for t in tall]); add(53, [f"{t}:half=upper" for t in tall])
+add(54, "vine weeping_vines weeping_vines_plant twisting_vines twisting_vines_plant hanging_roots spore_blossom pale_hanging_moss mangrove_propagule")
+# blocks that must not stop light in the voxel grid
+partial = "lever tripwire tripwire_hook rail powered_rail detector_rail activator_rail ladder cobweb scaffolding iron_bars chain iron_chain bell flower_pot lily_pad big_dripleaf moss_carpet pale_moss_carpet snow bamboo bamboo_sapling bubble_column cactus cake redstone_wire repeater comparator hopper brewing_stand iron_door iron_trapdoor pointed_dripstone sea_pickle turtle_egg end_rod lightning_rod barrier light chorus_plant heavy_core decorated_pot cobblestone_wall mossy_cobblestone_wall stone_brick_wall brick_wall".split()
+for p in ("sea_pickle", "end_rod", "snow"): partial.remove(p)
+add(60, partial)
+for w in WOODS:
+    add(60, [f"{w}_{s}" for s in "fence fence_gate door trapdoor sign wall_sign hanging_sign wall_hanging_sign pressure_plate button slab:type=bottom slab:type=top stairs".split()])
+add(60, [f"{s}_{k}" for s in "stone smooth_stone cobblestone mossy_cobblestone stone_brick mossy_stone_brick brick sandstone red_sandstone quartz smooth_quartz purpur nether_brick blackstone polished_blackstone deepslate_brick deepslate_tile cobbled_deepslate polished_deepslate andesite granite diorite tuff mud_brick prismarine".split()
+         for k in ("stairs", "slab:type=bottom", "slab:type=top")])
+add(60, [f"{d}_carpet" for d in DYES] + [f"{d}_bed" for d in DYES] + [f"{d}_banner" for d in DYES])
+add(70, "iron_block heavy_weighted_pressure_plate anvil chipped_anvil damaged_anvil cauldron netherite_block smithing_table")
+add(71, "gold_block light_weighted_pressure_plate raw_gold_block")
+add(72, [f"{c}{s}" for c in COPPER for s in ("cut_copper", "chiseled_copper", "copper_grate", "cut_copper_stairs", "cut_copper_slab", "copper_door", "copper_trapdoor")])
+add(72, [("waxed_" if c.startswith("waxed_") else "") + (c.replace("waxed_", "") + "copper" if c not in ("", "waxed_") else "copper_block") for c in COPPER])
+add(73, "diamond_block emerald_block lapis_block")
+add(74, """polished_andesite polished_granite polished_diorite polished_deepslate polished_blackstone polished_basalt polished_tuff quartz_block smooth_quartz chiseled_quartz_block quartz_pillar quartz_bricks
+ smooth_stone purpur_block purpur_pillar prismarine prismarine_bricks dark_prismarine polished_blackstone_bricks deepslate_tiles bricks end_stone_bricks""")
+add(74, [f"{d}_glazed_terracotta" for d in DYES] + [f"{d}_concrete" for d in DYES])
+add(75, "sand red_sand suspicious_sand sandstone smooth_sandstone")
+add(76, "snow snow_block powder_snow"); add(77, "obsidian coal_block")
+add(78, [f"{w}_planks" for w in WOODS] + "bookshelf crafting_table barrel composter lectern loom cartography_table fletching_table note_block jukebox bamboo_mosaic".split())
+add(99, "end_portal end_gateway")
+add(100, "torch wall_torch lantern campfire:lit=true")
+add(101, "soul_torch soul_wall_torch soul_lantern soul_campfire:lit=true soul_fire")
+add(102, "redstone_torch:lit=true redstone_wall_torch:lit=true redstone_block")
+add(103, "glowstone redstone_lamp:lit=true"); add(103, [f"{c}copper_bulb:lit=true" for c in COPPER])
+add(104, "sea_lantern conduit"); add(105, "lava flowing_lava lava_cauldron"); add(106, "magma_block"); add(107, "fire")
+add(108, "shroomlight"); add(109, "ochre_froglight"); add(110, "verdant_froglight"); add(111, "pearlescent_froglight")
+add(112, "end_rod"); add(113, "beacon"); add(114, "crying_obsidian respawn_anchor:charges=1 respawn_anchor:charges=2 respawn_anchor:charges=3 respawn_anchor:charges=4")
+add(115, "glow_lichen"); add(116, "amethyst_cluster large_amethyst_bud medium_amethyst_bud small_amethyst_bud")
+add(117, "sculk_catalyst sculk_sensor calibrated_sculk_sensor sculk_shrieker sculk")
+add(118, "cave_vines:berries=true cave_vines_plant:berries=true candle:lit=true"); add(118, [f"{d}_candle:lit=true" for d in DYES])
+add(54, "cave_vines:berries=false cave_vines_plant:berries=false")
+add(119, "copper_torch copper_wall_torch"); add(119, [f"{c}copper_lantern" for c in COPPER])
+add(120, "furnace:lit=true blast_furnace:lit=true smoker:lit=true jack_o_lantern")
+add(121, "sea_pickle:waterlogged=true firefly_bush")
+ores = "redstone diamond emerald lapis gold copper iron".split()
+add(130, ["redstone_ore", "deepslate_redstone_ore"])
+for k, o in enumerate(ores[1:]): add(131 + k, [f"{o}_ore", f"deepslate_{o}_ore"])
+add(135, "nether_gold_ore"); add(138, "ancient_debris")
+
+def main():
+    seen = {}
+    out = ["# Generated by tools/ids.py - do not edit by hand"]
+    for i in sorted(B):
+        names = []
+        for n in B[i]:
+            assert n not in seen, f"{n}: {seen.get(n)} and {i}"
+            seen[n] = i; names.append(n)
+        out.append(f"block.{i} = " + " ".join(names))
+    out += ["", "layer.translucent = glass glass_pane"]
+    (ROOT / "block.properties").write_text("\n".join(out) + "\n", newline="\n")
+    items = {100: "torch lantern campfire", 101: "soul_torch soul_lantern soul_campfire", 102: "redstone_torch", 103: "glowstone redstone_lamp",
+             104: "sea_lantern conduit", 105: "lava_bucket", 106: "magma_block", 108: "shroomlight", 109: "ochre_froglight", 110: "verdant_froglight",
+             111: "pearlescent_froglight", 112: "end_rod", 113: "beacon", 114: "crying_obsidian", 115: "glow_lichen", 118: "glow_berries",
+             119: "copper_torch copper_lantern", 120: "jack_o_lantern"}
+    (ROOT / "item.properties").write_text("# Generated by tools/ids.py\n" + "".join(f"item.{k} = {v}\n" for k, v in items.items()), newline="\n")
+    print(len(seen), "block entries")
+main()

@@ -1,0 +1,105 @@
+// Sky maps, light colours and a 6-axis ambient cube
+#include "/lib/common.glsl"
+#ifdef VSH
+#include "/program/fullscreen.glsl"
+#endif
+#ifdef FSH
+in vec2 texcoord;
+#include "/lib/atmosphere.glsl"
+#include "/lib/skymap.glsl"
+#include "/lib/clouds.glsl"
+#include "/lib/celestial.glsl"
+#ifdef DIM_END
+#include "/lib/endsky.glsl"
+#endif
+/* RENDERTARGETS: 4 */
+layout(location = 0) out vec4 outSky;
+
+float rainDim() { return mix(1.0, 0.035, rainStrength); }
+vec3 sunLight() {
+    vec3 s = sunDirW;
+    return lightTransmittance(s) * sunlightScale * rainDim();
+}
+vec3 moonLight() {
+    float ph = 0.30 + 0.70 * abs(float(moonPhase) / 4.0 - 1.0);
+    return vec3(0.50, 0.70, 1.0) * moonlightScale * ph * smoothstep(0.0, 0.16, moonDirW.y) * rainDim();
+}
+vec3 clearSky(vec3 d) {
+    vec3 s = sunDirW, m = moonDirW;
+    vec3 c = vec3(0.0);
+    if (s.y > -0.34) c += scatterSky(d, s) * sunlightScale;
+    if (m.y > -0.05) c += scatterSky(d, m) * moonlightScale * vec3(0.55, 0.72, 1.0) * 1.6;
+    c += vec3(0.0010, 0.0018, 0.0042) * (1.0 + 0.8 * (1.0 - sat(d.y))) * 0.55;
+    float g = luma(c);
+    vec3 over = vec3(0.80, 0.92, 1.06) * mix(g, luma(vec3(0.5) * sat(s.y * 1.5 + 0.12)) * 1.1 + 0.0015, 0.6) * (0.75 + 0.35 * sat(d.y)) * 0.62;
+    return mix(c, over, rainStrength * 0.92);
+}
+vec3 ambientTexel(vec3 n) {
+    vec3 acc = vec3(0.0);
+    const int N = 64;
+    float ly = sat(lightDirW.y);
+    vec3 ground = (lightCol * ly / PI + skyData(4) / PI * 0.8) * vec3(0.14, 0.13, 0.10);
+    for (int i = 0; i < N; i++) {
+        vec3 d = cosineDir(n, vec2((float(i) + 0.5) / float(N), fract(float(i) * 0.61803399)));
+        vec3 r = skyCloudy(d);
+#ifdef DIM_OW
+        r = mix(ground, r, smoothstep(-0.06, 0.02, d.y));
+#endif
+        acc += min(r, vec3(12.0));
+    }
+    return acc * PI / float(N) * 1.2;        // artistic lift for shaded surfaces
+}
+void main() {
+    ivec2 px = ivec2(gl_FragCoord.xy);
+    outSky = vec4(0.0, 0.0, 0.0, 1.0);
+    if (px.y >= 512) {
+        if (px.y != 515 || px.x > 7) return;
+        vec3 prev = texelFetch(colortex4, px, 0).rgb, c = vec3(0.0);
+#if defined DIM_OW
+        if (px.x == 0)      c = sunAngle < 0.5 ? sunLight() * smoothstep(0.0, 0.03, sunDirW.y) : moonLight();
+        else if (px.x == 1) c = sunLight();
+#elif defined DIM_END
+        if (px.x <= 1)      c = vec3(1.0, 0.60, 0.52) * 5.5;
+#endif
+        if (px.x >= 2) {
+            vec3 n = vec3(0.0);
+            n[(px.x - 2) / 2] = (px.x & 1) == 0 ? 1.0 : -1.0;
+            c = ambientTexel(n);
+#if defined DIM_END
+            c = c * 1.5 + vec3(0.05, 0.035, 0.09);
+#endif
+            if (frameCounter > 12) c = mix(c, sanitize(prev), 0.92);
+        }
+        outSky.rgb = sanitize(c);
+        return;
+    }
+    float panel = px.y >= 256 ? 1.0 : 0.0;
+    vec2 uv = (gl_FragCoord.xy - vec2(0.0, panel * 256.0) - 0.5) / (SKY_RES - 1.0);
+    vec3 d = skyMapDir(uv);
+#if defined DIM_NETHER
+    outSky.rgb = toLinear(fogColor) * 0.8;
+#elif defined DIM_END
+    outSky.rgb = endSky(d, lightDirW, 0.5, panel > 0.5);
+#else
+    vec3 c = clearSky(d);
+    if (panel > 0.5) {
+        vec3 ld = lightDirW, amb = skyData(4) / PI;
+        vec3 lc = skyData(0);
+        vec3 ro = vec3(cameraPosition.x, max(cameraPosition.y, 64.0), cameraPosition.z);
+#ifdef CIRRUS
+        vec4 ci = cirrus(ro, d, ld, lc, amb);
+        c = c * ci.a + ci.rgb;
+#endif
+#ifdef VOLUMETRIC_CLOUDS
+        if (d.y > 0.01) {
+            float hd;
+            vec4 cl = marchClouds(ro, d, 12, ign(gl_FragCoord.xy), ld, lc, amb, amb * 0.55, hd);
+            float f = exp(-hd * 0.00011);
+            c = mix(c, c * cl.a + cl.rgb, f);
+        }
+#endif
+    }
+    outSky.rgb = sanitize(c);
+#endif
+}
+#endif

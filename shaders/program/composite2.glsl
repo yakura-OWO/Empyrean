@@ -1,0 +1,73 @@
+// Temporal anti-aliasing (variance clipping, Catmull-Rom history)
+#include "/lib/common.glsl"
+#ifdef VSH
+#include "/program/fullscreen.glsl"
+#endif
+#ifdef FSH
+in vec2 texcoord;
+uniform sampler2D colortex0, colortex5, depthtex0;
+/* RENDERTARGETS: 0,5 */
+layout(location = 0) out vec4 outCol;
+layout(location = 1) out vec4 outHist;
+
+vec3 tm(vec3 c)  { return c / (1.0 + luma(c)); }
+vec3 itm(vec3 c) { return c / max(1.0 - luma(c), 1e-4); }
+vec3 toY(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
+vec3 fromY(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
+
+vec3 historyCR(vec2 uv) {
+    vec2 p = uv * viewSize, c = floor(p - 0.5) + 0.5, f = p - c;
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+    vec2 w12 = w1 + w2, t0 = (c - 1.0) * texelSize, t3 = (c + 2.0) * texelSize, t12 = (c + w2 / w12) * texelSize;
+    vec3 r = textureLod(colortex5, vec2(t12.x, t0.y), 0.0).rgb * w12.x * w0.y
+           + textureLod(colortex5, vec2(t0.x, t12.y), 0.0).rgb * w0.x * w12.y
+           + textureLod(colortex5, t12, 0.0).rgb * w12.x * w12.y
+           + textureLod(colortex5, vec2(t3.x, t12.y), 0.0).rgb * w3.x * w12.y
+           + textureLod(colortex5, vec2(t12.x, t3.y), 0.0).rgb * w12.x * w3.y;
+    float w = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+    return max(r / w, 0.0);
+}
+void main() {
+    ivec2 px = ivec2(gl_FragCoord.xy);
+    vec3 cur = texelFetch(colortex0, px, 0).rgb;
+#ifdef TAA
+    ivec2 mx = ivec2(viewSize) - 1;
+    float dmin = 1.0; ivec2 dp = px;
+    vec3 m1 = vec3(0.0), m2 = vec3(0.0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        ivec2 q = clamp(px + ivec2(x, y), ivec2(0), mx);
+        float d = texelFetch(depthtex0, q, 0).r;
+        if (d < dmin) { dmin = d; dp = q; }
+        vec3 c = toY(tm(texelFetch(colortex0, q, 0).rgb));
+        m1 += c; m2 += c * c;
+    }
+    m1 /= 9.0;
+    vec3 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
+    vec2 vel = vec2(0.0);
+    vec2 duv = (vec2(dp) + 0.5) * texelSize;
+    if (dmin >= 0.56) {
+        vec3 view = screenToView(vec3(duv + taaJitter(frameCounter), dmin));   // unjittered motion
+        vec3 sc = dmin >= 1.0 ? viewDirToScene(view) : viewToScene(view);
+        vec3 pp = reproject(sc, dmin >= 1.0);
+        if (pp.x > -0.9) vel = duv - pp.xy;
+    }
+    vec2 puv = texcoord - vel;
+    vec3 res = cur;
+    if (all(greaterThan(puv, vec2(0.0))) && all(lessThan(puv, vec2(1.0))) && frameCounter > 1) {
+        vec3 h = toY(tm(sanitize(historyCR(puv))));
+        vec3 e = sd * 1.35 + 1e-4, dlt = h - m1;
+        vec3 a = abs(dlt / e);
+        float k = max(a.x, max(a.y, a.z));
+        if (k > 1.0) h = m1 + dlt / k;
+        float spd = length(vel * viewSize);
+        float w = mix(0.06, 0.14, sat(spd * 0.06));
+        if (dmin < 0.56) w = 0.35;
+        res = itm(max(fromY(mix(h, toY(tm(cur)), w)), 0.0));
+    }
+    cur = sanitize(res);
+#endif
+    outCol = vec4(cur, 1.0);
+    outHist = vec4(cur, 1.0);
+}
+#endif

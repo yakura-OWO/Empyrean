@@ -1,0 +1,94 @@
+#ifndef BLOCKS_GLSL
+#define BLOCKS_GLSL
+// IDs shared by block.properties, item.properties and the voxel grid (0..255)
+#define ID_WATER 10
+#define ID_STAINED 20        // 20..35 = the 16 dye colours
+#define ID_GLASS 36
+#define ID_ICE 37
+#define ID_SLIME 38
+#define ID_HONEY 39
+#define ID_PORTAL 40
+#define ID_LEAVES 50
+#define ID_PLANT 51
+#define ID_PLANT_LOW 52
+#define ID_PLANT_UP 53
+#define ID_VINE 54
+#define ID_HANGLAMP 55
+#define ID_PARTIAL 60
+#define ID_IRON 70
+#define ID_GOLD 71
+#define ID_COPPER 72
+#define ID_GEM 73
+#define ID_POLISHED 74
+#define ID_SAND 75
+#define ID_SNOW 76
+#define ID_OBSIDIAN 77
+#define ID_WOOD 78
+#define ID_END_PORTAL 99
+#define ID_EMISSIVE 100      // >= 100 emits light
+
+const vec3 dyeColor[16] = vec3[16](
+    vec3(1.0), vec3(1.0, 0.52, 0.12), vec3(0.85, 0.28, 0.85), vec3(0.35, 0.65, 1.0),
+    vec3(1.0, 0.88, 0.15), vec3(0.45, 1.0, 0.12), vec3(1.0, 0.45, 0.62), vec3(0.30),
+    vec3(0.62), vec3(0.12, 0.62, 0.75), vec3(0.52, 0.18, 0.85), vec3(0.15, 0.22, 0.95),
+    vec3(0.45, 0.26, 0.12), vec3(0.25, 0.55, 0.10), vec3(0.95, 0.12, 0.10), vec3(0.08));
+
+const vec3 warmLight = vec3(1.0, 0.56, 0.24);
+vec3 emitColor(int id) {        // light emitted into the voxel grid
+    if (id == 100) return vec3(1.0, 0.54, 0.22);          // torch, lantern, campfire
+    if (id == 101) return vec3(0.16, 0.78, 1.0);          // soul fire family
+    if (id == 102) return vec3(1.0, 0.10, 0.05) * 0.6;    // redstone
+    if (id == 103) return vec3(1.0, 0.72, 0.36);          // glowstone, lamps
+    if (id == 104) return vec3(0.58, 0.90, 1.0);          // sea lantern, conduit
+    if (id == 105) return vec3(1.0, 0.36, 0.08);          // lava
+    if (id == 106) return vec3(1.0, 0.28, 0.06) * 0.4;    // magma
+    if (id == 107) return vec3(1.0, 0.46, 0.14);          // fire
+    if (id == 108) return vec3(1.0, 0.50, 0.24);          // shroomlight
+    if (id == 109) return vec3(1.0, 0.70, 0.34);          // ochre froglight
+    if (id == 110) return vec3(0.46, 1.0, 0.50);          // verdant froglight
+    if (id == 111) return vec3(0.92, 0.52, 1.0);          // pearlescent froglight
+    if (id == 112) return vec3(0.95, 0.82, 1.0);          // end rod
+    if (id == 113) return vec3(0.62, 0.92, 1.0);          // beacon
+    if (id == 114) return vec3(0.58, 0.16, 1.0) * 0.8;    // nether portal, crying obsidian
+    if (id == 115) return vec3(0.48, 1.0, 0.72) * 0.35;   // glow lichen
+    if (id == 116) return vec3(0.72, 0.40, 1.0) * 0.4;    // amethyst
+    if (id == 117) return vec3(0.05, 0.80, 0.90) * 0.4;   // sculk
+    if (id == 118) return vec3(1.0, 0.62, 0.20) * 0.8;    // glow berries, candles
+    if (id == 119) return vec3(0.35, 1.0, 0.42);          // copper torch / lantern
+    if (id == 120) return vec3(1.0, 0.50, 0.20);          // lit furnaces, jack o'lantern
+    if (id == 121) return vec3(0.60, 1.0, 0.45) * 0.6;    // sea pickle, firefly bush
+    if (id == 130) return vec3(1.0, 0.10, 0.06) * 0.25;   // redstone ore
+    return id >= ID_EMISSIVE ? vec3(1.0, 0.66, 0.36) * 0.15 : vec3(0.0);
+}
+bool isPlant(int id) { return id >= ID_PLANT && id <= ID_VINE; }
+
+// procedural material parameters for vanilla textures
+void builtinMaterial(int id, vec3 alb, inout float smoothness, inout float f0, inout float emission, inout float sss) {
+    float l = luma(alb), mx = max(alb.r, max(alb.g, alb.b)), mn = min(alb.r, min(alb.g, alb.b));
+    float satu = mx > 0.0 ? (mx - mn) / mx : 0.0;
+    if (id == ID_LEAVES)        { sss = 0.75; smoothness = 0.36; f0 = 0.035; }
+    else if (isPlant(id))       { sss = 1.0;  smoothness = 0.20; }
+    else if (id == ID_IRON)     { smoothness = 0.62 + 0.22 * l; f0 = 1.0; }
+    else if (id == ID_GOLD)     { smoothness = 0.70 + 0.20 * l; f0 = 1.0; }
+    else if (id == ID_COPPER)   { smoothness = 0.58 + 0.20 * l; f0 = 1.0; }
+    else if (id == ID_GEM)      { smoothness = 0.78 + 0.14 * l; f0 = 0.14; }
+    else if (id == ID_POLISHED) { smoothness = 0.66 + 0.20 * l; f0 = 0.05; }
+    else if (id == ID_OBSIDIAN) { smoothness = 0.84; f0 = 0.06; }
+    else if (id == ID_SAND)     { smoothness = 0.20 + 0.3 * smoothstep(0.55, 0.8, l); }
+    else if (id == ID_SNOW)     { smoothness = 0.38; sss = 0.45; }
+    else if (id == ID_WOOD)     { smoothness = 0.36 + 0.1 * l; }
+    else if (id == ID_ICE)      { smoothness = 0.90; f0 = 0.03; sss = 0.5; }
+    else if (id >= ID_EMISSIVE) {
+        if (id >= 130)                  emission = smoothstep(0.35, 0.65, satu) * smoothstep(0.15, 0.5, mx) * 0.30;   // ores
+        else if (id == 105)             emission = 0.55 + 0.45 * l;
+        else if (id == 107)             emission = 0.9;
+        else if (id == 106)             emission = smoothstep(0.30, 0.85, alb.r) * smoothstep(0.2, 0.6, satu) * 0.6;
+        else if (id == 100 || id == 101 || id == 118 || id == 119 || id == 120)
+                                        emission = smoothstep(0.52, 0.86, mx) * smoothstep(0.30, 0.62, l + 0.1);
+        else if (id == 102)             emission = smoothstep(0.45, 0.9, alb.r) * smoothstep(0.3, 0.7, satu) * 0.8;
+        else if (id == 114 || id == 117) emission = smoothstep(0.35, 0.75, mx) * satu * 0.7;
+        else if (id == 115 || id == 116 || id == 121) emission = smoothstep(0.35, 0.9, l) * 0.25;
+        else                            emission = 0.35 + 0.65 * smoothstep(0.35, 0.95, l);
+    }
+}
+#endif
