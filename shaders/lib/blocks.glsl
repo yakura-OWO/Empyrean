@@ -67,7 +67,7 @@ void builtinMaterial(int id, vec3 alb, inout float smoothness, inout float f0, i
     float l = luma(alb), mx = max(alb.r, max(alb.g, alb.b)), mn = min(alb.r, min(alb.g, alb.b));
     float satu = mx > 0.0 ? (mx - mn) / mx : 0.0;
     if (id == ID_LEAVES)        { sss = 0.75; smoothness = 0.36; f0 = 0.035; }
-    else if (isPlant(id))       { sss = 1.0;  smoothness = 0.20; }
+    else if (isPlant(id))       { sss = 1.0;  smoothness = 0.10; f0 = 0.02; }
     else if (id == ID_IRON)     { smoothness = 0.62 + 0.22 * l; f0 = 1.0; }
     else if (id == ID_GOLD)     { smoothness = 0.70 + 0.20 * l; f0 = 1.0; }
     else if (id == ID_COPPER)   { smoothness = 0.58 + 0.20 * l; f0 = 1.0; }

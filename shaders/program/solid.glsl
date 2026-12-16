@@ -46,18 +46,9 @@ void main() {
     bid = max(blockEntityId, 0);
 #endif
 #ifdef GB_LINE
-    // expand GL_LINES style quads exactly like the vanilla line shader
-    vec4 a = gl_ProjectionMatrix * gl_ModelViewMatrix * vec4(gl_Vertex.xyz, 1.0);
-    vec4 b = gl_ProjectionMatrix * gl_ModelViewMatrix * vec4(gl_Vertex.xyz + gl_Normal, 1.0);
-    vec3 na = a.xyz / a.w, nb = b.xyz / b.w;
-    vec2 dir = normalize((nb.xy - na.xy) * viewSize);
-    vec2 off = vec2(-dir.y, dir.x) * 2.5 / viewSize;
-    if (off.x < 0.0) off = -off;
-    gl_Position = vec4((na + vec3((gl_VertexID & 1) == 0 ? off : -off, -2e-5)) * a.w, a.w);
-    lm = vec2(0.0, 1.0);
-#else
-    gl_Position = gl_ProjectionMatrix * vec4(sceneToView(scenePos), 1.0);
+    lm = vec2(0.0, 1.0);        // Iris widens the line quads itself
 #endif
+    gl_Position = gl_ProjectionMatrix * vec4(sceneToView(scenePos), 1.0);
     gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w;
 }
 #endif
@@ -122,10 +113,10 @@ void main() {
 #endif
     vec3 N = gN;
     vec3 alb = toLinear(c.rgb);
-    float smoothness = 0.16, f0 = 0.04, emission = 0.0, sss = 0.0, ao = 1.0;
+    float smoothness = 0.10, f0 = 0.028, emission = 0.0, sss = 0.0, ao = 1.0;
 #if defined GB_TERRAIN || defined GB_BLOCK
     builtinMaterial(bid, c.rgb, smoothness, f0, emission, sss);
-    if (bid == 0) smoothness = 0.14 + 0.20 * luma(c.rgb);
+    if (bid == 0) smoothness = 0.06 + 0.20 * luma(c.rgb);
     if (bid == 105) {           // lava: slow glowing veins under a dark crust
         vec2 q = (scenePos.xz + cameraPosition.xz) / 38.0 + frameTimeCounter * 0.0016;
         float w = textureLod(noisetex, q * 0.6, 0.0).a;

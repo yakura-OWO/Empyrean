@@ -68,11 +68,11 @@ void main() {
     }
     vec4 c = texture(gtexture, uv);
     c *= tint;
-    if (c.a < 0.02) discard;
+    if (c.a < 0.02 && bid != ID_GLASS) discard;     // clear panes still reflect
     vec3 alb = toLinear(c.rgb);
     Surface s;
     s.albedo = alb; s.N = N; s.roughness = 0.04; s.F0 = vec3(0.04); s.metal = 0.0;
-    s.emission = bid == ID_PORTAL ? 0.55 : 0.0; s.sss = 0.6; s.lm = lm;
+    s.emission = bid == ID_PORTAL ? 0.55 : 0.0; s.sss = 0.25; s.lm = lm;
 #ifdef GB_WEATHER
     s.N = vec3(0.0, 1.0, 0.0); s.roughness = 0.6; s.sss = 1.0;
 #endif

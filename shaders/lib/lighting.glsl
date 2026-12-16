@@ -29,7 +29,7 @@ float blockCurve(float l) { float d = 15.0 * (1.0 - l); return (1.0 / (1.0 + 0.2
 
 vec3 minAmbient() {
 #if defined DIM_NETHER
-    vec3 c = toLinear(fogColor) * 0.9 + vec3(0.16, 0.085, 0.065);
+    vec3 c = toLinear(fogColor) * 0.9 + vec3(0.30, 0.19, 0.16);
     return c * (0.6 + 0.4 * MIN_LIGHT);
 #elif defined DIM_END
     return vec3(0.13, 0.10, 0.19) * (0.6 + 0.4 * MIN_LIGHT);
@@ -81,10 +81,10 @@ vec3 shadeDiffuse(Surface s, vec3 scenePos, vec3 V, vec3 shadow, float thick, ve
     float bao = mix(ao, 1.0, 0.35 * s.lm.x);
     if (bl > 0.0) E += blockLightHue(scenePos, s.N) * bl * 9.0 * BLOCKLIGHT_STRENGTH * bao;
     float hl = handLight(scenePos, s.N);
-    if (hl > 0.0) E += handHue() * hl * 7.0 * BLOCKLIGHT_STRENGTH;
+    if (hl > 0.0) E += handHue() * hl * 16.0 * BLOCKLIGHT_STRENGTH;
     E *= 1.0 - darknessLightFactor * 0.8;
 
-    vec3 col = s.albedo * (E / PI + gi) * (1.0 - s.metal * 0.75);
+    vec3 col = s.albedo * (E / PI + gi) * (1.0 - s.metal * 0.86);
     col += s.albedo * s.emission * 9.0 * EMISSION_STRENGTH;
 #ifndef DIM_NETHER
     if (ndl > 0.0) col += sun * shadow * specGGX(s.N, V, L, s.F0, s.roughness);

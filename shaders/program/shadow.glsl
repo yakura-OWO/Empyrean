@@ -19,6 +19,13 @@ uniform int renderStage;
 layout(r8ui) writeonly uniform uimage3D voxelImg;
 #endif
 
+#ifndef MC_RENDER_STAGE_TERRAIN_CUTOUT
+#define MC_RENDER_STAGE_TERRAIN_CUTOUT -1
+#endif
+#ifndef MC_RENDER_STAGE_TERRAIN_CUTOUT_MIPPED
+#define MC_RENDER_STAGE_TERRAIN_CUTOUT_MIPPED -1
+#endif
+
 void main() {
     uv = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     tint = gl_Color;

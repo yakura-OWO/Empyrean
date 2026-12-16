@@ -27,16 +27,16 @@ float cloudDensity(vec3 p, bool detail) {
     vec3 q = p + cloudWind() + vec3(h * 90.0, 0.0, h * 30.0);
     float top = mix(0.35, 1.0, cov);
     float profile = smoothstep(0.0, 0.10, h) * smoothstep(top, top * 0.35, h);
-    float shape = textureLod(cloudNoise, q / vec3(1500.0, 1100.0, 1500.0), 0.0).r;
-    float d = remap(shape * profile, 1.0 - cov * 0.78, 1.0, 0.0, 1.0);
+    float shape = textureLod(cloudNoise, q / vec3(1250.0, 950.0, 1250.0), 0.0).r;
+    float d = remap(shape * profile, 1.0 - cov * 0.84, 1.0, 0.0, 1.0);
     if (d <= 0.0) return 0.0;
     if (detail) {
-        float e = textureLod(cloudNoise, (q + cloudWind() * 0.4) / 310.0, 0.0).g * 0.68
-                + textureLod(cloudNoise, q / 97.0, 0.0).g * 0.32;
+        float e = textureLod(cloudNoise, (q + cloudWind() * 0.4) / 230.0, 0.0).g * 0.62
+                + textureLod(cloudNoise, q / 71.0, 0.0).g * 0.38;
         e = mix(e, 1.0 - e, sat(h * 4.0));
-        d = remap(d, e * 0.52, 1.0, 0.0, 1.0);
+        d = remap(d, e * 0.68, 1.0, 0.0, 1.0);
     }
-    return sat(d * 3.4) * mix(0.6, 1.3, h);
+    return sat(d * 4.2) * mix(0.6, 1.3, h);
 }
 float cloudLightOD(vec3 p, vec3 ld, float dither) {
     float od = 0.0, s = 16.0, t = 0.0;

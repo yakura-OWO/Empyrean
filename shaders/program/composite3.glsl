@@ -20,7 +20,7 @@ void main() {
     if (d > 0.56) {
         float focus = max(linDepth(min(centerDepthSmooth, 0.99999)), 0.4);
         float c0 = coc(d, focus), z0 = linDepth(d), w = 1.0;
-        float a0 = ditherT(gl_FragCoord.xy) * TAU;
+        float a0 = 0.7;
         vec3 acc = col;
         const int N = 48;
         for (int i = 1; i <= N; i++) {

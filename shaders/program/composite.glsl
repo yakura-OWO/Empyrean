@@ -38,7 +38,7 @@ void main() {
 #if defined DIM_OW
     float phase = mix(phaseHG(mu, 0.72), phaseHG(mu, 0.20), 0.55);
     vec3 amb = skyData(4) / PI * mix(0.10, 1.0, eyeSky * eyeSky);
-    float mist = smoothstep(0.42, 0.02, abs(sunDirW.y)) * 2.2 + 0.55;
+    float mist = smoothstep(0.42, 0.02, abs(sunDirW.y)) * 1.1 + 0.50;
     float baseD = 0.00052 * FOG_DENSITY * (mist + rainStrength * 5.0);
     if (water) phase = mix(phaseHG(mu, 0.80), phaseHG(mu, 0.2), 0.5);
 #elif defined DIM_END
@@ -87,6 +87,9 @@ void main() {
             vec3 v = sceneToVoxel(p);
             if (inVoxel(v)) {
                 vec3 f = sampleFlood(v);
+                #ifdef DIM_NETHER
+                f *= 0.22;          // lava oceans would drown everything in glow
+#endif
                 S += f * (water ? 0.010 : 0.0035) * LIGHT_GLOW;
             }
         }

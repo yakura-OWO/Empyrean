@@ -241,14 +241,25 @@ SCENES = {
     "underwater": dict(cam=(118, 56.5, 92), look=(60, -12), time=4000, fluid=1, eye=150), "rain": dict(cam=(89, 67.6, 112), look=(0, 6), time=6000, rain=1.), "clouds": dict(cam=(112, 100, 112), look=(-120, -14), time=3000),
     "materials": dict(cam=(75, 66.6, 109), look=(0, 6), time=8200),
     "inside": dict(cam=(91.5, 67.4, 134.4), look=(146, 6), time=2500, eye=100), "forest": dict(cam=(48, 71, 150), look=(-70, -4), time=1700),
+    "meadow": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=1400), "meadow_dusk": dict(cam=(135.5, 67.62, 159.5), look=(70, 0), time=11600),
+    "nether_floor": dict(cam=(60.5, 40.6, 106.5), look=(200, 4), dim="world-1", fog=(.20, .03, .03), eye=0), "grass_night": dict(cam=(135.5, 67.62, 159.5), look=(40, -8), time=15500, held=14),
     "nether": dict(cam=(58, 50, 56), look=(-30, 12), dim="world-1", fog=(.20, .03, .03), eye=0), "end": dict(cam=(80, 68, 46), look=(0, -2), dim="world1", fog=(.02, .01, .03), eye=0),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
 def parse(v): return True if v == "on" else False if v == "off" else v
 def main():
-    a = argparse.ArgumentParser(); a.add_argument("scenes", nargs="*"); a.add_argument("--check", action="store_true"); a.add_argument("--size", default="1280x720"); a.add_argument("--frames", type=int, default=64)
+    a = argparse.ArgumentParser(); a.add_argument("scenes", nargs="*"); a.add_argument("--check", action="store_true"); a.add_argument("--matrix", action="store_true", help="compile with every option toggled"); a.add_argument("--size", default="1280x720"); a.add_argument("--frames", type=int, default=64)
     a.add_argument("-D", action="append", default=[], metavar="OPT=VAL"); a.add_argument("--suffix", default=""); a.add_argument("--times", action="store_true"); a.add_argument("--move", type=float, default=0)
     a = a.parse_args(); print(*load(), sep=" | "); opts = dict((k, parse(v)) for k, v in (d.split("=", 1) for d in a.D)); w, h = map(int, a.size.split("x"))
+    if a.matrix:
+        st = (SH / "lib/settings.glsl").read_text(); n = 0
+        tog = [(m[2], m[1] == "//") for m in re.finditer(r"^(//)?#define (\w+)\s*$", st, re.M) if m[2] != "SETTINGS_GLSL"]
+        val = [(m[1], v) for m in re.finditer(r"^#define (\w+) \S+ // \[(.+)\]", st, re.M) for v in {m[2].split()[0], m[2].split()[-1]}]
+        for k, v in tog + val + [(None, None)]:
+            o = {k: v} if k else {t: False for t, _ in tog}
+            print("*", o if k else "all switches off", flush=True)
+            for p in sorted({q.stem for q in (SH / "world0").iterdir()}): q = Program(p, "world0", o, True); gl.DeleteProgram(q.id); n += 1
+        return print(f"{n} program variants compiled")
     if a.check:
         n = 0
         for d in ("world0", "world-1", "world1"):

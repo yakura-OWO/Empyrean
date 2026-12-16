@@ -90,6 +90,58 @@ const float sunPathRotation = -55.0;
 const float sunPathRotation = -32.0; // [-60.0 -50.0 -40.0 -32.0 -25.0 -15.0 0.0 15.0 25.0 32.0 40.0 50.0 60.0]
 #endif
 
+// Iris only lists switches that are referenced by a plain #ifdef
+#ifdef COLORED_SHADOWS
+#endif
+#ifdef WATER_CAUSTICS
+#endif
+#ifdef SSGI
+#endif
+#ifdef COLORED_LIGHT
+#endif
+#ifdef HANDHELD_LIGHT
+#endif
+#ifdef VOLUMETRIC_CLOUDS
+#endif
+#ifdef CLOUD_SHADOWS
+#endif
+#ifdef CIRRUS
+#endif
+#ifdef MILKY_WAY
+#endif
+#ifdef RAINBOW
+#endif
+#ifdef VOLUMETRIC_FOG
+#endif
+#ifdef BORDER_FOG
+#endif
+#ifdef WATER_REFRACTION
+#endif
+#ifdef WATER_FOAM
+#endif
+#ifdef REFLECTIONS
+#endif
+#ifdef RAIN_PUDDLES
+#endif
+#ifdef WAVING_PLANTS
+#endif
+#ifdef WAVING_LEAVES
+#endif
+#ifdef LABPBR
+#endif
+#ifdef TAA
+#endif
+#ifdef AUTO_EXPOSURE
+#endif
+#ifdef DOF
+#endif
+#ifdef MOTION_BLUR
+#endif
+#ifdef LENS_FLARE
+#endif
+#ifdef FILM_GRAIN
+#endif
+
 const ivec3 VOXEL_DIM = ivec3(128, 64, 128);
 
 #endif

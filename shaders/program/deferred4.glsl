@@ -102,7 +102,8 @@ void main() {
     float ndl = dot(s.N, L), gndl = dot(gN, L);
     float fade = shadowFade(scene);
     if ((ndl > 0.0 && gndl > -0.01) || s.sss > 0.0) {
-        sh = shadowSoft(scene, gN, gndl, rs, thick);
+        bool plant = s.sss > 0.9;       // crossed quads: push towards the light, not along the fake normal
+        sh = shadowSoft(plant ? scene + L * 0.10 : scene, plant ? L : gN, gndl, rs, thick);
         if (gndl <= 0.0) sh = vec3(0.0);
 #ifdef DIM_OW
         float lmS = smoothstep(0.80, 0.96, s.lm.y);

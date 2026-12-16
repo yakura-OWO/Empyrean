@@ -58,7 +58,7 @@ vec3 scatterSky(vec3 dir, vec3 lightDir) {
         od += d * dt;
         vec3 sT = airTransmittance(p, lightDir);
         vec3 sc = betaR * d.x, sm = vec3(betaMs * d.y);
-        L += T * dt * (sT * (sc * pr + sm * pm) + msT * (sc * vec3(1.0, 1.12, 1.25) + sm) * 0.085);
+        L += T * dt * (sT * (sc * pr + sm * pm) + msT * (sc * vec3(1.0, 1.12, 1.25) + sm) * mix(0.040, 0.085, sat(lightDir.y * 3.0)));
     }
     return L;
 }

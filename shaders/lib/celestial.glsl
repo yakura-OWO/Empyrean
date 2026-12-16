@@ -31,16 +31,16 @@ vec3 nightSky(vec3 d) {
     float lat = dot(c, gn);
     vec3 u = normalize(cross(gn, vec3(0.0, 0.0, 1.0))), v = cross(gn, u);
     float lon = atan(dot(c, v), dot(c, u));
-    vec2 q = vec2(lon / TAU * 3.0, lat * 1.1);
-    float n1 = textureLod(noisetex, q, 0.0).r, n2 = textureLod(noisetex, q * 3.1 + 0.2, 0.0).a;
-    float n3 = textureLod(noisetex, q * 8.0, 0.0).r;
+    vec2 q = vec2(lon / TAU * 4.0, lat * 1.5);
+    float n1 = textureLod(noisetex, q * 0.5, 0.0).r, n2 = textureLod(noisetex, q + 0.2, 0.0).a;
+    float n3 = textureLod(noisetex, q * 3.0, 0.0).r;
     float core = exp(-sq((lat + (n1 - 0.5) * 0.12) * 5.2));
     float bulge = exp(-sq(lat * 3.4)) * exp(-sq((lon - 0.6) * 0.9));
-    float dust = smoothstep(0.42, 0.72, n2 * 0.65 + n3 * 0.35 + exp(-sq(lat * 15.0)) * 0.22);
+    float dust = smoothstep(0.30, 0.95, n2 * 0.60 + n3 * 0.40 + exp(-sq(lat * 15.0)) * 0.25);
     vec3 mw = mix(vec3(0.20, 0.28, 0.52), vec3(0.85, 0.62, 0.45), sat(bulge * 1.1)) * (core * 0.55 + bulge * 0.75);
     mw *= (0.35 + n1 * 0.9) * (1.0 - dust * 0.82);
-    mw += vec3(0.55, 0.16, 0.30) * core * smoothstep(0.62, 0.85, n3) * 0.35;
-    col += mw * 0.060;
+    mw += vec3(0.55, 0.16, 0.30) * core * smoothstep(0.55, 1.0, n1) * 0.30;
+    col += mw * 0.15;
     col += starField(c.zxy, 0.45 * core, 210.0) * 0.035;
 #endif
     return col;

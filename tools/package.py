@@ -1,0 +1,9 @@
+"""Builds build/Empyrean.zip. Run: python tools/package.py"""
+import zipfile
+from pathlib import Path
+R = Path(__file__).resolve().parent.parent; out = R / "build" / "Empyrean.zip"; out.parent.mkdir(exist_ok=True)
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    for p in sorted((R / "shaders").rglob("*")):
+        if p.is_file(): z.write(p, p.relative_to(R).as_posix())
+    z.write(R / "README.md", "README.md")
+print(out, f"{out.stat().st_size / 1e6:.1f} MB")

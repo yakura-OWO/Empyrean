@@ -16,9 +16,10 @@ in vec2 texcoord;
 layout(location = 0) out vec4 outSky;
 
 float rainDim() { return mix(1.0, 0.035, rainStrength); }
+vec3 warmth(float y) { return mix(vec3(1.22, 0.86, 0.80), vec3(1.0), smoothstep(0.0, 0.32, y)); }   // graded golden hour
 vec3 sunLight() {
     vec3 s = sunDirW;
-    return lightTransmittance(s) * sunlightScale * rainDim();
+    return lightTransmittance(s) * warmth(s.y) * sunlightScale * rainDim();
 }
 vec3 moonLight() {
     float ph = 0.30 + 0.70 * abs(float(moonPhase) / 4.0 - 1.0);
@@ -27,9 +28,10 @@ vec3 moonLight() {
 vec3 clearSky(vec3 d) {
     vec3 s = sunDirW, m = moonDirW;
     vec3 c = vec3(0.0);
-    if (s.y > -0.34) c += scatterSky(d, s) * sunlightScale;
+    if (s.y > -0.34) c += scatterSky(d, s) * sunlightScale * mix(vec3(1.0), warmth(s.y), smoothstep(-0.3, 0.0, s.y));
     if (m.y > -0.05) c += scatterSky(d, m) * moonlightScale * vec3(0.55, 0.72, 1.0) * 1.6;
     c += vec3(0.0010, 0.0018, 0.0042) * (1.0 + 0.8 * (1.0 - sat(d.y))) * 0.55;
+    c *= mix(vec3(1.0), vec3(0.50, 0.64, 0.84), smoothstep(0.0, -0.40, d.y));     // haze below the horizon
     float g = luma(c);
     vec3 over = vec3(0.80, 0.92, 1.06) * mix(g, luma(vec3(0.5) * sat(s.y * 1.5 + 0.12)) * 1.1 + 0.0015, 0.6) * (0.75 + 0.35 * sat(d.y)) * 0.62;
     return mix(c, over, rainStrength * 0.92);
@@ -47,7 +49,7 @@ vec3 ambientTexel(vec3 n) {
 #endif
         acc += min(r, vec3(12.0));
     }
-    return acc * PI / float(N) * 1.2;        // artistic lift for shaded surfaces
+    return acc * PI / float(N) ;
 }
 void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);

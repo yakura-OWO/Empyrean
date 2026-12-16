@@ -16,8 +16,8 @@ vec3 agx(vec3 c) {
     c = sat((log2(c) + 12.47393) / (4.026069 + 12.47393));
     c = agxCurve(c);
     float l = luma(c);                      // punchy look
-    c = pow(max(c, 0.0), vec3(1.08));
-    c = mix(vec3(pow(max(l, 0.0), 1.08)), c, 1.34);
+    c = pow(max(c, 0.0), vec3(1.20));
+    c = mix(vec3(pow(max(l, 0.0), 1.20)), c, 1.42);
     return sat(mi * c);
 }
 // ACES fit (Stephen Hill)
