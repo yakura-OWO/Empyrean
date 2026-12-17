@@ -12,6 +12,7 @@ out vec4 tint;
 out vec3 nrm;
 out vec3 scenePos;
 flat out int bid;
+flat out vec4 sprite;      // centre and half size in the atlas
 out vec4 tangent;
 #ifdef GB_TERRAIN
 in vec4 mc_Entity;
@@ -30,6 +31,7 @@ void main() {
     lm = sat(((gl_TextureMatrix[1] * gl_MultiTexCoord1).xy - 0.03125) * 1.06667);
     tint = gl_Color;
     bid = 0;
+    sprite = vec4(0.0);
     tangent = vec4(1.0, 0.0, 0.0, 1.0);
     vec3 view = (gl_ModelViewMatrix * gl_Vertex).xyz;
     nrm = mat3(gbufferModelViewInverse) * normalize(gl_NormalMatrix * gl_Normal);
@@ -39,6 +41,7 @@ void main() {
     scenePos = viewToScene(view);
 #ifdef GB_TERRAIN
     bid = int(max(mc_Entity.x, 0.0) + 0.5);
+    sprite = vec4(mc_midTexCoord.xy, abs(gl_MultiTexCoord0.xy - mc_midTexCoord.xy));
     scenePos += wavingOffset(scenePos + cameraPosition, bid, gl_MultiTexCoord0.y < mc_midTexCoord.y, lm.y);
     if (isPlant(bid)) nrm = vec3(0.0, 1.0, 0.0);
 #endif
@@ -60,6 +63,7 @@ in vec4 tint;
 in vec3 nrm;
 in vec3 scenePos;
 flat in int bid;
+flat in vec4 sprite;
 in vec4 tangent;
 uniform sampler2D gtexture;
 uniform sampler2D normals;
@@ -74,6 +78,9 @@ layout(location = 0) out vec4 outEmit;
 layout(location = 1) out vec4 outA;
 layout(location = 2) out vec4 outB;
 
+#ifdef GB_TERRAIN
+float texelHeight(vec2 p, vec2 as) { return luma(textureLod(gtexture, clamp(p, sprite.xy - sprite.zw + 0.5 / as, sprite.xy + sprite.zw - 0.5 / as), 0.0).rgb); }
+#endif
 #ifdef GB_BLOCK
 // End portal / gateway: parallax star tunnel
 vec3 portalStars(vec3 V) {
@@ -155,6 +162,19 @@ void main() {
 #endif
 
 #ifdef GB_TERRAIN
+    // relief derived from the texture itself, so reflections break up along the texels
+    if (SURFACE_BUMP > 0.0 && N == gN && !isPlant(bid) && bid != ID_LEAVES && bid != 105) {
+        vec2 as = vec2(textureSize(gtexture, 0)), tp = uv * as;
+        float vis = 1.0 - smoothstep(0.25, 1.1, length(fwidth(tp)));
+        if (vis > 0.0) {
+            vec2 cuv = (floor(tp) + 0.5) / as, e = 1.0 / as;
+            vec2 g = vec2(texelHeight(cuv + vec2(e.x, 0.0), as) - texelHeight(cuv - vec2(e.x, 0.0), as),
+                          texelHeight(cuv + vec2(0.0, e.y), as) - texelHeight(cuv - vec2(0.0, e.y), as));
+            float k = mix(0.70, 0.045, smoothstep(0.35, 0.75, smoothness)) * SURFACE_BUMP * vis;
+            vec3 T = normalize(tangent.xyz - gN * dot(gN, tangent.xyz)), B = cross(T, gN) * sign(tangent.w);
+            N = normalize(gN - (T * g.x + B * g.y) * k);
+        }
+    }
 #if defined RAIN_PUDDLES && defined DIM_OW
     float wet = wetness * smoothstep(0.86, 0.97, lm.y) * (1.0 - snowyBiome);
     if (wet > 0.01 && bid != ID_LEAVES && !isPlant(bid)) {

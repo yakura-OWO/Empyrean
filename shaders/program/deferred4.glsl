@@ -62,7 +62,7 @@ vec3 renderSky(vec3 rd) {
     vec4 cl = textureLod(colortex7, texcoord, 0.0);
     c = c * cl.a + cl.rgb;
 #endif
-    c += rainbow(rd, sd) * luma(skyClear(rd)) * 1.2;
+    c += rainbow(rd, sd) * luma(skyClear(rd));
     return c;
 #endif
 }

@@ -13,10 +13,13 @@ out vec4 tint;
 out vec3 worldPos;
 flat out int bid;
 uniform int renderStage;
+uniform sampler2D gtexture;
 #include "/lib/waving.glsl"
 #include "/lib/shadow.glsl"
 #ifdef COLORED_LIGHT
 layout(r8ui) writeonly uniform uimage3D voxelImg;
+layout(rgba16) writeonly uniform image3D topImg;
+layout(rgba16) writeonly uniform image3D sideImg;
 #endif
 
 #ifndef MC_RENDER_STAGE_TERRAIN_CUTOUT
@@ -42,9 +45,21 @@ void main() {
             if (all(greaterThanEqual(iv, ivec3(0))) && all(lessThan(iv, VOXEL_DIM))) {
                 uint id = uint(clamp(bid, 0, 255));
                 if (bid == 0) id = 1u;                               // opaque
-                else if (bid == ID_LEAVES || isPlant(bid) || bid == ID_PARTIAL || bid == ID_WATER) id = 0u;
+                else if (isPlant(bid)) id = 0u;
                 else if ((bid >= 70 && bid < 99) || bid >= 130) id = 1u;
-                if (id != 0u) imageStore(voxelImg, iv, uvec4(id, 0u, 0u, 0u));
+                if (id != 0u) {
+                    imageStore(voxelImg, iv, uvec4(id, 0u, 0u, 0u));
+#ifdef VOXEL_REFLECTIONS
+                    // remember which sprite this block shows, for world-space reflections
+                    vec2 hs = abs(gl_MultiTexCoord0.xy - mc_midTexCoord.xy) * vec2(textureSize(gtexture, 0));
+                    vec4 spr = vec4(mc_midTexCoord.xy, pack8(gl_Color.rg), pack8(vec2(gl_Color.b, max(hs.x, hs.y) / 255.0)));
+                    bool overlay = id == 1u && abs(gl_Color.r - gl_Color.g) > 0.02;     // tinted grass fringe
+                    vec3 ext = abs(abs(at_midBlock.xyz) - 32.0);        // torches, stairs etc. are not mirrored as full cubes
+                    if (max(ext.x, max(ext.y, ext.z)) > 4.5) overlay = true;
+                    if (gl_Normal.y > 0.5 && !overlay) imageStore(topImg, iv, spr);
+                    else if (abs(gl_Normal.y) < 0.5 && !overlay) imageStore(sideImg, iv, spr);
+#endif
+                }
             }
         }
 #endif

@@ -8,12 +8,13 @@ vec3 waterWaves(vec2 p, int octaves) {
     for (int i = 0; i < octaves; i++) {
         vec2 d = vec2(sin(a), cos(a));
         float x = dot(d, p + drag) * f + t * sp;
-        float e = exp(sin(x) - 1.0);
-        float de = e * cos(x);
+        float e = 0.5 + 0.5 * sin(x);
+        e = e * (0.55 + 0.45 * e);              // slightly peaked, no cusps
+        float de = 0.5 * cos(x) * (0.55 + 0.45 * (1.0 + sin(x)));
         h += e * w; ws += w;
         g += d * (de * f * w);
-        drag -= d * de * w * 0.32;
-        a += 2.3999632; w *= 0.78; f *= 1.23; sp *= 1.09;
+        drag -= d * de * w * 0.14;
+        a += 2.3999632; w *= 0.80; f *= 1.23; sp *= 1.09;
     }
     return vec3(h, g) / ws;
 }

@@ -94,12 +94,21 @@ vec3 aurora(vec3 d, float dither) {
 }
 #endif
 vec3 rainbow(vec3 d, vec3 s) {
-#ifdef RAINBOW
-    float amt = sat(wetness - rainStrength * 1.2) * smoothstep(0.02, 0.1, s.y) * smoothstep(0.0, 0.12, d.y + 0.05);
+#if RAINBOW > 0
+    float amt = (1.0 - rainStrength) * smoothstep(0.02, 0.12, s.y) * smoothstep(-0.02, 0.10, d.y);
+#if RAINBOW == 1
+    amt *= sat(wetness * 1.5);
+#endif
     if (amt < 0.01) return vec3(0.0);
-    float a = degrees(acos(clamp(dot(d, -s), -1.0, 1.0)));
-    vec3 w = exp(-sq((vec3(42.2, 41.3, 40.4) - a) / 0.62)) + 0.35 * exp(-sq((vec3(50.5, 51.8, 53.1) - a) / 0.9));
-    return w * amt * 0.35;
+    // a high sun would push the bow below the horizon; cap its height so the arch stays visible
+    vec2 h = normalize(s.xz + vec2(1e-4, 0.0)); float el = min(asin(s.y), 0.22);
+    vec3 c = normalize(vec3(h.x * cos(el), sin(el), h.y * cos(el)));
+    float a = degrees(acos(clamp(dot(d, -c), -1.0, 1.0)));
+    vec3 w = exp(-sq((vec3(42.6, 41.2, 39.8) - a) / 0.95));
+    w += vec3(0.45, 0.0, 0.9) * exp(-sq((39.2 - a) / 0.7)) * 0.5;                     // violet rim
+    w += 0.28 * exp(-sq((vec3(50.4, 52.0, 53.6) - a) / 1.2));                          // secondary bow, reversed
+    w += 0.05 * smoothstep(40.0, 34.0, a);                                             // brighter sky inside
+    return w * amt * 0.75;
 #else
     return vec3(0.0);
 #endif

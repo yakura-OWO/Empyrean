@@ -32,7 +32,7 @@ const float shadowDistance      = 160.0; // [64.0 96.0 128.0 160.0 192.0 256.0 3
 #define CIRRUS
 #define AURORA 1 // [0 1 2]
 #define MILKY_WAY
-#define RAINBOW
+#define RAINBOW 2 // [0 1 2]
 
 // ---- Atmosphere & fog ----
 #define VOLUMETRIC_FOG
@@ -49,6 +49,9 @@ const float shadowDistance      = 160.0; // [64.0 96.0 128.0 160.0 192.0 256.0 3
 
 // ---- Surfaces ----
 #define REFLECTIONS
+#define REFLECTION_STRENGTH 1.0 // [0.25 0.5 0.75 1.0 1.25 1.5 2.0 3.0]
+#define VOXEL_REFLECTIONS
+#define SURFACE_BUMP 1.0 // [0.0 0.25 0.5 0.75 1.0 1.5 2.0]
 #define SSR_STEPS 24 // [8 12 16 24 32 48]
 #define RAIN_PUDDLES
 #define WAVING_PLANTS
@@ -109,8 +112,6 @@ const float sunPathRotation = -32.0; // [-60.0 -50.0 -40.0 -32.0 -25.0 -15.0 0.0
 #endif
 #ifdef MILKY_WAY
 #endif
-#ifdef RAINBOW
-#endif
 #ifdef VOLUMETRIC_FOG
 #endif
 #ifdef BORDER_FOG
@@ -120,6 +121,8 @@ const float sunPathRotation = -32.0; // [-60.0 -50.0 -40.0 -32.0 -25.0 -15.0 0.0
 #ifdef WATER_FOAM
 #endif
 #ifdef REFLECTIONS
+#endif
+#ifdef VOXEL_REFLECTIONS
 #endif
 #ifdef RAIN_PUDDLES
 #endif

@@ -1,9 +1,9 @@
 #ifndef SKYMAP_GLSL
 #define SKYMAP_GLSL
-// colortex4: [0,256) clear atmosphere | [256,512) atmosphere + clouds | row 515 light data texels
+// colortex4: [0,512) clear atmosphere | [512,1024) atmosphere + clouds | row 1027 light data texels
 uniform sampler2D colortex4;
-const vec2 SKY_RES = vec2(512.0, 256.0);
-const vec2 SKY_BUF = vec2(512.0, 520.0);
+const vec2 SKY_RES = vec2(1024.0, 512.0);
+const vec2 SKY_BUF = vec2(1024.0, 1032.0);
 
 vec3 skyMapDir(vec2 uv) {  // uv in [0,1] inside one panel
     float az = (uv.x - 0.5) * TAU;
@@ -20,7 +20,7 @@ vec2 skyMapUV(vec3 d, float panel) {
 }
 vec3 skyClear(vec3 d)  { return textureLod(colortex4, skyMapUV(d, 0.0), 0.0).rgb; }
 vec3 skyCloudy(vec3 d) { return textureLod(colortex4, skyMapUV(d, 1.0), 0.0).rgb; }
-vec3 skyData(int i)    { return texelFetch(colortex4, ivec2(i, 515), 0).rgb; }
+vec3 skyData(int i)    { return texelFetch(colortex4, ivec2(i, 1027), 0).rgb; }
 #define lightCol   skyData(0)   // radiance-scaled colour of the shadow-casting body
 #define sunColRaw  skyData(1)
 vec3 skyAmbient(vec3 n) {

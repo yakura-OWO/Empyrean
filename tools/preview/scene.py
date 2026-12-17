@@ -2,7 +2,7 @@
 import numpy as np
 
 T = {n: k for k, n in enumerate("""grass_top grass_side dirt stone sand log log_top leaves planks glass water cobble torch glowstone tallgrass flower
- iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl""".split())}
+ iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond""".split())}
 
 def atlas():
     rng = np.random.default_rng(3)
@@ -39,6 +39,8 @@ def atlas():
     put("lantern", noisy((1, .78, .42), .1))
     b = noisy((.58, .30, .25), .10); m = (yy % 4 == 3) | ((xx + (yy // 4 % 2) * 4) % 8 == 7); b[m] = (.62, .58, .54, 1); put("bricks", b)
     put("verdant", noisy((.82, .97, .84), .05)); put("pearl", noisy((.97, .90, .96), .05))
+    put("ice", np.dstack([noisy((.55, .72, .98), .05)[..., :3], np.full((16, 16), .62)])); di = noisy((.42, .90, .88), .06); di[0] = di[:, 0] = (.75, 1, .98, 1); di[-1] = di[:, -1] = (.2, .62, .6, 1); put("diamond", di)
+    ob = noisy((.06, .04, .10), .4); ob[rng.random((16, 16)) > .82] = (.24, .14, .36, 1); put("obsidian", ob)
     return (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
 
 # block: (shader id, top, side, bottom, kind, light)   kind: 0 cube 1 cutout cube 2 cross 3 torch 4 translucent
@@ -51,6 +53,7 @@ BL = [None,
   ("netherrack", 0, "netherrack", "netherrack", 0, 0), ("lava", 105, "lava", "lava", 0, 15), ("end_stone", 0, "end_stone", "end_stone", 0, 0), ("obsidian", 77, "obsidian", "obsidian", 0, 0),
   ("soul", 101, "soul", "soul", 3, 10), ("redstone", 102, "redstone", "redstone", 0, 9), ("white", 74, "white", "white", 0, 0), ("red_glass", 34, "red_glass", "red_glass", 4, 0),
   ("blue_glass", 31, "blue_glass", "blue_glass", 4, 0), ("snow", 76, "snow", "snow", 0, 0), ("bricks", 0, "bricks", "bricks", 0, 0),
+  ("ice", 37, "ice", "ice", 4, 0), ("diamond", 73, "diamond", "diamond", 0, 0),
   ("verdant", 110, "verdant", "verdant", 0, 15), ("pearl", 111, "pearl", "pearl", 0, 15)]
 N = {b[0]: k for k, b in enumerate(BL) if b}
 kind = np.array([9] + [b[4] for b in BL[1:]]); opaque = kind == 0
@@ -110,7 +113,7 @@ def overworld():
     for k, n in enumerate(("gold", "iron", "white", "obsidian", "redstone", "verdant", "pearl", "glowstone")):
         x, z = 68 + k * 2, 118; y = h[x, z] + 1; w[x, y:y+2, z] = N[n]; w[x, y+2:y+6, z] = 0
     # 3x3 wall on the sand bar with the lake behind it
-    for k, n in enumerate(("gold", "redstone", "iron", "obsidian", "glass", "blue_glass", "white")):
+    for k, n in enumerate(("gold", "redstone", "iron", "obsidian", "glass", "ice", "diamond")):
         w[65+k*3:68+k*3, 64:67, 121] = N[n]
     return w
 

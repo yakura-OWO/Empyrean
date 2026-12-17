@@ -98,6 +98,7 @@ void main() {
     }
     float alpha = c.a;
     outCol = vec4(col, alpha);
-    outGlass = vec4(octEncode(N), pack8(lm), 1.0);
+    float kind = bid == ID_ICE ? 1.0 : (bid == ID_SLIME || bid == ID_HONEY ? 0.5 : 0.0);
+    outGlass = vec4(octEncode(N), pack8(vec2(lm.y, kind)), 1.0);
 }
 #endif

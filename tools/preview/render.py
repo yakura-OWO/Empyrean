@@ -91,8 +91,9 @@ class Renderer:
         s.noise = s.tex2d(256, 256, 0x8058, 0x1908, 0x1401, np.array(Image.open(SH / "tex/noise.png")), repeat=True)
         s.cloud = s.tex3d(128, 128, 128, 0x822B, 0x8227, 0x1401, (SH / "tex/clouds.bin").read_bytes(), True)
         s.vox = s.tex3d(128, 64, 128, 0x8232, 0x8D94, 0x1401, None, False, True)
+        s.sprites = [s.tex3d(128, 64, 128, 0x805B, 0x1908, 0x1406, None, False, True) for _ in (0, 1)]
         s.fl = [s.tex3d(128, 64, 128, 0x881A, 0x1908, 0x1406, None, False) for _ in (0, 1)]
-        for t in s.fl: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
+        for t in s.fl + s.sprites: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
         s.nrm = s.tex2d(1, 1, 0x8058, 0x1908, 0x1401, np.array([[[128, 128, 255, 255]]], np.uint8)); s.spec = s.tex2d(1, 1, 0x8058, 0x1908, 0x1401, np.zeros((1, 1, 4), np.uint8))
         s.fbo = gen(gl.GenFramebuffers); s.zero()
         q = np.array([[0,0,0, 0,0],[1,0,0, 1,0],[1,1,0, 1,1],[0,1,0, 0,1]], np.float32); s.quad = s.vbo(q); s.frame = 0; s.times = {}; check("init")
@@ -124,15 +125,16 @@ class Renderer:
         d = {f"colortex{k}": (0xDE1, s.ct[k][s.cur[k]]) for k in s.ct}
         d.update(depthtex0=(0xDE1, s.depth[0]), depthtex1=(0xDE1, s.depth[1]), depthtex2=(0xDE1, s.depth[1]), shadowtex0=(0xDE1, s.sdepth[0]), shadowtex1=(0xDE1, s.sdepth[1]),
                  shadowcolor0=(0xDE1, s.scol), gtexture=(0xDE1, s.atlas), normals=(0xDE1, s.nrm), specular=(0xDE1, s.spec), noisetex=(0xDE1, s.noise), cloudNoise=(0x806F, s.cloud),
-                 voxelSampler=(0x806F, s.vox), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
+                 voxelSampler=(0x806F, s.vox), atlasTex=(0xDE1, s.atlas), spriteTop=(0x806F, s.sprites[0]), spriteSide=(0x806F, s.sprites[1]), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
         return d
     def use(s, p, extra=None):
         gl.UseProgram(p.id); sm = s.samplers(); unit = 0
         for n, (loc, ty) in p.uni.items():
             if n in sm:
                 gl.ActiveTexture(0x84C0 + unit); gl.BindTexture(*sm[n]); gl.Uniform1i(loc, unit); unit += 1; continue
-            if n in ("voxelImg", "floodImgA", "floodImgB"):
-                k = ("voxelImg", "floodImgA", "floodImgB").index(n); t = (s.vox, *s.fl)[k]; gl.BindImageTexture(k, t, 0, 1, 0, 0x88BA, 0x8232 if k == 0 else 0x881A); gl.Uniform1i(loc, k); continue
+            im = ("voxelImg", "floodImgA", "floodImgB", "topImg", "sideImg")
+            if n in im:
+                k = im.index(n); t = (s.vox, *s.fl, *s.sprites)[k]; gl.BindImageTexture(k, t, 0, 1, 0, 0x88BA, (0x8232, 0x881A, 0x881A, 0x805B, 0x805B)[k]); gl.Uniform1i(loc, k); continue
             v = (extra or {}).get(n, s.u.get(n))
             if v is None: print("unset uniform", p.name, n); s.u[n] = 0 if ty in (0x1404, 0x1406) else (0,) * 4; continue
             if ty == 0x8B5C: gl.UniformMatrix4fv(loc, 1, 0, np.asarray(v, np.float32).T.tobytes())
@@ -209,6 +211,7 @@ class Renderer:
         s.u["previousCameraPosition"] = prev["cameraPosition"] if prev else s.u["cameraPosition"]
         s.u["gbufferPreviousModelView"] = prev["gbufferModelView"] if prev else mv; s.u["gbufferPreviousProjection"] = prev["gbufferProjection"] if prev else pr
         # shadow + voxels
+        for t in s.sprites: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
         gl.ClearTexImage(s.vox, 0, 0x8D94, 0x1401, None); gl.Enable(0xB71); gl.DepthFunc(0x203); gl.DepthMask(1); gl.Disable(0xB44); gl.Disable(0xBE2); one = (C.c_float * 4)(1, 1, 1, 1)
         s.target([s.scol], s.sdepth[0], (s.smres,) * 2); gl.ClearBufferfv(0x1801, 0, one); gl.ClearBufferfv(0x1800, 0, one); q = s.begin("shadow")
         s.use(s.p["shadow"], {"renderStage": STAGES.index("TERRAIN_SOLID")}); s.geom("solid", spr, smv, 0); s.copy(s.sdepth, s.smres, s.smres)
@@ -244,6 +247,7 @@ SCENES = {
     "meadow": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=1400), "meadow_dusk": dict(cam=(135.5, 67.62, 159.5), look=(70, 0), time=11600),
     "nether_floor": dict(cam=(60.5, 40.6, 106.5), look=(200, 4), dim="world-1", fog=(.20, .03, .03), eye=0), "grass_night": dict(cam=(135.5, 67.62, 159.5), look=(40, -8), time=15500, held=14),
     "wall": dict(cam=(75.5, 68.4, 113.5), look=(0, 14), time=8200), "wall_back": dict(cam=(75.5, 68.4, 129.5), look=(180, 14), time=3500),
+    "obsidian": dict(cam=(75.3, 65.9, 119.6), look=(-62, -4), time=4000), "front": dict(cam=(72.5, 65.7, 125.5), look=(180, 2), time=3500), "shore": dict(cam=(97, 69.5, 119), look=(30, 62), time=4500), "rainbow": dict(cam=(120, 67, 92), look=(88, -8), time=1800),
     "nether": dict(cam=(58, 50, 56), look=(-30, 12), dim="world-1", fog=(.20, .03, .03), eye=0), "end": dict(cam=(80, 68, 46), look=(0, -2), dim="world1", fog=(.02, .01, .03), eye=0),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
@@ -277,6 +281,6 @@ def main():
             cc = dict(c); cc["cam"] = tuple(np.array(c["cam"]) + np.array((1, 0, .5)) * a.move * (k - a.frames)); cc["look"] = (c["look"][0] + a.turn * (k - a.frames), c["look"][1] + a.turn * .4 * (k - a.frames)); cc["fov"] = c.get("fov", 70) + a.zoom * (k - a.frames); R.render(cc)
         hdr = R.read(R.ct[0][R.cur[0]] if False else R.ct[5][R.cur[5]], raw=True)[..., :3]; ex = R.read(R.ct[9][R.cur[9]], raw=True)[5, 5, 3]
         Image.fromarray(R.read()).save(OUT / f"{n}{a.suffix}.png"); print(f"{n}: hdr mean {np.nanmean(hdr):.3f} max {np.nanmax(hdr):.1f} nan {int(np.isnan(hdr).sum())} exposure {ex:.3f}")
-        if a.times: m = R.read(R.ct[4][R.cur[4]], 512, 520, raw=True)[::-1]; print("sun/amb:", *["(%.2f %.2f %.2f)" % tuple(m[515, i, :3]) for i in range(8)]); print("sky el 2/20/60/90:", *["(%.2f %.2f %.2f)" % tuple(m[y, 100, :3]) for y in (148, 188, 232, 254)])
+        if a.times: m = R.read(R.ct[4][R.cur[4]], 1024, 1032, raw=True)[::-1]; print("sun/amb:", *["(%.2f %.2f %.2f)" % tuple(m[1027, i, :3]) for i in range(8)]); print("sky el 2/20/60/90:", *["(%.2f %.2f %.2f)" % tuple(m[y * 2, 200, :3]) for y in (148, 188, 232, 254)])
         if a.times: print("  ".join(f"{k} {v:.2f}" for k, v in R.times.items()), "| total %.2f ms" % sum(R.times.values()))
 if __name__ == "__main__": main()
