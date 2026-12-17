@@ -6,13 +6,14 @@
 #endif
 #ifdef FSH
 in vec2 texcoord;
-uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex10, depthtex0, depthtex1;
+uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex10, colortex12, colortex13, colortex14, depthtex0, depthtex1;
 #include "/lib/clouds.glsl"
 #include "/lib/skymap.glsl"
 #include "/lib/water.glsl"
 #include "/lib/shadow.glsl"
 #include "/lib/voxel.glsl"
 #include "/lib/lighting.glsl"
+const bool colortex0MipmapEnabled = true;
 /* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 outCol;
 
@@ -48,12 +49,15 @@ bool traceSSR(vec3 view, vec3 dir, float dither, out vec3 hit) {
 }
 vec3 skyReflect(vec3 d) {
 #ifdef DIM_OW
-    return skyCloudy(vec3(d.x, max(d.y, 0.005), d.z));
+    vec3 sky = skyCloudy(vec3(d.x, max(d.y, 0.005), d.z));
+    // rays that leave the screen downwards see lit terrain, not more sky
+    vec3 ground = vec3(0.17, 0.155, 0.11) * (skyData(0) * sat(lightDirW.y) * 0.55 + skyData(4) * 0.8) / PI;
+    return mix(ground, sky, smoothstep(-0.10, 0.015, d.y));
 #else
     return skyCloudy(d);
 #endif
 }
-vec3 reflection(vec3 view, vec3 scene, vec3 N, vec3 dir, vec2 lm, float dither) {
+vec3 reflection(vec3 view, vec3 scene, vec3 N, vec3 dir, vec2 lm, float dither, float rough) {
     vec3 hit;
     float skyVis = 1.0;
 #ifdef DIM_OW
@@ -64,8 +68,12 @@ vec3 reflection(vec3 view, vec3 scene, vec3 N, vec3 dir, vec2 lm, float dither) 
     if (isEyeInWater == 1) fb = waterScatter * 12.0 * (skyData(4) / PI + skyData(0) * 0.05);
 #ifdef REFLECTIONS
     if (traceSSR(view, normalize(mat3(gbufferModelView) * dir), dither, hit)) {
-        vec2 e = smoothstep(0.0, 0.07, hit.xy) * smoothstep(1.0, 0.93, hit.xy);
-        return mix(fb, texture(colortex0, hit.xy).rgb, e.x * e.y);
+        vec2 e = smoothstep(0.0, 0.12, hit.xy) * smoothstep(1.0, 0.88, hit.xy);
+        // pre-blurred lookup: cone footprint instead of per-pixel noise
+        float zh = linDepth(textureLod(depthtex1, hit.xy, 0.0).r), zs = -view.z;
+        float cone = rough * 1.3 * distance(screenToView(hit), view) / max(zh, 0.1) * gbufferProjection[1][1] * 0.5 * viewHeight;
+        float lod = clamp(log2(max(cone, 1.0)), 0.0, 5.0);
+        return mix(fb, sanitize(textureLod(colortex0, hit.xy, lod).rgb), e.x * e.y);
     }
 #endif
     return fb;
@@ -93,12 +101,16 @@ void main() {
     uint rs = seed(uvec2(px) + 77u);
 
     vec4 W = texelFetch(colortex3, px, 0);
-    vec2 w3 = unpack8(W.w);
-    float type = floor(w3.x * 255.0 + 0.5);
-    bool isWater = type == 10.0 && d0 < d1 + 1e-7;
-    bool isGlass = (type == 20.0 || type == 30.0) && d0 < d1;
+    vec4 G = texelFetch(colortex12, px, 0), tintL = texelFetch(colortex13, px, 0);
+    float dw = texelFetch(colortex14, px, 0).r;
+    bool isWater = W.a > 0.5 && dw < d1 + 1e-7;
+    bool waterFirst = isWater && dw <= d0 + 1e-6;       // nothing translucent in front of the water
+    bool isGlass = G.a > 0.5 && d0 < d1 && !waterFirst;
+    vec3 vG = v0, sG = s0;
+    if (waterFirst) col = col * (1.0 - tintL.a) + tintL.rgb;
 
     if (isWater) {
+        v0 = screenToView(vec3(texcoord, dw)); s0 = viewToScene(v0);
         vec3 N = octDecode(W.xy);
         vec2 lm = unpack8(W.z);
         bool under = isEyeInWater == 1;
@@ -108,12 +120,13 @@ void main() {
 #ifdef WATER_REFRACTION
         vec3 flatN = abs(N.y) > 0.5 ? vec3(0.0, sign(N.y), 0.0) : N;
         vec3 vo = mat3(gbufferModelView) * (N - flatN);
-        float thick0 = linDepth(d1) - linDepth(d0);
+        float thick0 = linDepth(d1) - linDepth(dw);
         vec2 off = vo.xy * vec2(1.0 / aspectRatio, 1.0) * 0.55 * sat(thick0 * 0.4) / (1.0 + dist * 0.08);
         vec2 ruv = texcoord + off;
         if (all(greaterThan(ruv, vec2(0.0))) && all(lessThan(ruv, vec2(1.0)))) {
             float dq = textureLod(depthtex1, ruv, 0.0).r;
-            if (dq > d0) { uv1 = ruv; dr = dq; col = textureLod(colortex0, ruv, 0.0).rgb; }
+            if (dq > dw) { uv1 = ruv; dr = dq; col = textureLod(colortex0, ruv, 0.0).rgb;
+                if (waterFirst) { vec4 t = textureLod(colortex13, ruv, 0.0); col = col * (1.0 - t.a) + t.rgb; } }
         }
 #endif
         vec3 s1 = viewToScene(screenToView(vec3(uv1, dr)));
@@ -128,7 +141,7 @@ void main() {
             vec3 inL = lc * sh * (0.10 + phaseHG(mu, 0.5) * 0.6) + skyData(4) / PI * skyl * 0.55 + minAmbient();
             col = col * T + waterScatter / waterExt * (1.0 - T) * inL;
 #ifdef WATER_FOAM
-            if (N.y > 0.5 && d1 < 1.0) {
+            if (N.y > 0.5 && d1 < 1.0 && octDecode(unpack8(texelFetch(colortex2, px, 0).w)).y > 0.5) {     // never on block sides
                 vec3 f1 = viewToScene(screenToView(vec3(texcoord, d1)));
                 float dep = s0.y - f1.y;
                 vec2 fp = s0.xz + cameraPosition.xz;
@@ -147,16 +160,11 @@ void main() {
         } else F = 0.02 + 0.98 * pow5(1.0 - nv);
         vec3 R = reflect(-V, N);
         if (!under && abs(N.y) > 0.5) R.y = abs(R.y);
-        vec3 rc = reflection(v0, s0, N, normalize(R), lm, dith);
+        vec3 rc = reflection(v0, s0, N, normalize(R), lm, dith, 0.0);
         col = mix(col, rc, F);
         if (!under) col += min(lc * sh * specGGX(N, V, L, vec3(0.02), 0.006 + sat(dist / 300.0) * 0.02), vec3(260.0));
-    } else if (isGlass) {
-        vec3 N = octDecode(W.xy);
-        if (dot(N, V) < 0.0) N = -N;
-        float a = sq(1.0 - w3.y);
-        vec3 f = envBRDF(vec3(0.045), a, max(dot(N, V), 0.0));
-        col += reflection(v0, s0, N, reflect(-V, N), unpack8(W.z), dith) * f;
-    } else if (d0 < 1.0) {
+    } else if (d1 < 1.0 && (d0 == d1 || isGlass)) {
+        v0 = screenToView(vec3(texcoord, d1)); s0 = viewToScene(v0);
         vec4 A = texelFetch(colortex1, px, 0), B = texelFetch(colortex2, px, 0);
         vec2 b0 = unpack8(B.z);
         float metal = b0.y > 0.898 ? 1.0 : 0.0;
@@ -168,7 +176,7 @@ void main() {
             float a = max(sq(1.0 - b0.x), 0.001);
             vec3 H = N;
             if (a > 0.004) {
-                float u = rnd(rs) * 0.75, ph = TAU * rnd(rs);
+                float u = rnd(rs) * 0.22, ph = TAU * rnd(rs);
                 float ct = sqrt((1.0 - u) / (1.0 + (a * a - 1.0) * u)), st = sqrt(max(1.0 - ct * ct, 0.0));
                 H = normalize(basis(N) * vec3(st * cos(ph), st * sin(ph), ct));
             }
@@ -176,9 +184,17 @@ void main() {
             if (dot(R, gN) < 0.02) R = normalize(R + gN * (0.04 - dot(R, gN)));
             vec3 f = envBRDF(F0, a, max(dot(N, V), 0.0));
             float ao = unpack8(A.w).y;
-            vec3 rc = reflection(v0 + mat3(gbufferModelView) * gN * 0.02, s0, N, R, unpack8(A.z), rnd(rs));
+            vec3 rc = reflection(v0 + mat3(gbufferModelView) * gN * 0.02, s0, N, R, unpack8(A.z), rnd(rs), a);
             col += min(rc, vec3(30.0)) * f * cut * ao;
         }
+    }
+    v0 = vG; s0 = sG;
+    if (!waterFirst) col = col * (1.0 - tintL.a) + tintL.rgb;
+    if (isGlass) {
+        vec3 N = octDecode(G.xy);
+        if (dot(N, V) < 0.0) N = -N;
+        vec3 f = envBRDF(vec3(0.045), 0.002, max(dot(N, V), 0.0));
+        col += min(reflection(v0, s0, N, reflect(-V, N), unpack8(G.z), dith, 0.0), vec3(30.0)) * f;
     }
 
 #ifdef VOLUMETRIC_FOG

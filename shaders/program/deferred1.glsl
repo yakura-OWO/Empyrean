@@ -63,6 +63,7 @@ void main() {
     float hist = 0.0; vec4 old = vec4(0.0);
 #ifdef TAA
     vec3 pp = reproject(scene, false);
+    pp.xy += taaJitter(frameCounter);
     if (all(greaterThan(pp.xy, vec2(0.0))) && all(lessThan(pp.xy, vec2(1.0))) && frameCounter > 1) {
         vec3 pv = (gbufferPreviousModelView * vec4(scene + cameraPosition - previousCameraPosition, 1.0)).xyz;
         vec2 hs = floor(viewSize * 0.5), q = pp.xy * hs - 0.5, f = fract(q);

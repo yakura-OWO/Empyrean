@@ -92,7 +92,7 @@ void main() {
     if (!hand) {
         vec4 g = upsampleGI(-view.z, gN);
         gi = g.rgb * GI_STRENGTH;
-        ao *= pow(sat(g.a), AO_STRENGTH * 1.15);
+        ao *= pow(mix(0.10, 1.0, sat(g.a)), AO_STRENGTH);
     }
 #endif
     vec3 sh = vec3(0.0); float thick = 100.0;
@@ -103,7 +103,7 @@ void main() {
     float fade = shadowFade(scene);
     if ((ndl > 0.0 && gndl > -0.01) || s.sss > 0.0) {
         bool plant = s.sss > 0.9;       // crossed quads: push towards the light, not along the fake normal
-        sh = shadowSoft(plant ? scene + L * 0.10 : scene, plant ? L : gN, gndl, rs, thick);
+        sh = shadowSoft(plant ? scene + L * 0.28 : scene, plant ? L : gN, gndl, rs, thick);
         if (gndl <= 0.0) sh = vec3(0.0);
 #ifdef DIM_OW
         float lmS = smoothstep(0.80, 0.96, s.lm.y);

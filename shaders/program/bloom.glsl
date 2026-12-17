@@ -23,7 +23,7 @@ void main() {
         acc += log2(max(luma(textureLod(colortex0, p, lod - 1.0).rgb), 1e-4)) * w; ws += w;
     }
     float avg = exp2(acc / ws);
-    float target = clamp(0.225 / pow(avg + 0.004, 0.80), 0.055, 2.9);
+    float target = clamp(0.285 / pow(avg + 0.004, 0.80), 0.055, 2.9);
     float prev = texelFetch(colortex9, ivec2(1), 0).a;
     if (!(prev > 0.0) || prev > 1.0e3 || frameCounter < 8) prev = target;
     float spd = target < prev ? 2.2 : 0.9;         // eyes adapt faster to bright light

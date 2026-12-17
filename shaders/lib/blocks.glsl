@@ -85,7 +85,7 @@ void builtinMaterial(int id, vec3 alb, inout float smoothness, inout float f0, i
         else if (id == 106)             emission = smoothstep(0.30, 0.85, alb.r) * smoothstep(0.2, 0.6, satu) * 0.6;
         else if (id == 100 || id == 101 || id == 118 || id == 119 || id == 120)
                                         emission = smoothstep(0.52, 0.86, mx) * smoothstep(0.30, 0.62, l + 0.1);
-        else if (id == 102)             emission = smoothstep(0.45, 0.9, alb.r) * smoothstep(0.3, 0.7, satu) * 0.8;
+        else if (id == 102)             emission = smoothstep(0.45, 0.9, alb.r) * smoothstep(0.3, 0.7, satu) * 0.16;
         else if (id == 114 || id == 117) emission = smoothstep(0.35, 0.75, mx) * satu * 0.7;
         else if (id == 115 || id == 116 || id == 121) emission = smoothstep(0.35, 0.9, l) * 0.25;
         else                            emission = 0.35 + 0.65 * smoothstep(0.35, 0.95, l);

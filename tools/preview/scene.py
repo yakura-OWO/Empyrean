@@ -109,6 +109,9 @@ def overworld():
         for z in range(113, 123): w[x, 50:64, z] = N["sand"]; w[x, 64:, z] = 0; h[x, z] = 63
     for k, n in enumerate(("gold", "iron", "white", "obsidian", "redstone", "verdant", "pearl", "glowstone")):
         x, z = 68 + k * 2, 118; y = h[x, z] + 1; w[x, y:y+2, z] = N[n]; w[x, y+2:y+6, z] = 0
+    # 3x3 wall on the sand bar with the lake behind it
+    for k, n in enumerate(("gold", "redstone", "iron", "obsidian", "glass", "blue_glass", "white")):
+        w[65+k*3:68+k*3, 64:67, 121] = N[n]
     return w
 
 def nether():

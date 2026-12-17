@@ -13,7 +13,7 @@ import scene
 
 ROOT = Path(__file__).resolve().parents[2]; SH = ROOT / "shaders"; OUT = ROOT / "build" / "preview"
 FMT = {"RGBA16F": (0x881A, 0x1908, 0x1406), "RGBA16": (0x805B, 0x1908, 0x1406), "RGBA8": (0x8058, 0x1908, 0x1406), "RG32F": (0x8230, 0x8227, 0x1406),
-       "RGBA": (0x8058, 0x1908, 0x1406)}
+       "R32F": (0x822E, 0x1903, 0x1406), "RGBA": (0x8058, 0x1908, 0x1406)}
 STAGES = "NONE SKY SUNSET CUSTOM_SKY SUN MOON STARS VOID TERRAIN_SOLID TERRAIN_CUTOUT_MIPPED TERRAIN_CUTOUT ENTITIES BLOCK_ENTITIES DESTROY OUTLINE DEBUG HAND_SOLID TERRAIN_TRANSLUCENT TRIPWIRE PARTICLES CLOUDS RAIN_SNOW WORLD_BORDER HAND_TRANSLUCENT".split()
 MACROS = ["MC_VERSION 12101", "MC_GL_VERSION 460", "MC_GLSL_VERSION 460", "IS_IRIS", "MC_HAND_DEPTH 0.125", "IRIS_FEATURE_REVERSED_CULLING", "IRIS_FEATURE_BLOCK_EMISSION_ATTRIBUTE"] \
     + [f"MC_RENDER_STAGE_{s} {k}" for k, s in enumerate(STAGES)]
@@ -64,7 +64,7 @@ class Program:
             b = C.create_string_buffer(128); sz, ty = C.c_int(), C.c_uint(); gl.GetActiveUniform(s.id, k, 128, None, C.byref(sz), C.byref(ty), b)
             if not b.value.startswith(b"gl_"): s.uni[b.value.decode()] = (gl.GetUniformLocation(s.id, b.value), ty.value)
         f = s.src.get("fsh", ""); m = re.search(r"RENDERTARGETS:\s*([\d,]+)", f); s.targets = [int(x) for x in m[1].split(",")] if m else [0]
-        s.mips = re.findall(r"const bool (colortex\d+)MipmapEnabled = true", "".join(s.src.values())) if "BLOOM_H\n" in "".join(s.src.values())[:4000] else []
+        s.mips = re.findall(r"const bool (colortex\d+)MipmapEnabled = true", "".join(s.src.values())) if name in ("composite1", "composite4") else []
 
 def rotx(a): c, s = math.cos(a), math.sin(a); return np.array([[1,0,0,0],[0,c,-s,0],[0,s,c,0],[0,0,0,1]], float)
 def roty(a): c, s = math.cos(a), math.sin(a); return np.array([[c,0,s,0],[0,1,0,0],[-s,0,c,0],[0,0,0,1]], float)
@@ -81,9 +81,9 @@ class Renderer:
         s.sizes = {}; props = (SH / "shaders.properties").read_text()
         for n, a, b in re.findall(r"size\.buffer\.colortex(\d+)\s*=\s*(\S+) (\S+)", props):
             s.sizes[int(n)] = (int(a), int(b)) if "." not in a else (int(w * float(a)), int(h * float(b)))
-        s.fmt = {k: g(f"colortex{k}Format", "RGBA") for k in range(12)}
-        s.clear = {k: not re.search(rf"const bool colortex{k}Clear\s*=\s*false", consts) for k in range(12)}
-        s.ct = {k: [s.tex2d(*s.sizes.get(k, (w, h)), *FMT[s.fmt[k]]) for _ in (0, 1)] for k in range(12)}; s.cur = {k: 0 for k in range(12)}
+        s.fmt = {k: g(f"colortex{k}Format", "RGBA") for k in range(15)}
+        s.clear = {k: not re.search(rf"const bool colortex{k}Clear\s*=\s*false", consts) for k in range(15)}
+        s.ct = {k: [s.tex2d(*s.sizes.get(k, (w, h)), *FMT[s.fmt[k]]) for _ in (0, 1)] for k in range(15)}; s.cur = {k: 0 for k in range(15)}
         s.depth = [s.tex2d(w, h, 0x8CAC, 0x1902, 0x1406, near=True) for _ in range(2)]
         s.sdepth = [s.tex2d(s.smres, s.smres, 0x8CAC, 0x1902, 0x1406, near=True) for _ in range(2)]
         s.scol = s.tex2d(s.smres, s.smres, *FMT["RGBA8"])
@@ -221,7 +221,7 @@ class Renderer:
         q = s.begin("gbuffers_terrain"); gl.Enable(0xB44); s.use(s.p["gbuffers_terrain"]); s.geom("solid", pr, mv, 0); s.end(q); s.copy(s.depth, s.w, s.h)
         for n in ("deferred", "deferred1", "deferred2", "deferred3", "deferred4"):
             if not (n == "deferred" and s.dim != "world0"): s.full(n)
-        s.target([s.ct[0][s.cur[0]], s.ct[3][s.cur[3]]], s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.Enablei(0xBE2, 0); gl.Disablei(0xBE2, 1); gl.BlendFuncSeparate(0x302, 0x303, 1, 0x303)
+        s.target([s.ct[13][s.cur[13]], s.ct[3][s.cur[3]], s.ct[12][s.cur[12]], s.ct[14][s.cur[14]]], s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.Enable(0xBE2); gl.BlendFuncSeparate(0x302, 0x303, 1, 0x303)
         gl.Disable(0xB44); q = s.begin("gbuffers_water"); s.use(s.p["gbuffers_water"]); s.geom("translucent", pr, mv, 0); s.end(q); gl.Disable(0xBE2)
         for n in ("composite", "composite1", "composite2", "composite3", "composite4", "composite5", "composite6", "final"):
             if n == "composite3" and not (s.opts.get("DOF") or s.opts.get("MOTION_BLUR")): continue
@@ -243,13 +243,14 @@ SCENES = {
     "inside": dict(cam=(91.5, 67.4, 134.4), look=(146, 6), time=2500, eye=100), "forest": dict(cam=(48, 71, 150), look=(-70, -4), time=1700),
     "meadow": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=1400), "meadow_dusk": dict(cam=(135.5, 67.62, 159.5), look=(70, 0), time=11600),
     "nether_floor": dict(cam=(60.5, 40.6, 106.5), look=(200, 4), dim="world-1", fog=(.20, .03, .03), eye=0), "grass_night": dict(cam=(135.5, 67.62, 159.5), look=(40, -8), time=15500, held=14),
+    "wall": dict(cam=(75.5, 68.4, 113.5), look=(0, 14), time=8200), "wall_back": dict(cam=(75.5, 68.4, 129.5), look=(180, 14), time=3500),
     "nether": dict(cam=(58, 50, 56), look=(-30, 12), dim="world-1", fog=(.20, .03, .03), eye=0), "end": dict(cam=(80, 68, 46), look=(0, -2), dim="world1", fog=(.02, .01, .03), eye=0),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
 def parse(v): return True if v == "on" else False if v == "off" else v
 def main():
     a = argparse.ArgumentParser(); a.add_argument("scenes", nargs="*"); a.add_argument("--check", action="store_true"); a.add_argument("--matrix", action="store_true", help="compile with every option toggled"); a.add_argument("--size", default="1280x720"); a.add_argument("--frames", type=int, default=64)
-    a.add_argument("-D", action="append", default=[], metavar="OPT=VAL"); a.add_argument("--suffix", default=""); a.add_argument("--times", action="store_true"); a.add_argument("--move", type=float, default=0)
+    a.add_argument("-D", action="append", default=[], metavar="OPT=VAL"); a.add_argument("--suffix", default=""); a.add_argument("--times", action="store_true"); a.add_argument("--move", type=float, default=0); a.add_argument("--turn", type=float, default=0, help="degrees per frame"); a.add_argument("--zoom", type=float, default=0, help="fov change per frame")
     a = a.parse_args(); print(*load(), sep=" | "); opts = dict((k, parse(v)) for k, v in (d.split("=", 1) for d in a.D)); w, h = map(int, a.size.split("x"))
     if a.matrix:
         st = (SH / "lib/settings.glsl").read_text(); n = 0
@@ -273,7 +274,7 @@ def main():
             t = time.time(); r[d].set_world({"world0": scene.overworld, "world-1": scene.nether, "world1": scene.end}[d](), d == "world0"); print(d, f"mesh {time.time()-t:.1f}s")
         R = r[d]; R.frame = 0; R.zero(); [gl.ClearTexImage(t, 0, 0x1908, 0x1406, None) for t in R.fl]
         for k in range(a.frames):
-            cc = dict(c); cc["cam"] = tuple(np.array(c["cam"]) + np.array((1, 0, .5)) * a.move * (k - a.frames)); R.render(cc)
+            cc = dict(c); cc["cam"] = tuple(np.array(c["cam"]) + np.array((1, 0, .5)) * a.move * (k - a.frames)); cc["look"] = (c["look"][0] + a.turn * (k - a.frames), c["look"][1] + a.turn * .4 * (k - a.frames)); cc["fov"] = c.get("fov", 70) + a.zoom * (k - a.frames); R.render(cc)
         hdr = R.read(R.ct[0][R.cur[0]] if False else R.ct[5][R.cur[5]], raw=True)[..., :3]; ex = R.read(R.ct[9][R.cur[9]], raw=True)[5, 5, 3]
         Image.fromarray(R.read()).save(OUT / f"{n}{a.suffix}.png"); print(f"{n}: hdr mean {np.nanmean(hdr):.3f} max {np.nanmax(hdr):.1f} nan {int(np.isnan(hdr).sum())} exposure {ex:.3f}")
         if a.times: m = R.read(R.ct[4][R.cur[4]], 512, 520, raw=True)[::-1]; print("sun/amb:", *["(%.2f %.2f %.2f)" % tuple(m[515, i, :3]) for i in range(8)]); print("sky el 2/20/60/90:", *["(%.2f %.2f %.2f)" % tuple(m[y, 100, :3]) for y in (148, 188, 232, 254)])

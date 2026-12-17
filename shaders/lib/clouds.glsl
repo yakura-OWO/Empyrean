@@ -92,7 +92,7 @@ vec4 marchClouds(vec3 ro, vec3 rd, int steps, float dither, vec3 ld, vec3 lcol, 
         }
         float powder = mix(1.0, 1.0 - exp(-d * 9.0 - od * 0.6), 0.45 * sat(0.5 - 0.5 * mu) + 0.1);
         vec3 amb = mix(ambBot, ambTop, sat(h * 0.9 + 0.1)) * (0.55 + 0.45 * h);
-        vec3 S = lcol * sun * powder * 2.7 + amb * 0.26;
+        vec3 S = lcol * sun * powder * 3.5 + amb * 0.34;
         float st = exp(-sigma * dt);
         L += T * (1.0 - st) * S;
         float w = T * (1.0 - st);

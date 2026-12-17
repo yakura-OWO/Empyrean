@@ -19,7 +19,7 @@ float shadowFade(vec3 scenePos) { return smoothstep(0.80, 0.97, length(scenePos.
 vec3 shadowTint(vec2 uv, float depthBlocks) {
     vec4 c = textureLod(shadowcolor0, uv, 0.0);
     vec3 glass = c.rgb * c.rgb;
-    vec3 water = exp(-waterExt * max(depthBlocks, 0.0) * 1.2) * (c.r * 4.0);
+    vec3 water = exp(-waterExt * max(depthBlocks, 0.0) * 1.2) * mix(0.9, min(c.r * 4.0, 2.6), 0.75);
     return mix(water, glass, step(0.5, c.a));
 }
 vec3 shadowHard(vec3 scenePos) {    // one tap, used by fog and forward passes
@@ -62,7 +62,7 @@ vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, inout uint rs, out float sssDe
     }
     sssDepth = ssum / float(BN);
     if (bcnt < 0.5) return vec3(1.0);
-    float pen = clamp(bsum / bcnt * 0.024 * SHADOW_SOFTNESS * (1.0 + rainStrength * 3.0), texel * 0.9, search);
+    float pen = clamp(bsum / bcnt * 0.024 * SHADOW_SOFTNESS * (1.0 + rainStrength * 3.0), max(texel * 1.6, 0.03), search);
 
     vec3 sum = vec3(0.0);
     float a1 = rnd(rs) * TAU, j1 = rnd(rs);

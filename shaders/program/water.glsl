@@ -41,11 +41,16 @@ uniform sampler2D gtexture;
 #include "/lib/voxel.glsl"
 #include "/lib/lighting.glsl"
 
-/* RENDERTARGETS: 0,3 */
-layout(location = 0) out vec4 outCol;
-layout(location = 1) out vec4 outData;
+// Water and glass live in separate layers so water stays visible through panes.
+// Every target is alpha blended; alpha 0 leaves the other layer untouched.
+/* RENDERTARGETS: 13,3,12,14 */
+layout(location = 0) out vec4 outCol;       // glass colour, premultiplied by the blend unit
+layout(location = 1) out vec4 outWater;     // normal, light map, mask
+layout(location = 2) out vec4 outGlass;     // normal, light map, mask
+layout(location = 3) out vec4 outDepth;     // water surface depth
 
 void main() {
+    outWater = vec4(0.0); outGlass = vec4(0.0); outDepth = vec4(0.0);
     vec3 N = normalize(nrm), V = normalize(eyeOffset() - scenePos);
     vec3 wp = scenePos + cameraPosition;
     if (bid == ID_WATER) {
@@ -63,7 +68,8 @@ void main() {
         float nv = dot(wN, V);
         if (nv < 0.03) wN = normalize(wN + V * (0.03 - nv));
         outCol = vec4(0.0);
-        outData = vec4(octEncode(wN), pack8(lm), pack8(vec2(1.0 / 255.0 * 10.0, 0.97)));
+        outWater = vec4(octEncode(wN), pack8(lm), 1.0);
+        outDepth = vec4(gl_FragCoord.z, 0.0, 0.0, 1.0);
         return;
     }
     vec4 c = texture(gtexture, uv);
@@ -81,7 +87,6 @@ void main() {
     vec3 col = shadeDiffuse(s, scenePos, V, sh, 1.0 - luma(sh), vec3(0.0), 1.0);
 #ifdef GB_WEATHER
     outCol = vec4(col, c.a * (snowyBiome > 0.5 ? 0.85 : 0.30));
-    outData = vec4(0.0);
     if (true) return;
 #endif
     if (bid == ID_PORTAL) {     // swirling energy
@@ -93,8 +98,6 @@ void main() {
     }
     float alpha = c.a;
     outCol = vec4(col, alpha);
-    float type = bid == ID_ICE ? 30.0 : 20.0;
-    float sm = bid == ID_ICE || bid == ID_SLIME || bid == ID_HONEY ? 0.86 : 0.96;
-    outData = vec4(octEncode(N), pack8(lm), pack8(vec2(type / 255.0, sm)));
+    outGlass = vec4(octEncode(N), pack8(lm), 1.0);
 }
 #endif

@@ -22,7 +22,13 @@ void main() {
     vec3 rd = normalize(viewDirToScene(screenToView(vec3(texcoord, 1.0))));
     vec3 amb = skyData(4) / PI;
     float hd;
-    vec4 c = marchClouds(cameraPosition, rd, CLOUD_STEPS, ditherT(gl_FragCoord.xy), lightDirW, skyData(0), amb, amb * 0.55, hd);
+    int steps = CLOUD_STEPS;
+#ifdef TAA
+    // freshly revealed pixels have no history to hide the dither: march them finer
+    vec3 pe = reproject(rd * 2000.0, true);
+    if (any(lessThan(pe.xy, vec2(0.0))) || any(greaterThan(pe.xy, vec2(1.0))) || textureLod(colortex8, pe.xy, 0.0).r < far * 1.5) steps *= 4;
+#endif
+    vec4 c = marchClouds(cameraPosition, rd, steps, ditherT(gl_FragCoord.xy), lightDirW, skyData(0), amb, amb * 0.55, hd);
     if (c.a < 0.999) {     // aerial perspective
         float f = exp(-hd * 0.00011);
         c.rgb = mix(skyClear(rd) * (1.0 - c.a), c.rgb, f);
@@ -30,6 +36,7 @@ void main() {
     c.rgb = sanitize(c.rgb);
 #ifdef TAA
     vec3 pp = reproject(rd * min(hd, 20000.0), hd > 9e5);
+    pp.xy += taaJitter(frameCounter);
     if (pp.x > 0.0 && pp.y > 0.0 && pp.x < 1.0 && pp.y < 1.0) {
         vec4 h = textureLod(colortex7, pp.xy, 0.0);
         float pd = textureLod(colortex8, pp.xy, 0.0).r;
