@@ -23,12 +23,16 @@ void main() {
     vec3 amb = skyData(4) / PI;
     float hd;
     int steps = CLOUD_STEPS;
+    float dither = ditherT(gl_FragCoord.xy);
 #ifdef TAA
     // freshly revealed pixels have no history to hide the dither: march them finer
     vec3 pe = reproject(rd * 2000.0, true);
-    if (any(lessThan(pe.xy, vec2(0.0))) || any(greaterThan(pe.xy, vec2(1.0))) || textureLod(colortex8, pe.xy, 0.0).r < far * 1.5) steps *= 4;
+    if (any(lessThan(pe.xy, vec2(0.0))) || any(greaterThan(pe.xy, vec2(1.0))) || textureLod(colortex8, pe.xy, 0.0).r < far * 1.5) {
+        dither = 0.5 + (dither - 0.5) * 0.25;       // nothing to average the noise with yet
+        steps = max(steps, min(steps * 4, 72));   // capped: a fast turn reveals the whole sky at once
+    }
 #endif
-    vec4 c = marchClouds(cameraPosition, rd, steps, ditherT(gl_FragCoord.xy), lightDirW, skyData(0), amb, amb * 0.55, hd);
+    vec4 c = marchClouds(cameraPosition, rd, steps, dither, lightDirW, skyData(0), amb, amb * 0.55, hd);
     if (c.a < 0.999) {     // aerial perspective
         float f = exp(-hd * 0.00011);
         c.rgb = mix(skyClear(rd) * (1.0 - c.a), c.rgb, f);

@@ -97,7 +97,7 @@ class Renderer:
         for t in s.fl + s.sprites: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
         s.nrm = s.tex2d(1, 1, 0x8058, 0x1908, 0x1401, np.array([[[128, 128, 255, 255]]], np.uint8)); s.spec = s.tex2d(1, 1, 0x8058, 0x1908, 0x1401, np.zeros((1, 1, 4), np.uint8))
         s.fbo = gen(gl.GenFramebuffers); s.zero()
-        q = np.array([[0,0,0, 0,0],[1,0,0, 1,0],[1,1,0, 1,1],[0,1,0, 0,1]], np.float32); s.quad = s.vbo(q); s.frame = 0; s.times = {}; check("init")
+        q = np.array([[0,0,0, 0,0],[1,0,0, 1,0],[1,1,0, 1,1],[0,1,0, 0,1]], np.float32); s.quad = s.vbo(q); s.frame = 0; s.only = 0; s.times = {}; check("init")
     def zero(s):
         for k in s.ct:
             for t in s.ct[k]: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
@@ -181,7 +181,7 @@ class Renderer:
         for l in (11, 12, 13, 14): pass
         gl.ClientActiveTexture(0x84C1); gl.DisableClientState(0x8078); gl.ClientActiveTexture(0x84C0); gl.DisableClientState(0x8075); gl.DisableClientState(0x8076); check("geom " + layer)
     def begin(s, n): 
-        if s.frame < 24 or s.frame % 2: return None
+        if s.frame != s.only if s.only else (s.frame < 24 or s.frame % 2): return None
         q = gen(gl.GenQueries); gl.BeginQuery(0x88BF, q); return (n, q)
     def end(s, q):
         if not q: return
@@ -256,7 +256,7 @@ SCENES = {
 def parse(v): return True if v == "on" else False if v == "off" else v
 def main():
     a = argparse.ArgumentParser(); a.add_argument("scenes", nargs="*"); a.add_argument("--check", action="store_true"); a.add_argument("--matrix", action="store_true", help="compile with every option toggled"); a.add_argument("--size", default="1280x720"); a.add_argument("--frames", type=int, default=64)
-    a.add_argument("-D", action="append", default=[], metavar="OPT=VAL"); a.add_argument("--suffix", default=""); a.add_argument("--times", action="store_true"); a.add_argument("--move", type=float, default=0); a.add_argument("--turn", type=float, default=0, help="degrees per frame"); a.add_argument("--zoom", type=float, default=0, help="fov change per frame")
+    a.add_argument("-D", action="append", default=[], metavar="OPT=VAL"); a.add_argument("--suffix", default=""); a.add_argument("--times", action="store_true"); a.add_argument("--last", action="store_true", help="time only the final frame, e.g. the cost of a fast turn"); a.add_argument("--move", type=float, default=0); a.add_argument("--turn", type=float, default=0, help="degrees per frame"); a.add_argument("--zoom", type=float, default=0, help="fov change per frame")
     a = a.parse_args(); print(*load(), sep=" | "); opts = dict((k, parse(v)) for k, v in (d.split("=", 1) for d in a.D)); w, h = map(int, a.size.split("x"))
     if a.matrix:
         st = (SH / "lib/settings.glsl").read_text(); n = 0
@@ -278,7 +278,7 @@ def main():
         if d not in r:
             r[d] = Renderer(w, h, d, opts); r[d].out = r[d].tex2d(w, h, 0x8058, 0x1908, 0x1401)
             t = time.time(); r[d].set_world({"world0": scene.overworld, "world-1": scene.nether, "world1": scene.end}[d](), d == "world0"); print(d, f"mesh {time.time()-t:.1f}s")
-        R = r[d]; R.times = {}; R.frame = 0; R.zero(); [gl.ClearTexImage(t, 0, 0x1908, 0x1406, None) for t in R.fl]
+        R = r[d]; R.times = {}; R.only = a.frames - 1 if a.last else 0; R.frame = 0; R.zero(); [gl.ClearTexImage(t, 0, 0x1908, 0x1406, None) for t in R.fl]
         for k in range(a.frames):
             cc = dict(c); cc["cam"] = tuple(np.array(c["cam"]) + np.array((1, 0, .5)) * a.move * (k - a.frames)); cc["look"] = (c["look"][0] + a.turn * (k - a.frames), c["look"][1] + a.turn * .4 * (k - a.frames)); cc["fov"] = c.get("fov", 70) + a.zoom * (k - a.frames); R.render(cc)
         hdr = R.read(R.ct[0][R.cur[0]] if False else R.ct[5][R.cur[5]], raw=True)[..., :3]; ex = R.read(R.ct[9][R.cur[9]], raw=True)[5, 5, 3]
