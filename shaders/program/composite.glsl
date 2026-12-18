@@ -47,6 +47,7 @@ void main() {
 #else
     vec3 amb = toLinear(fogColor);
 #endif
+    float cs = 1.0;
     for (int i = 0; i < VL_STEPS; i++) {
         float x = (float(i) + dither) / float(VL_STEPS);
         float t = len * x * sqrt(x);
@@ -77,7 +78,8 @@ void main() {
             float dens = baseD * (exp(-max(h, 0.0) / 38.0) * (0.5 + 1.8 * smoothstep(0.3, 0.75, n)) + 0.22 * exp(-max(h, 0.0) / 220.0));
             vec3 ray0 = vec3(0.6, 1.4, 3.3) * 5.5e-5 * FOG_DENSITY;      // blue aerial perspective
             vec3 sh = shadowFade(p) < 1.0 ? mix(shadowHard(p), vec3(1.0), shadowFade(p)) : vec3(1.0);
-            sh *= cloudShadow(wp, ld);
+            if (i % 3 == 0) cs = cloudShadow(wp, ld);
+            sh *= cs;
             sig = dens + ray0;
             S = (lc * sh * phase + amb) * dens + (lc * sh * 0.06 * (1.0 + mu * mu) + amb) * ray0;
         }

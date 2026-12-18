@@ -83,7 +83,7 @@ vec3 reflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither,
     if (skyVis < 1.0) fb += (minAmbient() + blockLightHue(scene, gN) * blockCurve(lm.x) * 0.5) * 0.35 * (1.0 - skyVis);
 #ifdef TRACE_VOXELS
     vec3 vh, vn; vec4 va; int id;
-    if (inVoxel(sceneToVoxel(scene)) && traceVoxels(scene + gN * 0.02, dir, rough, int(mix(20.0, 80.0, sat(weight * 8.0))), vh, vn, va, id)) {
+    if (inVoxel(sceneToVoxel(scene)) && traceVoxels(scene + gN * 0.02, dir, rough, int(mix(12.0, 48.0, sat(weight * 8.0)) * (1.0 - 0.5 * sat(-view.z / 64.0))), vh, vn, va, id)) {
         if (id == ID_WATER) fb = mix(waterScatter / waterExt * (skyData(0) * 0.05 + skyData(4) * 0.3), skyReflect(reflect(dir, vn)), 0.02 + 0.98 * pow5(1.0 - sat(dot(-dir, vn)))) * skyVis;
         else fb = shadeVoxelHit(vh, vn, va.rgb, id, skyCurve(lm.y));
     }
@@ -103,6 +103,20 @@ vec4 upsampleFog(float ld) {
         s += texelFetch(colortex10, c, 0) * w; ws += w;
     }
     return s / ws;
+}
+// The full trace is expensive and divergent, so every pixel queues at most one and runs it at a single call site.
+vec3 rqView, rqScene, rqN, rqDir, rqWeight = vec3(0.0);
+vec2 rqLm;
+float rqDither, rqRough;
+void queueReflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither, float rough, vec3 weight) {
+    rqView = view; rqScene = scene; rqN = gN; rqDir = dir; rqLm = lm; rqDither = dither; rqRough = rough; rqWeight = weight;
+}
+vec3 cheapReflection(vec3 dir, vec2 lm) {       // surfaces behind a pane
+#ifdef DIM_OW
+    return skyReflect(dir) * smoothstep(0.35, 0.92, lm.y);
+#else
+    return skyReflect(dir);
+#endif
 }
 void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);
@@ -143,12 +157,12 @@ void main() {
         }
 #endif
         // light scattering inside the water softens hard block edges with depth
-        if (!under && dr < 1.0) {
+        if (!under && dr < 1.0 && linDepth(dw) < 96.0) {
             float zr = linDepth(dr), soft = min((zr - linDepth(dw)) * 0.07, 0.30);
             vec2 rad = vec2(1.0 / aspectRatio, 1.0) * soft / zr * gbufferProjection[1][1] * 0.5;
             float a0 = dith * TAU, lod = clamp(log2(max(rad.y * viewHeight * 0.45, 1.0)), 0.0, 3.0); vec3 acc = col; float w = 1.0;
-            for (int i = 0; i < 8; i++) {
-                float an = a0 + float(i) * 2.3999632, r = sqrt((float(i) + 0.5) / 8.0);
+            for (int i = 0; i < 5; i++) {
+                float an = a0 + float(i) * 2.3999632, r = sqrt((float(i) + 0.5) / 5.0);
                 vec2 q = uv1 + vec2(cos(an), sin(an)) * r * rad;
                 if (textureLod(depthtex1, q, 0.0).r > dw) { acc += textureLod(colortex0, q, lod).rgb; w += 1.0; }
             }
@@ -192,8 +206,10 @@ void main() {
         } else F = 0.02 + 0.98 * pow5(1.0 - nv);
         vec3 R = reflect(-V, N);
         if (!under && abs(N.y) > 0.5) R.y = abs(R.y);
-        vec3 rc = reflection(v0, s0, vec3(0.0, sign(N.y), 0.0), normalize(R), lm, dith, 0.0, F);
-        col = mix(col, rc, F);
+        R = normalize(R);
+        col *= 1.0 - F;
+        if (isGlass) col += cheapReflection(R, lm) * F;
+        else queueReflection(v0, s0, vec3(0.0, sign(N.y), 0.0), R, lm, dith, 0.0, vec3(F) * (waterFirst ? 1.0 : 1.0 - tintL.a));
         if (!under) col += min(lc * sh * specGGX(N, V, L, vec3(0.02), 0.006 + sat(dist / 300.0) * 0.02), vec3(260.0));
     } else if (d1 < 1.0 && (d0 == d1 || isGlass)) {
         v0 = screenToView(vec3(texcoord, d1)); s0 = viewToScene(v0);
@@ -220,8 +236,8 @@ void main() {
             f = min(f, vec3(1.0)) * cut;
             col *= 1.0 - f * (1.0 - metal);          // reflected light replaces, not adds
             float ao = unpack8(A.w).y;
-            vec3 rc = reflection(v0 + mat3(gbufferModelView) * gN * 0.02, s0, gN, R, unpack8(A.z), rnd(rs), a, luma(f));
-            col += min(rc, vec3(30.0)) * f * ao;
+            if (isGlass) col += cheapReflection(R, unpack8(A.z)) * f * ao;
+            else queueReflection(v0 + mat3(gbufferModelView) * gN * 0.02, s0, gN, R, unpack8(A.z), rnd(rs), a, f * ao * (1.0 - tintL.a));
         }
     }
     v0 = vG; s0 = sG;
@@ -235,8 +251,10 @@ void main() {
         if (gd.y > 0.9) f *= iceSheen(nv);
         f = min(f, vec3(1.0));
         col *= 1.0 - f;
-        col += min(reflection(v0, s0, N, reflect(-V, N), vec2(0.0, gd.x), dith, 0.0, luma(f)), vec3(30.0)) * f;
+        queueReflection(v0, s0, N, reflect(-V, N), vec2(0.0, gd.x), dith, 0.0, f);
     }
+    float rqL = luma(rqWeight);
+    if (rqL > 0.002) col += min(reflection(rqView, rqScene, rqN, rqDir, rqLm, rqDither, rqRough, rqL), vec3(30.0)) * rqWeight;
 
 #ifdef VOLUMETRIC_FOG
     vec4 fog = upsampleFog(linDepth(min(d0, 0.99999)));

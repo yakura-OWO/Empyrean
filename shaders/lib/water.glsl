@@ -21,9 +21,16 @@ vec3 waterWaves(vec2 p, int octaves) {
 vec3 waterNormal(vec2 p, float dist) {
     float big = textureLod(noisetex, p / 190.0 + frameTimeCounter * 0.002, 0.0).r;
     float amp = WAVE_HEIGHT * (0.28 + 0.55 * big) * (1.0 + rainStrength * 0.8);
-    vec3 w = waterWaves(p, dist < 48.0 ? 14 : 9);
+    vec3 w = waterWaves(p, dist < 24.0 ? 14 : (dist < 64.0 ? 10 : 6));
     float fade = 1.0 / (1.0 + dist * 0.012);
     return normalize(vec3(-w.y * amp * fade, 1.0, -w.z * amp * fade));
+}
+// fixed octave count, no distance fade: caustics
+vec3 waterNormal(vec2 p, int octaves) {
+    float big = textureLod(noisetex, p / 190.0 + frameTimeCounter * 0.002, 0.0).r;
+    float amp = WAVE_HEIGHT * (0.28 + 0.55 * big) * (1.0 + rainStrength * 0.8);
+    vec3 w = waterWaves(p, octaves);
+    return normalize(vec3(-w.y * amp, 1.0, -w.z * amp));
 }
 const vec3 waterAbsorb = vec3(0.26, 0.070, 0.046) / WATER_CLARITY;
 const vec3 waterScatter = vec3(0.0040, 0.0125, 0.0180) / WATER_CLARITY;

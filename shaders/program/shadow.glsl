@@ -19,6 +19,7 @@ uniform sampler2D gtexture;
 #ifdef COLORED_LIGHT
 layout(r8ui) writeonly uniform uimage3D voxelImg;
 layout(rgba16) writeonly uniform image3D topImg;
+layout(r8ui) writeonly uniform uimage3D brickImg;
 layout(rgba16) writeonly uniform image3D sideImg;
 #endif
 
@@ -50,6 +51,8 @@ void main() {
                 if (id != 0u) {
                     imageStore(voxelImg, iv, uvec4(id, 0u, 0u, 0u));
 #ifdef VOXEL_REFLECTIONS
+                    // 8^3 bricks let reflection rays jump over empty space (second half of z: water)
+                    if (id < uint(ID_STAINED) || id > uint(ID_PORTAL)) imageStore(brickImg, (iv >> 3) + ivec3(0, 0, bid == ID_WATER ? 16 : 0), uvec4(1u));
                     // remember which sprite this block shows, for world-space reflections
                     vec2 hs = abs(gl_MultiTexCoord0.xy - mc_midTexCoord.xy) * vec2(textureSize(gtexture, 0));
                     vec4 spr = vec4(mc_midTexCoord.xy, pack8(gl_Color.rg), pack8(vec2(gl_Color.b, max(hs.x, hs.y) / 255.0)));
@@ -92,13 +95,14 @@ void main() {
 #ifdef WATER_CAUSTICS
         // light focusing: area ratio of a small surface patch before / after refraction
         vec3 L = lightDirW;
-        vec3 n = waterNormal(worldPos.xz, 0.0);
+        float far2 = length(worldPos.xz - cameraPosition.xz);
+        vec3 n = waterNormal(worldPos.xz, 5);
         vec3 r = refract(-L, n, 1.0 / 1.333), r0 = refract(-L, vec3(0.0, 1.0, 0.0), 1.0 / 1.333);
         vec2 d = (r.xz / -r.y - r0.xz / -r0.y) * 4.5;
         vec2 np = worldPos.xz + d;
         vec2 ox = dFdx(worldPos.xz), oy = dFdy(worldPos.xz), nx = dFdx(np), ny = dFdy(np);
         float a0 = abs(ox.x * oy.y - ox.y * oy.x), a1 = abs(nx.x * ny.y - nx.y * ny.x);
-        caustic = clamp(a0 / max(a1, a0 * 0.2), 0.25, 4.0);
+        if (far2 < 72.0) caustic = clamp(a0 / max(a1, a0 * 0.2), 0.25, 4.0);
         
 #endif
         outCol = vec4(vec3(caustic * 0.25), 0.0);

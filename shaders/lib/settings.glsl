@@ -3,9 +3,10 @@
 
 // ---- Shadows ----
 const int   shadowMapResolution = 3072; // [1024 2048 3072 4096 6144 8192]
-const float shadowDistance      = 160.0; // [64.0 96.0 128.0 160.0 192.0 256.0 320.0]
+const float shadowDistance      = 128.0; // [64.0 96.0 128.0 160.0 192.0 256.0 320.0]
 #define SHADOW_SAMPLES 12 // [4 6 8 12 16 24 32]
 #define SHADOW_SOFTNESS 1.0 // [0.25 0.5 0.75 1.0 1.5 2.0 3.0 4.0]
+#define ENTITY_SHADOWS 1 // [0 1 2]
 #define COLORED_SHADOWS
 #define WATER_CAUSTICS
 #define SUBSURFACE 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
@@ -79,7 +80,8 @@ const float shadowDistance      = 160.0; // [64.0 96.0 128.0 160.0 192.0 256.0 3
 // ---- Fixed engine constants ----
 const float sunlightScale   = 20.0;
 const float moonlightScale  = 0.14;
-const float voxelDistance   = 72.0;
+const float voxelDistance   = 48.0;         // chunks kept around the player regardless of view
+const float entityShadowDistanceMul = 0.30;  // entities are redrawn on the CPU for the shadow map
 const float shadowDistanceRenderMul = 1.0;
 const float shadowIntervalSize = 2.0;
 const float ambientOcclusionLevel = 1.0;

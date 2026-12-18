@@ -18,12 +18,12 @@ void main() {
     float stepS = ATROUS_STEP * (1.0 + 1.5 / m.y);
     float lc = luma(c.rgb), ws = 1.0;
     float lumTol = 0.25 + 6.0 / m.y;
-    const float k[3] = float[3](0.40, 0.25, 0.08);
+    const float k[2] = float[2](0.40, 0.26);
     float ang = ditherT(vec2(p)) * 1.57;
     mat2 R = rot(ang);
-    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
         if (x == 0 && y == 0) continue;
-        ivec2 q = p + ivec2(round(R * vec2(x, y) * stepS));
+        ivec2 q = p + ivec2(round(R * vec2(x, y) * stepS * 1.5));
         if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, sz))) continue;
         float z = texelFetch(colortex8, q, 0).x;
         vec4 s = texelFetch(ATROUS_SRC, q, 0);

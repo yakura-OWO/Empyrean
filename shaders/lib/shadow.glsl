@@ -66,8 +66,9 @@ vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, inout uint rs, out float sssDe
 
     vec3 sum = vec3(0.0);
     float a1 = rnd(rs) * TAU, j1 = rnd(rs);
-    for (int i = 0; i < SHADOW_SAMPLES; i++) {
-        float r = sqrt((float(i) + j1) / float(SHADOW_SAMPLES)), a = a1 + float(i) * 2.3999632;
+    int taps = bcnt > float(BN) - 0.5 ? max(SHADOW_SAMPLES / 2, 4) : SHADOW_SAMPLES;
+    for (int i = 0; i < taps; i++) {
+        float r = sqrt((float(i) + j1) / float(taps)), a = a1 + float(i) * 2.3999632;
         vec2 o = vec2(cos(a), sin(a)) * r * pen * u2c;
         vec2 uv = (c.xy + o) / shadowDistort(c.xy + o) * 0.5 + 0.5;
         float z = zRef - bias - r * pen * 0.35 / zb;
@@ -79,6 +80,6 @@ vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, inout uint rs, out float sssDe
 #endif
         sum += s;
     }
-    return sum / float(SHADOW_SAMPLES);
+    return sum / float(taps);
 }
 #endif

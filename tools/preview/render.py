@@ -91,6 +91,7 @@ class Renderer:
         s.noise = s.tex2d(256, 256, 0x8058, 0x1908, 0x1401, np.array(Image.open(SH / "tex/noise.png")), repeat=True)
         s.cloud = s.tex3d(128, 128, 128, 0x822B, 0x8227, 0x1401, (SH / "tex/clouds.bin").read_bytes(), True)
         s.vox = s.tex3d(128, 64, 128, 0x8232, 0x8D94, 0x1401, None, False, True)
+        s.brick = s.tex3d(16, 8, 32, 0x8232, 0x8D94, 0x1401, None, False, True)
         s.sprites = [s.tex3d(128, 64, 128, 0x805B, 0x1908, 0x1406, None, False, True) for _ in (0, 1)]
         s.fl = [s.tex3d(128, 64, 128, 0x881A, 0x1908, 0x1406, None, False) for _ in (0, 1)]
         for t in s.fl + s.sprites: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
@@ -125,16 +126,16 @@ class Renderer:
         d = {f"colortex{k}": (0xDE1, s.ct[k][s.cur[k]]) for k in s.ct}
         d.update(depthtex0=(0xDE1, s.depth[0]), depthtex1=(0xDE1, s.depth[1]), depthtex2=(0xDE1, s.depth[1]), shadowtex0=(0xDE1, s.sdepth[0]), shadowtex1=(0xDE1, s.sdepth[1]),
                  shadowcolor0=(0xDE1, s.scol), gtexture=(0xDE1, s.atlas), normals=(0xDE1, s.nrm), specular=(0xDE1, s.spec), noisetex=(0xDE1, s.noise), cloudNoise=(0x806F, s.cloud),
-                 voxelSampler=(0x806F, s.vox), atlasTex=(0xDE1, s.atlas), spriteTop=(0x806F, s.sprites[0]), spriteSide=(0x806F, s.sprites[1]), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
+                 voxelSampler=(0x806F, s.vox), atlasTex=(0xDE1, s.atlas), brickSampler=(0x806F, s.brick), spriteTop=(0x806F, s.sprites[0]), spriteSide=(0x806F, s.sprites[1]), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
         return d
     def use(s, p, extra=None):
         gl.UseProgram(p.id); sm = s.samplers(); unit = 0
         for n, (loc, ty) in p.uni.items():
             if n in sm:
                 gl.ActiveTexture(0x84C0 + unit); gl.BindTexture(*sm[n]); gl.Uniform1i(loc, unit); unit += 1; continue
-            im = ("voxelImg", "floodImgA", "floodImgB", "topImg", "sideImg")
+            im = ("voxelImg", "floodImgA", "floodImgB", "topImg", "sideImg", "brickImg")
             if n in im:
-                k = im.index(n); t = (s.vox, *s.fl, *s.sprites)[k]; gl.BindImageTexture(k, t, 0, 1, 0, 0x88BA, (0x8232, 0x881A, 0x881A, 0x805B, 0x805B)[k]); gl.Uniform1i(loc, k); continue
+                k = im.index(n); t = (s.vox, *s.fl, *s.sprites, s.brick)[k]; gl.BindImageTexture(k, t, 0, 1, 0, 0x88BA, (0x8232, 0x881A, 0x881A, 0x805B, 0x805B, 0x8232)[k]); gl.Uniform1i(loc, k); continue
             v = (extra or {}).get(n, s.u.get(n))
             if v is None: print("unset uniform", p.name, n); s.u[n] = 0 if ty in (0x1404, 0x1406) else (0,) * 4; continue
             if ty == 0x8B5C: gl.UniformMatrix4fv(loc, 1, 0, np.asarray(v, np.float32).T.tobytes())
@@ -180,11 +181,11 @@ class Renderer:
         for l in (11, 12, 13, 14): pass
         gl.ClientActiveTexture(0x84C1); gl.DisableClientState(0x8078); gl.ClientActiveTexture(0x84C0); gl.DisableClientState(0x8075); gl.DisableClientState(0x8076); check("geom " + layer)
     def begin(s, n): 
-        if s.frame % 8 != 7: return None
+        if s.frame < 24 or s.frame % 2: return None
         q = gen(gl.GenQueries); gl.BeginQuery(0x88BF, q); return (n, q)
     def end(s, q):
         if not q: return
-        gl.EndQuery(0x88BF); r = C.c_uint64(); gl.GetQueryObjectui64v(q[1], 0x8866, C.byref(r)); s.times[q[0]] = r.value / 1e6
+        gl.EndQuery(0x88BF); r = C.c_uint64(); gl.GetQueryObjectui64v(q[1], 0x8866, C.byref(r)); s.times[q[0]] = min(s.times.get(q[0], 1e9), r.value / 1e6)       # minimum: robust while other programs use the GPU
     # -- one frame ----------------------------------------------------------
     def render(s, cfg, dt=1 / 60):
         cam = np.array(cfg["cam"], float); yaw, pitch = map(math.radians, cfg["look"]); s.cam = cam; t = cfg.get("time", 6000) % 24000
@@ -212,6 +213,7 @@ class Renderer:
         s.u["gbufferPreviousModelView"] = prev["gbufferModelView"] if prev else mv; s.u["gbufferPreviousProjection"] = prev["gbufferProjection"] if prev else pr
         # shadow + voxels
         for t in s.sprites: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
+        gl.ClearTexImage(s.brick, 0, 0x8D94, 0x1401, None)
         gl.ClearTexImage(s.vox, 0, 0x8D94, 0x1401, None); gl.Enable(0xB71); gl.DepthFunc(0x203); gl.DepthMask(1); gl.Disable(0xB44); gl.Disable(0xBE2); one = (C.c_float * 4)(1, 1, 1, 1)
         s.target([s.scol], s.sdepth[0], (s.smres,) * 2); gl.ClearBufferfv(0x1801, 0, one); gl.ClearBufferfv(0x1800, 0, one); q = s.begin("shadow")
         s.use(s.p["shadow"], {"renderStage": STAGES.index("TERRAIN_SOLID")}); s.geom("solid", spr, smv, 0); s.copy(s.sdepth, s.smres, s.smres)
@@ -276,7 +278,7 @@ def main():
         if d not in r:
             r[d] = Renderer(w, h, d, opts); r[d].out = r[d].tex2d(w, h, 0x8058, 0x1908, 0x1401)
             t = time.time(); r[d].set_world({"world0": scene.overworld, "world-1": scene.nether, "world1": scene.end}[d](), d == "world0"); print(d, f"mesh {time.time()-t:.1f}s")
-        R = r[d]; R.frame = 0; R.zero(); [gl.ClearTexImage(t, 0, 0x1908, 0x1406, None) for t in R.fl]
+        R = r[d]; R.times = {}; R.frame = 0; R.zero(); [gl.ClearTexImage(t, 0, 0x1908, 0x1406, None) for t in R.fl]
         for k in range(a.frames):
             cc = dict(c); cc["cam"] = tuple(np.array(c["cam"]) + np.array((1, 0, .5)) * a.move * (k - a.frames)); cc["look"] = (c["look"][0] + a.turn * (k - a.frames), c["look"][1] + a.turn * .4 * (k - a.frames)); cc["fov"] = c.get("fov", 70) + a.zoom * (k - a.frames); R.render(cc)
         hdr = R.read(R.ct[0][R.cur[0]] if False else R.ct[5][R.cur[5]], raw=True)[..., :3]; ex = R.read(R.ct[9][R.cur[9]], raw=True)[5, 5, 3]

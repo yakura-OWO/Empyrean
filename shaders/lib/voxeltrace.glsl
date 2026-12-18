@@ -2,7 +2,7 @@
 #define VOXELTRACE_GLSL
 // World-space reflections: DDA through the voxel grid with real block textures, so surfaces
 // can mirror things that are off screen or behind the player. Needs voxel.glsl and lighting.glsl.
-uniform usampler3D voxelSampler;
+uniform usampler3D voxelSampler, brickSampler;
 uniform sampler3D spriteTop, spriteSide;    // xy: sprite centre, z: tint.rg, w: tint.b + half size in texels
 uniform sampler2D atlasTex;
 
@@ -22,14 +22,24 @@ float shoreDistance(vec3 scene) {
     return acc > 0.0 ? max(-log(acc) / 4.5 + 0.22, 0.0) : 8.0;
 }
 bool traceVoxels(vec3 scene, vec3 dir, float rough, int steps, out vec3 hit, out vec3 n, out vec4 alb, out int id) {
-    vec3 v = sceneToVoxel(scene), sg = sign(dir), inv = 1.0 / max(abs(dir), vec3(1e-5));
-    ivec3 p = ivec3(floor(v)), st = ivec3(sg);
-    vec3 tm = (sg * (vec3(p) - v) + sg * 0.5 + 0.5) * inv;
+    vec3 v = sceneToVoxel(scene), sg = sign(dir), inv = 1.0 / (max(abs(dir), vec3(1e-5)) * mix(vec3(-1.0), vec3(1.0), greaterThanEqual(dir, vec3(0.0))));
+    vec3 fw = step(0.0, dir), m;
+    ivec3 p = ivec3(floor(v)), st = ivec3(fw) * 2 - 1;
+    vec3 tm = (vec3(p) + fw - v) * inv;
     vec2 as = vec2(textureSize(atlasTex, 0));
     for (int i = 0; i < steps; i++) {
-        vec3 m = tm.x < tm.y ? (tm.x < tm.z ? vec3(1, 0, 0) : vec3(0, 0, 1)) : (tm.y < tm.z ? vec3(0, 1, 0) : vec3(0, 0, 1));
-        float t = dot(tm, m);
-        p += st * ivec3(m); tm += inv * m;
+        ivec3 c = p >> 3;
+        bool empty = texelFetch(brickSampler, c, 0).r == 0u && (dir.y >= 0.0 || texelFetch(brickSampler, c + ivec3(0, 0, 16), 0).r == 0u);
+        vec3 te = empty ? (vec3(c) + fw) * 8.0 * inv - v * inv : tm;
+        m = te.x < te.y ? (te.x < te.z ? vec3(1, 0, 0) : vec3(0, 0, 1)) : (te.y < te.z ? vec3(0, 1, 0) : vec3(0, 0, 1));
+        float t = dot(te, m);
+        if (empty) {                    // leap to the far side of the brick
+            ivec3 q = clamp(ivec3(floor(v + dir * t)), c * 8, c * 8 + 7), e = ivec3(m);
+            p = q * (1 - e) + (c * 8 + (st + 1) / 2 * 8 + (st - 1) / 2) * e;
+            tm = (vec3(p) + fw - v) * inv;
+        } else {
+            p += st * ivec3(m); tm += abs(inv) * m;
+        }
         if (any(lessThan(p, ivec3(0))) || any(greaterThanEqual(p, VOXEL_DIM))) return false;
         id = int(texelFetch(voxelSampler, p, 0).r);
         if (id == 0 || id == ID_PARTIAL || (id == ID_WATER && dir.y >= 0.0) || (id >= ID_STAINED && id <= ID_PORTAL)) continue;
@@ -44,9 +54,9 @@ bool traceVoxels(vec3 scene, vec3 dir, float rough, int steps, out vec3 hit, out
         vec2 q = top ? f.xz : vec2(m.x > 0.5 ? f.z : f.x, 1.0 - f.y), tb = unpack8(s.w);
         float texels = tb.y * 255.0;
         float lod = clamp(log2((rough * 0.9 + 1.2 / viewHeight) * t * texels * 2.0 + 1e-4), 0.0, 4.0);
-        vec4 c = textureLod(atlasTex, s.xy + (clamp(q, 0.02, 0.98) * 2.0 - 1.0) * texels / as, lod);
-        if (c.a < 0.4) continue;
-        alb = vec4(toLinear(c.rgb * vec3(unpack8(s.z), tb.x)), 1.0);
+        vec4 tx = textureLod(atlasTex, s.xy + (clamp(q, 0.02, 0.98) * 2.0 - 1.0) * texels / as, lod);
+        if (tx.a < 0.4) continue;
+        alb = vec4(toLinear(tx.rgb * vec3(unpack8(s.z), tb.x)), 1.0);
         return true;
     }
     return false;

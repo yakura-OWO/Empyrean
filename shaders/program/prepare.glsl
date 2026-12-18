@@ -76,8 +76,8 @@ void main() {
         return;
     }
     vec3 last = texelFetch(colortex4, px, 0).rgb;
-    // 2x2 blocks in a 4x4 pattern: one sixteenth per frame, aligned to GPU quads
-    if ((((px.x >> 1) * 5 + (px.y >> 1) * 4) & 15) != ((frameCounter * 7) & 15) && frameCounter > 20) { outSky.rgb = last; return; }
+    // one sixteenth per frame in 16x16 tiles, so whole GPU waves skip together
+    if ((((px.x >> 4) * 5 + (px.y >> 4) * 4) & 15) != ((frameCounter * 7) & 15) && frameCounter > 20) { outSky.rgb = last; return; }
     float panel = px.y >= 512 ? 1.0 : 0.0;
     vec2 uv = (gl_FragCoord.xy - vec2(0.0, panel * 512.0) - 0.5) / (SKY_RES - 1.0);
     vec3 d = skyMapDir(uv);
