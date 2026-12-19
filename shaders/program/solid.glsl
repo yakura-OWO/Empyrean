@@ -72,6 +72,11 @@ uniform sampler2D noisetex;
 uniform vec4 entityColor;
 uniform float alphaTestRef;
 #include "/lib/water.glsl"
+#if defined GB_TERRAIN && defined CONNECTED_BLOCKS && defined COLORED_LIGHT
+#define SEAMLESS
+#include "/lib/voxel.glsl"
+#include "/lib/connected.glsl"
+#endif
 
 /* RENDERTARGETS: 0,1,2 */
 layout(location = 0) out vec4 outEmit;
@@ -104,9 +109,16 @@ void main() {
     if (lodDissolve(scenePos, gl_FragCoord.xy)) discard;
 #endif
     vec4 c = tint;
+    vec2 tuv = uv;
 #ifndef GB_LINE
 #ifndef GB_BASIC
+#ifdef SEAMLESS
+    vec2 gx = dFdx(uv), gy = dFdy(uv);
+    if (isFramed(bid)) tuv = connectedUV(uv, scenePos, normalize(nrm), bid, false, sprite.xy);
+    c = textureGrad(gtexture, tuv, gx, gy);
+#else
     c = texture(gtexture, uv);
+#endif
     float cut = max(alphaTestRef, 0.1);
     if (c.a < cut) discard;
     c.rgb *= tint.rgb;
@@ -144,14 +156,14 @@ void main() {
 
 #ifdef LABPBR
 #ifdef HAS_TANGENT
-    vec4 sp = texture(specular, uv);
+    vec4 sp = texture(specular, tuv);
     if (sp.r + sp.g + sp.b > 0.001) {
         smoothness = sp.r;
         f0 = sp.g;
         if (sp.b > 0.2549) sss = max(sss, (sp.b - 0.2549) / 0.7451);
         if (sp.a < 0.9981) emission = max(emission, sp.a);
     }
-    vec3 nt = texture(normals, uv).rgb;
+    vec3 nt = texture(normals, tuv).rgb;
     if (nt.r + nt.g > 0.01 && !isPlant(bid)) {
         vec2 nxy = (nt.rg * 2.0 - 1.00392) * NORMAL_STRENGTH;
         if (dot(nxy, nxy) > 1e-4) {
@@ -166,9 +178,9 @@ void main() {
 
 #ifdef GB_TERRAIN
     // relief derived from the texture itself, so reflections break up along the texels
-    if (SURFACE_BUMP > 0.0 && N == gN && !isPlant(bid) && bid != ID_LEAVES && bid != 105) {
-        vec2 as = vec2(textureSize(gtexture, 0)), tp = uv * as;
-        float vis = 1.0 - smoothstep(0.25, 1.1, length(fwidth(tp)));
+    if (SURFACE_BUMP > 0.0 && N == gN && !isPlant(bid) && bid != ID_LEAVES && bid != ID_ICE && bid != 105) {
+        vec2 as = vec2(textureSize(gtexture, 0)), tp = tuv * as;
+        float vis = 1.0 - smoothstep(0.25, 1.1, length(fwidth(uv * as)));
         if (vis > 0.0) {
             vec2 cuv = (floor(tp) + 0.5) / as, e = 1.0 / as;
             vec2 g = vec2(texelHeight(cuv + vec2(e.x, 0.0), as) - texelHeight(cuv - vec2(e.x, 0.0), as),

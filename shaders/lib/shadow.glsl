@@ -1,6 +1,7 @@
 #ifndef SHADOW_GLSL
 #define SHADOW_GLSL
 uniform sampler2D shadowtex0, shadowtex1, shadowcolor0;
+uniform usampler2D glassSampler;
 
 const float SHADOW_Z = 0.25;
 float shadowDistort(vec2 p) { return length(p) * 0.90 + 0.10; }
@@ -18,9 +19,9 @@ float shadowFade(vec3 scenePos) { return smoothstep(0.80, 0.97, length(scenePos.
 // tint of translucent occluder; water is stored with alpha 0 and caustic gain in r
 vec3 shadowTint(vec2 uv, float depthBlocks) {
     vec4 c = textureLod(shadowcolor0, uv, 0.0);
-    vec3 glass = c.rgb * c.rgb;
-    vec3 water = exp(-waterExt * max(depthBlocks, 0.0) * 1.2) * mix(0.9, min(c.r * 4.0, 2.6), 0.75);
-    return mix(water, glass, step(0.5, c.a));
+    if (c.a < 0.5) return exp(-waterExt * max(depthBlocks, 0.0) * 1.2) * mix(0.9, min(c.r * 4.0, 2.6), 0.75);
+    uint d = texelFetch(glassSampler, ivec2(uv * float(min(shadowMapResolution, 2048))), 0).r;     // all panes on the way
+    return d != 0u ? exp2(-vec3(d & 1023u, (d >> 10) & 1023u, d >> 20) / 32.0) : c.rgb * c.rgb;
 }
 vec3 shadowHard(vec3 scenePos) {    // one tap, used by fog and forward passes
     vec3 uv = shadowUV(shadowClip(scenePos));

@@ -3,7 +3,7 @@
 // Directional sharpened waves with domain drag; returns height (x) and gradient (yz)
 vec3 waterWaves(vec2 p, int octaves) {
     float t = frameTimeCounter * 1.15;
-    float a = 0.0, w = 1.0, f = 0.62, sp = 1.25, h = 0.0, ws = 0.0;
+    float a = 0.0, w = 1.0, f = 0.85, sp = 1.40, h = 0.0, ws = 0.0;
     vec2 g = vec2(0.0), drag = vec2(0.0);
     for (int i = 0; i < octaves; i++) {
         vec2 d = vec2(sin(a), cos(a));
@@ -14,14 +14,14 @@ vec3 waterWaves(vec2 p, int octaves) {
         h += e * w; ws += w;
         g += d * (de * f * w);
         drag -= d * de * w * 0.14;
-        a += 2.3999632; w *= 0.80; f *= 1.23; sp *= 1.09;
+        a += 2.3999632; w *= 0.83; f *= 1.24; sp *= 1.09;
     }
     return vec3(h, g) / ws;
 }
 vec3 waterNormal(vec2 p, float dist) {
     float big = textureLod(noisetex, p / 190.0 + frameTimeCounter * 0.002, 0.0).r;
     float amp = WAVE_HEIGHT * (0.28 + 0.55 * big) * (1.0 + rainStrength * 0.8);
-    vec3 w = waterWaves(p, dist < 24.0 ? 14 : (dist < 64.0 ? 10 : 6));
+    vec3 w = waterWaves(p, dist < 24.0 ? 11 : (dist < 64.0 ? 8 : 5));
     float fade = 1.0 / (1.0 + dist * 0.012);
     return normalize(vec3(-w.y * amp * fade, 1.0, -w.z * amp * fade));
 }
@@ -32,8 +32,8 @@ vec3 waterNormal(vec2 p, int octaves) {
     vec3 w = waterWaves(p, octaves);
     return normalize(vec3(-w.y * amp, 1.0, -w.z * amp));
 }
-const vec3 waterAbsorb = vec3(0.26, 0.070, 0.046) / WATER_CLARITY;
-const vec3 waterScatter = vec3(0.0040, 0.0125, 0.0180) / WATER_CLARITY;
+const vec3 waterAbsorb = vec3(0.165, 0.086, 0.066) / WATER_CLARITY;
+const vec3 waterScatter = vec3(0.0034, 0.0060, 0.0080) / WATER_CLARITY;
 const vec3 waterExt = waterAbsorb + waterScatter;
 
 vec3 rainRipple(vec2 p) {

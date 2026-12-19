@@ -105,7 +105,7 @@ void main() {
 #endif
         c += rainbow(d, sunDirW) * luma(clear);
         c = sanitize(c);
-        if (frameCounter > 12) c = mix(c, sanitize(last), 0.60);
+        if (frameCounter > 12) c = mix(c, sanitize(last), 0.80);
     }
     outSky.rgb = sanitize(c);
 #endif

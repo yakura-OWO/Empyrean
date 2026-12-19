@@ -9,7 +9,7 @@ DIMS = {"world0": "DIM_OW", "world-1": "DIM_NETHER", "world1": "DIM_END"}
 
 # program -> (source, defines, stages)
 P = {
-    "shadow": ("shadow", []), "shadowcomp": ("shadowcomp", []), "prepare": ("prepare", []),
+    "shadow": ("shadow", []), "shadow_water": ("shadow", ["SH_WATER"]), "shadowcomp": ("shadowcomp", []), "prepare": ("prepare", []),
     "gbuffers_terrain": ("solid", ["GB_TERRAIN"]), "gbuffers_damagedblock": ("solid", ["GB_PARTICLE"]),
     "gbuffers_block": ("solid", ["GB_BLOCK"]), "gbuffers_entities": ("solid", ["GB_ENTITY"]),
     "gbuffers_hand": ("solid", ["GB_HAND"]), "gbuffers_textured": ("solid", ["GB_PARTICLE"]),

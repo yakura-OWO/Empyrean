@@ -24,13 +24,16 @@ layout(location = 0) out vec4 outCol;
 
 // Marches the half-resolution view depth and only refines plausible hits against the full-resolution buffer.
 // s.z holds 1 / view depth: linear on screen and valid under both the vanilla and the LOD projection.
-bool traceSSR(vec3 view, vec3 dir, float dither, out vec3 hit) {
+bool traceSSR(vec3 view, vec3 dir, vec3 n, float dither, out vec3 hit) {
     float reach = max(far * 1.5, viewFar), maxLen = dir.z > 0.0 ? min((-near * 1.5 - view.z) / dir.z, reach) : reach;
     vec3 e = view + dir * max(maxLen, 0.01);
     vec3 a = vec3(viewToScreen(view).xy, -1.0 / view.z), dl = vec3(viewToScreen(e).xy, -1.0 / e.z) - a;
     vec2 lim = (step(0.0, dl.xy) - a.xy) / (dl.xy + vec2(equal(dl.xy, vec2(0.0))) * 1e-6), hs = floor(viewSize * 0.5);
     dl *= min(1.0, min(abs(lim.x), abs(lim.y)));
     float pt = 0.0, pr = -view.z;
+    // plane of the reflecting surface for (screen xy, 1) * view depth
+    vec2 f = vec2(gbufferProjection[0][0], gbufferProjection[1][1]);
+    vec4 pl = vec4(n.xy * 2.0 / f, -n.z - dot(n.xy, 1.0 / f), dot(view, n) + 0.02 - view.z * 0.002);
     for (int i = 0; i < SSR_STEPS; i++) {
         float x = (float(i) + dither + 0.15) / float(SSR_STEPS);
         float t = x * mix(x, 1.0, 0.25);
@@ -38,7 +41,8 @@ bool traceSSR(vec3 view, vec3 dir, float dither, out vec3 hit) {
         vec3 s = a + dl * t;
         float sc = texelFetch(colortex8, ivec2(min(s.xy * hs, hs - 1.0)), 0).x, ray = 1.0 / s.z;
         // negative: hand. The ray must have crossed the surface during this step, not long before
-        if (sc > 0.0 && ray * 0.9998 > sc && min(pr, ray) < sc * 1.05 + 0.5) {
+        // and anything in the plane of the mirror is the mirror itself, seen at a grazing angle
+        if (sc > 0.0 && ray * 0.9998 > sc && min(pr, ray) < sc * 1.05 + 0.5 && dot(pl.xyz, vec3(s.xy, 1.0)) * sc > pl.w) {
             float lo = pt, hi = t;
             for (int k = 0; k < 6; k++) {
                 float m = 0.5 * (lo + hi);
@@ -66,11 +70,27 @@ vec3 skyReflect(vec3 d) {
     return skyCloudy(d);
 #endif
 }
+// the sky that is visible on screen is sharper than the sky map
+vec3 skySharp(vec3 d, float rough) {
+#ifndef DIM_NETHER
+    vec3 v = mat3(gbufferModelView) * d;
+    if (v.z < -0.05 && rough < 0.04) {
+        vec2 p = vec2(gbufferProjection[0][0], gbufferProjection[1][1]) * v.xy / -v.z * 0.5 + 0.5 + taaJitter(frameCounter);
+        vec2 e = smoothstep(0.0, 0.12, p) * smoothstep(1.0, 0.88, p);
+        float w = e.x * e.y * smoothstep(0.04, 0.01, rough);
+        if (w > 0.0 && depth1(p) >= SKY_D) {
+            vec3 c = min(sanitize(textureLod(colortex0, p, 0.0).rgb), vec3(30.0));
+            return w > 0.99 ? c : mix(skyReflect(d), c, w);
+        }
+    }
+#endif
+    return skyReflect(d);
+}
 vec3 reflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither, float rough, float weight) {
     vec3 hit, ss = vec3(0.0);
     float conf = 0.0;
 #ifdef REFLECTIONS
-    if (traceSSR(view, normalize(mat3(gbufferModelView) * dir), dither, hit)) {
+    if (traceSSR(view, normalize(mat3(gbufferModelView) * dir), mat3(gbufferModelView) * gN, dither, hit)) {
         vec2 e = smoothstep(0.0, 0.10, hit.xy) * smoothstep(1.0, 0.90, hit.xy);
         conf = e.x * e.y;
         // pre-blurred lookup: cone footprint instead of per-pixel noise
@@ -84,7 +104,7 @@ vec3 reflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither,
 #ifdef DIM_OW
     skyVis = smoothstep(0.35, 0.92, lm.y);
 #endif
-    vec3 fb = skyReflect(dir) * skyVis;
+    vec3 fb = skySharp(dir, rough) * skyVis;
     if (skyVis < 1.0) fb += (minAmbient() + blockLightHue(scene, gN) * blockCurve(lm.x) * 0.5) * 0.35 * (1.0 - skyVis);
 #ifdef TRACE_VOXELS
     vec3 vh, vn; vec4 va; int id;
@@ -198,7 +218,7 @@ void main() {
                     float foam = smoothstep(edge, edge * 0.25, sd) * (0.45 + 0.55 * smoothstep(0.35, 0.65, lace));
                     foam += smoothstep(edge + 0.55, edge, sd) * smoothstep(0.50, 0.75, lace) * 0.55;
                     vec3 fl = (lc * sh * sat(L.y) + skyData(4) * skyl) / PI + minAmbient() + blockLightHue(s0, N) * blockCurve(lm.x) * 2.0;
-                    col = mix(col, fl * 0.82, sat(foam) * 0.80);
+                    col = mix(col, fl * 0.70, sat(foam) * 0.50);
                 }
             }
 #endif
@@ -229,7 +249,7 @@ void main() {
             float a = max(sq(1.0 - b0.x), 0.001);
             vec3 H = N;
             if (a > 0.004) {
-                float u = rnd(rs) * 0.22, ph = TAU * rnd(rs);
+                float u = rnd(rs) * 0.22 * smoothstep(0.004, 0.05, a), ph = TAU * rnd(rs);
                 float ct = sqrt((1.0 - u) / (1.0 + (a * a - 1.0) * u)), st = sqrt(max(1.0 - ct * ct, 0.0));
                 H = normalize(basis(N) * vec3(st * cos(ph), st * sin(ph), ct));
             }
@@ -237,7 +257,7 @@ void main() {
             if (dot(R, gN) < 0.02) R = normalize(R + gN * (0.04 - dot(R, gN)));
             float nv = max(dot(N, V), 0.0);
             vec3 f = envBRDF(F0, a, nv) * REFLECTION_STRENGTH;
-            if (floor(b0.y * 255.0 + 0.5) == 77.0) f *= iceSheen(nv);
+            if (floor(b0.y * 255.0 + 0.5) == 77.0) f = vec3(iceMirror(nv) * REFLECTION_STRENGTH);
             f = min(f, vec3(1.0)) * cut;
             col *= 1.0 - f * (1.0 - metal);          // reflected light replaces, not adds
             float ao = unpack8(A.w).y;
@@ -252,8 +272,8 @@ void main() {
         if (dot(N, V) < 0.0) N = -N;
         vec2 gd = unpack8(G.z);           // sky light, kind (0 glass, 0.5 slime, 1 ice)
         float nv = max(dot(N, V), 0.0);
-        vec3 f = envBRDF(vec3(gd.y > 0.9 ? ICE_F0 : 0.085), 0.002, nv) * REFLECTION_STRENGTH;
-        if (gd.y > 0.9) f *= iceSheen(nv);
+        vec3 f = envBRDF(vec3(0.085), 0.002, nv) * REFLECTION_STRENGTH;
+        if (gd.y > 0.9) f = vec3(iceMirror(nv) * REFLECTION_STRENGTH);
         f = min(f, vec3(1.0));
         col *= 1.0 - f;
         queueReflection(v0, s0, N, reflect(-V, N), vec2(0.0, gd.x), dith, 0.0, f);

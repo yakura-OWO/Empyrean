@@ -45,6 +45,10 @@ uniform sampler2D depthtex0;
 #include "/lib/shadow.glsl"
 #include "/lib/voxel.glsl"
 #include "/lib/lighting.glsl"
+#if defined GB_WATER && defined CONNECTED_BLOCKS && defined COLORED_LIGHT
+#define SEAMLESS
+#include "/lib/connected.glsl"
+#endif
 
 // Water and glass live in separate layers so water stays visible through panes.
 // Every target is alpha blended; alpha 0 leaves the other layer untouched.
@@ -91,7 +95,13 @@ void main() {
     if (texelFetch(depthtex0, ivec2(gl_FragCoord.xy), 0).r < 1.0) discard;      // DH has its own depth buffer
     vec4 c = tint;
 #else
+#ifdef SEAMLESS
+    vec2 tuv = uv, gx = dFdx(uv), gy = dFdy(uv);
+    if (bid >= ID_STAINED && bid <= ID_GLASS) tuv = connectedUV(uv, scenePos, N, bid, true, vec2(0.0));
+    vec4 c = textureGrad(gtexture, tuv, gx, gy) * tint;
+#else
     vec4 c = texture(gtexture, uv) * tint;
+#endif
 #endif
     if (c.a < 0.02 && bid != ID_GLASS) discard;     // clear panes still reflect
     vec3 alb = toLinear(c.rgb);

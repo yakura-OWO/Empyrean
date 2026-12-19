@@ -56,7 +56,7 @@ bool traceVoxels(vec3 scene, vec3 dir, float rough, int steps, out vec3 hit, out
         float texels = tb.y * 255.0;
         float lod = clamp(log2((rough * 0.9 + 1.2 / viewHeight) * t * texels * 2.0 + 1e-4), 0.0, 4.0);
         vec4 tx = textureLod(atlasTex, s.xy + (clamp(q, 0.02, 0.98) * 2.0 - 1.0) * texels / as, lod);
-        if (tx.a < 0.4) continue;
+        if (tx.a < 0.4 * smoothstep(2.5, 1.0, lod)) continue;      // distant leaves are solid, otherwise they sparkle
         alb = vec4(toLinear(tx.rgb * vec3(unpack8(s.z), tb.x)), 1.0);
         return true;
     }
@@ -66,7 +66,12 @@ vec3 shadeVoxelHit(vec3 hit, vec3 n, vec3 alb, int id, float skyl) {
     vec3 E = minAmbient() * PI;
 #ifndef DIM_NETHER
     float nl = sat(dot(n, lightDirW));
-    if (nl > 0.0) E += skyData(0) * nl * mix(shadowHard(hit + n * 0.06), vec3(skyl), shadowFade(hit));
+    vec3 vis = vec3(0.0);
+    if (nl > 0.0 && id == ID_LEAVES) {      // the real leaves sway in the shadow map: a single tap would flicker
+        vec3 t = n.yzx * 0.4, b = n.zxy * 0.4, o = hit + n * 0.35 + lightDirW * 0.25;
+        vis = 0.25 * (shadowHard(o + t) + shadowHard(o - t) + shadowHard(o + b) + shadowHard(o - b));
+    } else if (nl > 0.0) vis = shadowHard(hit + n * 0.06);
+    if (nl > 0.0) E += skyData(0) * nl * mix(vis, vec3(skyl), shadowFade(hit));
     E += skyAmbient(n) * max(skyl, 0.05) * 0.85;
 #endif
 #ifdef COLORED_LIGHT

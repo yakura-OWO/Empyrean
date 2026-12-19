@@ -12,6 +12,8 @@ out vec2 uv;
 out vec4 tint;
 out vec3 worldPos;
 flat out int bid;
+flat out vec2 mid;
+flat out float facing;
 uniform int renderStage;
 uniform sampler2D gtexture;
 #include "/lib/waving.glsl"
@@ -34,6 +36,8 @@ void main() {
     uv = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     tint = gl_Color;
     bid = 0;
+    mid = mc_midTexCoord.xy;
+    facing = dot(mat3(shadowModelViewInverse) * (gl_NormalMatrix * gl_Normal), lightDirW);
     vec3 sp = (shadowModelViewInverse * (gl_ModelViewMatrix * gl_Vertex)).xyz;
     bool terrain = renderStage == MC_RENDER_STAGE_TERRAIN_SOLID || renderStage == MC_RENDER_STAGE_TERRAIN_CUTOUT
                 || renderStage == MC_RENDER_STAGE_TERRAIN_CUTOUT_MIPPED || renderStage == MC_RENDER_STAGE_TERRAIN_TRANSLUCENT;
@@ -56,10 +60,10 @@ void main() {
                     // remember which sprite this block shows, for world-space reflections
                     vec2 hs = abs(gl_MultiTexCoord0.xy - mc_midTexCoord.xy) * vec2(textureSize(gtexture, 0));
                     vec4 spr = vec4(mc_midTexCoord.xy, pack8(gl_Color.rg), pack8(vec2(gl_Color.b, max(hs.x, hs.y) / 255.0)));
-                    bool overlay = id == 1u && abs(gl_Color.r - gl_Color.g) > 0.02;     // tinted grass fringe
                     vec3 ext = abs(abs(at_midBlock.xyz) - 32.0);        // torches, stairs etc. are not mirrored as full cubes
-                    if (max(ext.x, max(ext.y, ext.z)) > 4.5) overlay = true;
-                    if (gl_Normal.y > 0.5 && !overlay) imageStore(topImg, iv, spr);
+                    bool partial = max(ext.x, max(ext.y, ext.z)) > 4.5;
+                    bool overlay = partial || (id == 1u && abs(gl_Color.r - gl_Color.g) > 0.02);     // tinted fringe on grass sides
+                    if (gl_Normal.y > 0.5 && !partial) imageStore(topImg, iv, spr);
                     else if (abs(gl_Normal.y) < 0.5 && !overlay) imageStore(sideImg, iv, spr);
 #endif
                 }
@@ -85,7 +89,13 @@ in vec2 uv;
 in vec4 tint;
 in vec3 worldPos;
 flat in int bid;
+flat in vec2 mid;
+flat in float facing;
 uniform sampler2D gtexture;
+#if defined SH_WATER && defined COLORED_SHADOWS
+uniform sampler2D shadowtex1;
+layout(r32ui) uniform uimage2D glassImg;
+#endif
 /* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 outCol;
 
@@ -109,11 +119,25 @@ void main() {
         return;
     }
     vec4 c = texture(gtexture, uv);
+#ifdef CONNECTED_BLOCKS
+    if (bid >= ID_STAINED && bid <= ID_GLASS) c = textureLod(gtexture, mid, 0.0);      // no frames in the light either
+#endif
     if (c.a < 0.1) discard;
     vec3 col = toLinear(c.rgb * tint.rgb);
     if ((bid >= ID_STAINED && bid <= ID_PORTAL)) {
         col = mix(vec3(1.0), col * 1.6, sat(c.a * 1.4));
         col = sat(col) * (bid == ID_PORTAL ? 0.5 : 0.95);
+#if defined SH_WATER && defined COLORED_SHADOWS
+        // The map only keeps the pane closest to the light. Optical density of all panes above the first
+        // solid surface is summed per texel instead, which does not depend on the draw order.
+        ivec2 px = ivec2(gl_FragCoord.xy);
+        float k = max(float(shadowMapResolution) / 2048.0, 1.0);
+        ivec2 q = ivec2(vec2(px) / k);
+        if (facing > 0.0 && ivec2((vec2(q) + 0.5) * k) == px && gl_FragCoord.z < texelFetch(shadowtex1, px, 0).r) {
+            uvec3 d = uvec3(clamp(-log2(max(col, 1e-3)) * 32.0, 0.0, 170.0) + 0.5);
+            imageAtomicAdd(glassImg, q, d.r | d.g << 10 | d.b << 20);
+        }
+#endif
     }
     outCol = vec4(sqrt(col), 1.0);
 }
