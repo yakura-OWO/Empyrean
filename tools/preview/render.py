@@ -197,7 +197,7 @@ class Renderer:
         for l in (11, 12, 13, 14): pass
         gl.ClientActiveTexture(0x84C1); gl.DisableClientState(0x8078); gl.ClientActiveTexture(0x84C0); gl.DisableClientState(0x8075); gl.DisableClientState(0x8076); check("geom " + layer)
     def rain(s, cam, clock):
-        """Vanilla-like weather quads around the camera and blue splash sprites on the ground"""
+        """Vanilla-like weather quads around the camera, blue splash sprites and block fragments on the ground"""
         rng = np.random.default_rng(int(clock * 2)); fix = np.random.default_rng(7); q = []; sp = []
         for x in range(-7, 8):
             for z in range(-7, 8):
@@ -210,7 +210,10 @@ class Renderer:
         for f in top[rng.integers(0, max(len(top), 1), 60)] if len(top) else []:
             p = f[0, :3] + (rng.random(), .06, rng.random()); d = cam - p; t = np.array((d[2], 0, -d[0])) / np.hypot(d[0], d[2]) * .07; a = np.zeros((4, 30), np.float32)
             for k, (sg, y) in enumerate(((-1, .14), (-1, 0), (1, 0), (1, .14))): a[k, :3] = p + t * sg + (0, y, 0); a[k, 10:12] = (tx + .25 + (sg + 1) / 4) / 16, (ty + .75 - y / .14 * .5) / 16
-            a[:, 3:6] = 0, 1, 0; a[:, 6:10] = 1; a[:, 13] = 240; sp.append(a)
+            a[:, 3:6] = 0, 1, 0; a[:, 6:10] = 1; a[:, 13] = 240
+            if len(sp) % 2:     # fragments of a broken blue block
+                ly, lx = divmod(scene.T["lapis"], 16); a[:, 6:9] = .6; a[:, 10] += (lx - tx) / 16; a[:, 11] += (ly - ty) / 16; a[:, 1] += .25
+            sp.append(a)
         for n, v in (("rain", q), ("splash", sp)): s.dyn(n, np.array(v, np.float32).reshape(-1, 4, 30))
     def dyn(s, name, q):
         n = len(q); i = (np.arange(n, dtype=np.uint32)[:, None] * 4 + np.array([0, 1, 2, 0, 2, 3], np.uint32)).ravel(); s.mesh[name] = [q, s.vbo(q), s.vbo(i, 0x8893), n * 6]
@@ -273,7 +276,7 @@ class Renderer:
         if cfg.get("rain") and s.dim == "world0" and not cfg.get("snowy"): s.rain(cam, s.u["frameTimeCounter"]); s.use(s.p["gbuffers_textured_lit"]); gl.Disable(0xB44); s.geom("splash", pr, mv, 0); gl.Enable(0xB44)
         if cfg.get("hand"): s.hand(cfg["hand"], pr, "solid")
         s.copy(s.depth, s.w, s.h)
-        for n in ("deferred", "deferred1", "deferred2", "deferred3", "deferred4"):
+        for n in ("deferred", "deferred1", "deferred2", "deferred3", "deferred4", "deferred5"):
             if not (n == "deferred" and s.dim != "world0"): s.full(n)
         tr = [s.ct[k][s.cur[k]] for k in (13, 3, 12, 14)]; gl.Disable(0xB44); gl.BlendFuncSeparate(0x302, 0x303, 1, 0x303)
         if dh:
@@ -315,6 +318,7 @@ SCENES = {
     "metals": dict(cam=(112, 33.2, 109), look=(180, 4), time=3800, world="lab"), "metals_side": dict(cam=(103, 33.4, 107.5), look=(215, 6), time=10500, world="lab"), "jelly": dict(cam=(100.5, 33.2, 126), look=(180, 12), time=3800, world="lab"),
     "rainlake": dict(cam=(97, 67.6, 119), look=(60, 10), time=9900, rain=1.), "hand_gold": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=3500, hand="gold"), "hand_iron": dict(cam=(152, 74, 88), look=(80, 16), time=4000, hand="iron"),
     "hand_diamond": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=3500, hand="diamond"), "hand_ice": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=3500, hand="ice"), "hand_slime": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=3500, hand="slime"),
+    "minerals": dict(cam=(101.5, 33.4, 151.5), look=(180, 10), time=3800, world="lab"), "minerals2": dict(cam=(117, 33.4, 151.5), look=(180, 10), time=3800, world="lab"), "minerals_low": dict(cam=(93, 32.6, 149), look=(215, 4), time=9500, world="lab"), "hand_amethyst": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=3500, hand="amethyst"),
     "gems": dict(cam=(85, 32.8, 83.4), look=(180, 4), time=3500, world="lab"),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
