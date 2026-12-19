@@ -67,7 +67,7 @@ void main() {
                     vec4 spr = vec4(mc_midTexCoord.xy, pack8(hue.rg), pack8(vec2(hue.b, max(hs.x, hs.y) / 255.0)));
                     vec3 ext = abs(abs(at_midBlock.xyz) - 32.0);        // torches, stairs etc. are not mirrored as full cubes
                     bool partial = max(ext.x, max(ext.y, ext.z)) > 4.5;
-                    bool overlay = partial || (id == 1u && abs(gl_Color.r - gl_Color.g) > 0.02);     // tinted fringe on grass sides
+                    bool overlay = partial || ((id == 1u || id == uint(ID_GRASS)) && abs(gl_Color.r - gl_Color.g) > 0.02);     // tinted fringe on grass sides
                     if (gl_Normal.y > 0.5 && !partial) imageStore(topImg, iv, spr);
                     else if (abs(gl_Normal.y) < 0.5 && !overlay) imageStore(sideImg, iv, spr);
 #endif

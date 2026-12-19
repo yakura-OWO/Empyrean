@@ -8,6 +8,13 @@
 #define ID_SLIME 38
 #define ID_HONEY 39
 #define ID_PORTAL 40
+#define ID_STONE 41          // 41..46: natural ground, see terrain.glsl
+#define ID_DIRT 42
+#define ID_GRASS 43
+#define ID_GRAVEL 44
+#define ID_COBBLE 45
+#define ID_NETHER 46
+#define ID_LOG 47
 #define ID_LEAVES 50
 #define ID_PLANT 51
 #define ID_PLANT_LOW 52
@@ -43,6 +50,8 @@
 #define VX_METAL_TEX 5
 #define VX_EMERALD 6
 #define VX_AMETHYST 7
+#define VX_SAND 8
+#define VX_SNOW 9
 
 const vec3 dyeColor[16] = vec3[16](
     vec3(1.0), vec3(1.0, 0.52, 0.12), vec3(0.85, 0.28, 0.85), vec3(0.35, 0.65, 1.0),
@@ -102,6 +111,8 @@ vec3 spriteGrain(vec3 c, vec3 mean, float k) { return mix(vec3(1.0), clamp(c / m
 // drawn as one continuous piece of material instead of a repeated sprite
 bool isSeamless(int id) { return id == ID_IRON || id == ID_GOLD || id == ID_COPPER_PLAIN || id == ID_OBSIDIAN || isGem(id); }
 int voxelKind(int id) {
+    if (id == ID_SAND) return VX_SAND;
+    if (id == ID_SNOW) return VX_SNOW;
 #ifdef CONNECTED_BLOCKS
     if (id == ID_GOLD) return VX_GOLD;
     if (isGem(id)) return id == ID_GEM ? VX_GEM : id == ID_EMERALD ? VX_EMERALD : VX_AMETHYST;

@@ -113,3 +113,7 @@ option.METAL_WORN=歲月磨損
 option.METAL_WORN.comment=暗沉污漬與細刮痕。
 option.METAL_PLATES=鉚接鋼板
 option.METAL_PLATES.comment=每 2×2 格一片鋼板，有接縫與鉚釘。
+option.REALISTIC_MATERIALS=寫實材質
+option.REALISTIC_MATERIALS.comment=把石頭、泥土、沙、草地、木頭與磚塊的像素貼圖換成細緻材質，並沿用材質包的顏色。
+option.EDGE_BLEND=方塊邊緣交融
+option.EDGE_BLEND.comment=沙與草地這類相鄰的地面會互相滲入。需要開啟寫實材質、彩色方塊光與場景反射。

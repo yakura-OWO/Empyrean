@@ -21,7 +21,7 @@ void main() {
     if (id >= ID_EMISSIVE) {
         l = emitColor(id);
         l = l * l * 8.0;                 // square for extra saturation
-    } else if (id == 0 || id >= ID_WATER) {
+    } else if (id == 0 || (id >= ID_WATER && (id < ID_STONE || id > ID_LOG))) {
         l = prevLight(q + ivec3(1, 0, 0)) + prevLight(q - ivec3(1, 0, 0))
           + prevLight(q + ivec3(0, 1, 0)) + prevLight(q - ivec3(0, 1, 0))
           + prevLight(q + ivec3(0, 0, 1)) + prevLight(q - ivec3(0, 0, 1));

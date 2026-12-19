@@ -2,9 +2,11 @@
 #define CONNECTED_GLSL
 // Seamless textures: the voxel grid tells which neighbours show the same texture, and the frame
 // between them is replaced by the inside of the sprite. Works without resource pack support.
+#if !(defined TERRAIN_GLSL && defined EDGE_BLEND)          // declares the same samplers
 uniform usampler3D voxelSampler;
 #ifdef VOXEL_REFLECTIONS
 uniform sampler3D spriteTop, spriteSide;
+#endif
 #endif
 
 // glass: match by block id; otherwise by sprite. mid: sprite centre in the atlas

@@ -81,6 +81,13 @@ uniform sampler2D noisetex;
 uniform vec4 entityColor;
 uniform float alphaTestRef;
 #include "/lib/water.glsl"
+#if !(defined GB_TERRAIN && defined REALISTIC_MATERIALS && defined COLORED_LIGHT && defined VOXEL_REFLECTIONS)
+#undef EDGE_BLEND
+#endif
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS
+#include "/lib/voxel.glsl"
+#include "/lib/terrain.glsl"
+#endif
 #if defined GB_TERRAIN && defined CONNECTED_BLOCKS && defined COLORED_LIGHT
 #define SEAMLESS
 #include "/lib/voxel.glsl"
@@ -259,7 +266,13 @@ void main() {
     if (splash) { vec2 f = fract(uv * vec2(textureSize(gtexture, 0))) - 0.5; if (dot(f, f) > 0.16) discard; }
 #endif
     float cut = max(alphaTestRef, 0.1);
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS
+    // a discard would also end the helper pixels beyond the edge, and with them the derivatives used further down
+    bool solidGround = (isGround(bid) || isCrafted(bid)) && !(bid == ID_GRASS && abs(tint.r - tint.g) > 0.02 && abs(nrm.y) < 0.5);
+    if (c.a < cut && !solidGround) discard;
+#else
     if (c.a < cut) discard;
+#endif
     c.rgb *= tint.rgb;
 #endif
 #endif
@@ -321,8 +334,9 @@ void main() {
 #endif
 #endif
 
+    bool seamless = false;
 #ifdef MATERIALS
-    bool seamless = isSeamless(bid) || bid == ID_ICE;
+    seamless = isSeamless(bid) || bid == ID_ICE;
 #ifdef LABPBR
     seamless = seamless && sp.r + sp.g + sp.b <= 0.001;       // resource packs with materials keep theirs
 #endif
@@ -337,8 +351,43 @@ void main() {
 #endif
         seamlessMaterial(bid, toLinear(textureLod(gtexture, sprite.xy, 4.0).rgb), toLinear(c.rgb / max(tint.rgb, 0.05)), mp, gN, e / dist, dist, mat2x3(mT, mB), alb, N, smoothness);
     }
-#else
-    const bool seamless = false;
+#endif
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS
+    bool crafted = isCrafted(bid);
+    if ((crafted || isGround(bid)) && sprite.z > 0.0
+#ifdef LABPBR
+        && sp.r + sp.g + sp.b <= 0.001
+#endif
+    ) {
+        bool top = abs(gN.y) > 0.5, fringe = bid == ID_GRASS && !top && abs(tint.r - tint.g) > 0.02;
+        vec3 wp = scenePos + fract(cameraPosition) + mod(floor(cameraPosition), 3040.0);      // keeps float precision far from the origin
+        vec3 mT = crafted ? normalize(tangent.xyz) : abs(gN.x) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+        vec3 mB = crafted ? cross(mT, gN) : top ? vec3(0.0, 0.0, 1.0) : vec3(0.0, -1.0, 0.0);
+        vec2 q = vec2(dot(wp, mT), dot(wp, mB));
+        float px = solidGround ? max(length(dFdx(q)), length(dFdy(q))) : length(scenePos) * 1.4 / viewHeight, hgt;
+        int id = bid; vec2 sm = sprite.xy, sh = sprite.zw; vec3 tn = tint.rgb;
+#ifdef EDGE_BLEND
+        int nid = 0; vec4 spr = vec4(0.0);
+        if (!crafted && !fringe && blendBlock(scenePos, gN, q, mT, mB, ditherT(gl_FragCoord.xy), px, nid, spr)) {
+            vec2 tb = unpack8(spr.w); float own = max(tint.r, max(tint.g, tint.b));
+            float shade = abs(tint.r - tint.g) > 0.02 ? min(own / 0.72, 1.0) : own;        // keep the baked occlusion
+            id = nid; sm = spr.xy; sh = vec2(tb.y * 255.0) / vec2(textureSize(gtexture, 0)); tn = vec3(unpack8(spr.z), tb.x) * shade;
+        }
+#endif
+        vec2 wr = (textureLod(noisetex, q * 0.9, 0.0).ra - 0.5) * (crafted ? (id == ID_LOG ? 1.0 : 0.35) : 2.4);      // bends the pixel grid
+        vec2 fq = crafted ? (uv - sm) / sh * 0.5 + 0.5 : q;
+        vec3 lt = toLinear(tn), mean = toLinear(textureLod(gtexture, sm, 4.0).rgb), tx = smoothSprite(sm, sh, fq, wr, px), m = mean;
+        if (crafted) craftedMaterial(id, tx, mean, q, id == ID_LOG && sprite.z > 0.0 && abs(dot(gN, vec3(0.0, 1.0, 0.0))) > 0.5, px, m, hgt, smoothness);
+        else terrainMaterial(id, tx, mean, q, top && gN.y > 0.0, px, m, hgt, smoothness);
+        alb = m * lt; f0 = 0.035; sss = id == ID_SNOW ? 0.45 : id == ID_GRASS && top ? 0.18 : 0.0;
+        // bump from screen-space derivatives of the height
+        vec3 sx = dFdx(scenePos), sy = dFdy(scenePos), r1 = cross(sy, gN), r2 = cross(gN, sx);
+        float det = dot(sx, r1);
+        vec3 g = sign(det) * (clamp(dFdx(hgt), -px, px) * r1 + clamp(dFdy(hgt), -px, px) * r2);
+        vec3 bn = normalize(abs(det) * gN - g * SURFACE_BUMP);
+        N = !solidGround ? gN : dot(bn, gN) > 0.2 ? bn : normalize(bn + gN);
+        seamless = true;
+    }
 #endif
 #ifdef GB_TERRAIN
     // relief derived from the texture itself, so reflections break up along the texels
