@@ -196,6 +196,30 @@ class Renderer:
         gl.DrawElements(4, n, 0x1405, None)
         for l in (11, 12, 13, 14): pass
         gl.ClientActiveTexture(0x84C1); gl.DisableClientState(0x8078); gl.ClientActiveTexture(0x84C0); gl.DisableClientState(0x8075); gl.DisableClientState(0x8076); check("geom " + layer)
+    def rain(s, cam, clock):
+        """Vanilla-like weather quads around the camera and blue splash sprites on the ground"""
+        rng = np.random.default_rng(int(clock * 2)); fix = np.random.default_rng(7); q = []; sp = []
+        for x in range(-7, 8):
+            for z in range(-7, 8):
+                r = math.hypot(x, z)
+                if r < .5 or r > 7: continue
+                c = np.floor(cam) + (x + .5, 0, z + .5); t = np.array((-z, 0, x)) / r * .5; o = fix.random() - clock * 2.5; a = np.zeros((4, 30), np.float32)
+                for k, (sg, y) in enumerate(((-1, 6), (-1, -4), (1, -4), (1, 6))): a[k, :3] = c + t * sg + (0, y, 0); a[k, 10:12] = (sg + 1) / 2, y * .25 - o
+                a[:, 3:6] = 0, 1, 0; a[:, 6:10] = 1, 1, 1, (1 - (r / 7) ** 2) * .5 + .5; a[:, 13] = 240; q.append(a)
+        ty, tx = divmod(scene.T["splash"], 16); g = s.mesh["solid"][0]; top = g[(g[:, 0, 4] == 1) & (np.abs(g[:, 0, [0, 2]] - cam[[0, 2]]).max(1) < 9) & (g[:, 0, 1] < cam[1]) & (g[:, 0, 13] > 239)]
+        for f in top[rng.integers(0, max(len(top), 1), 60)] if len(top) else []:
+            p = f[0, :3] + (rng.random(), .06, rng.random()); d = cam - p; t = np.array((d[2], 0, -d[0])) / np.hypot(d[0], d[2]) * .07; a = np.zeros((4, 30), np.float32)
+            for k, (sg, y) in enumerate(((-1, .14), (-1, 0), (1, 0), (1, .14))): a[k, :3] = p + t * sg + (0, y, 0); a[k, 10:12] = (tx + .25 + (sg + 1) / 4) / 16, (ty + .75 - y / .14 * .5) / 16
+            a[:, 3:6] = 0, 1, 0; a[:, 6:10] = 1; a[:, 13] = 240; sp.append(a)
+        for n, v in (("rain", q), ("splash", sp)): s.dyn(n, np.array(v, np.float32).reshape(-1, 4, 30))
+    def dyn(s, name, q):
+        n = len(q); i = (np.arange(n, dtype=np.uint32)[:, None] * 4 + np.array([0, 1, 2, 0, 2, 3], np.uint32)).ravel(); s.mesh[name] = [q, s.vbo(q), s.vbo(i, 0x8893), n * 6]
+    def hand(s, block, pr, layer):
+        if block != getattr(s, "held", None):
+            w = np.zeros((3, 3, 3), np.uint8); w[1, 1, 1] = scene.N[block]; s.held = block
+            for k, v in scene.mesh(w).items(): v[..., 13] = 240; s.dyn("hand_" + k, v)
+        h = rotx(math.radians(24)) @ roty(math.radians(35)) @ np.diag([.5, .5, .5, 1]); h[:3, 3] = (.62, -.52, -1.05); p = np.diag([1, 1, .125, 1]) @ pr; cam, s.cam = s.cam, np.array((1.5, 1.5, 1.5))
+        s.use(s.p["gbuffers_hand" if layer == "solid" else "gbuffers_hand_water"], {"currentRenderedItemId": scene.BL[scene.N[block]][1]}); s.geom("hand_" + layer, p, h, 0); s.cam = cam
     def begin(s, n): 
         if s.frame != s.only if s.only else (s.frame < 24 or s.frame % 2): return None
         q = gen(gl.GenQueries); gl.BeginQuery(0x88BF, q); return (n, q)
@@ -224,7 +248,7 @@ class Renderer:
             fogColor=cfg.get("fog", (.6, .7, 1.)), skyColor=(.5, .7, 1.), viewWidth=s.w, viewHeight=s.h, aspectRatio=s.w / s.h, near=near, far=far, frameTimeCounter=cfg.get("clock", 40.) + s.frame * dt, frameTime=dt,
             rainStrength=cfg.get("rain", 0.), wetness=cfg.get("wet", cfg.get("rain", 0.)), sunAngle=sunA, nightVision=0., blindness=0., darknessFactor=0., darknessLightFactor=0., screenBrightness=.5,
             snowyBiome=cfg.get("snowy", 0.), frameCounter=s.frame, worldTime=int(t), worldDay=cfg.get("day", 2), moonPhase=cfg.get("phase", 0), isEyeInWater=cfg.get("fluid", 0),
-            heldBlockLightValue=cfg.get("held", 0), heldBlockLightValue2=0, heldItemId=100, heldItemId2=0, eyeBrightnessSmooth=(0, cfg.get("eye", 240)), entityColor=(0,) * 4, alphaTestRef=.1, blockEntityId=0, renderStage=0,
+            heldBlockLightValue=cfg.get("held", 0), heldBlockLightValue2=0, heldItemId=100, heldItemId2=0, eyeBrightnessSmooth=(0, cfg.get("eye", 240)), entityColor=(0,) * 4, currentRenderedItemId=0, alphaTestRef=.1, blockEntityId=0, renderStage=0,
             centerDepthSmooth=.99, dhProjectionInverse=np.linalg.inv(dpr), dhRenderDistance=scene.LOD_R)
         s.u["previousCameraPosition"] = prev["cameraPosition"] if prev else s.u["cameraPosition"]
         s.u["gbufferPreviousModelView"] = prev["gbufferModelView"] if prev else mv; s.u["gbufferPreviousProjection"] = prev["gbufferProjection"] if prev else pr
@@ -245,13 +269,19 @@ class Renderer:
             s.target(g, s.dhdepth[0], (s.w, s.h)); gl.Enable(0xB71); gl.ClearBufferfv(0x1801, 0, one); q = s.begin("dh_terrain"); gl.Enable(0xB44); s.use(s.p["dh_terrain"]); s.geom("lod", dpr, mv, 0); s.end(q)
             gl.ClearTexImage(s.dhdepth[1], 0, 0x1902, 0x1406, None)     # like Iris: not valid before the translucent pass
         s.target(g, s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.ClearBufferfv(0x1801, 0, one)
-        q = s.begin("gbuffers_terrain"); gl.Enable(0xB44); s.use(s.p["gbuffers_terrain"]); s.geom("solid", pr, mv, 0); s.end(q); s.copy(s.depth, s.w, s.h)
+        q = s.begin("gbuffers_terrain"); gl.Enable(0xB44); s.use(s.p["gbuffers_terrain"]); s.geom("solid", pr, mv, 0); s.end(q)
+        if cfg.get("rain") and s.dim == "world0" and not cfg.get("snowy"): s.rain(cam, s.u["frameTimeCounter"]); s.use(s.p["gbuffers_textured_lit"]); gl.Disable(0xB44); s.geom("splash", pr, mv, 0); gl.Enable(0xB44)
+        if cfg.get("hand"): s.hand(cfg["hand"], pr, "solid")
+        s.copy(s.depth, s.w, s.h)
         for n in ("deferred", "deferred1", "deferred2", "deferred3", "deferred4"):
             if not (n == "deferred" and s.dim != "world0"): s.full(n)
         tr = [s.ct[k][s.cur[k]] for k in (13, 3, 12, 14)]; gl.Disable(0xB44); gl.BlendFuncSeparate(0x302, 0x303, 1, 0x303)
         if dh:
             s.copy(s.dhdepth, s.w, s.h); s.target(tr, s.dhdepth[0], (s.w, s.h)); gl.Enable(0xB71); gl.Enable(0xBE2); q = s.begin("dh_water"); s.use(s.p["dh_water"]); s.geom("lodwater", dpr, mv, 0); s.end(q)
-        s.target(tr, s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.Enable(0xBE2); q = s.begin("gbuffers_water"); s.use(s.p["gbuffers_water"]); s.sort_translucent(); s.geom("translucent", pr, mv, 1); s.end(q); gl.Disable(0xBE2)
+        s.target(tr, s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.Enable(0xBE2); q = s.begin("gbuffers_water"); s.use(s.p["gbuffers_water"]); s.sort_translucent(); s.geom("translucent", pr, mv, 1); s.end(q)
+        if cfg.get("hand"): s.hand(cfg["hand"], pr, "translucent")
+        if "rain" in s.mesh and cfg.get("rain"): gl.DepthMask(0); s.use(s.p["gbuffers_weather"]); s.geom("rain", pr, mv, 0); gl.DepthMask(1)
+        gl.Disable(0xBE2)
         for n in ("composite", "composite1", "composite2", "composite3", "composite4", "composite5", "composite6", "final"):
             if n == "composite3" and not (s.opts.get("DOF") or s.opts.get("MOTION_BLUR")): continue
             s.full(n)
@@ -282,6 +312,9 @@ SCENES = {
     "panes": dict(cam=(77, 32.6, 104), look=(180, 4), time=3500, world="lab"), "filter": dict(cam=(78, 33.4, 111), look=(180, 8), time=6000, world="lab"),
     "ironroom": dict(cam=(41.6, 33.6, 39.2), look=(-28, 30), time=11217, world="lab"), "icecube": dict(cam=(40.6, 33.8, 50.6), look=(-24, 30), time=4500, world="lab"),
     "lakedusk": dict(cam=(152, 84, 88), look=(80, 10), time=12700), "lakeday": dict(cam=(152, 74, 88), look=(80, 16), time=4000), "lakelamp": dict(cam=(84, 66.5, 100), look=(0, 8), time=17500),
+    "metals": dict(cam=(112, 33.2, 109), look=(180, 4), time=3800, world="lab"), "metals_side": dict(cam=(103, 33.4, 107.5), look=(215, 6), time=10500, world="lab"), "jelly": dict(cam=(100.5, 33.2, 126), look=(180, 12), time=3800, world="lab"),
+    "rainlake": dict(cam=(97, 67.6, 119), look=(60, 10), time=9900, rain=1.), "hand_gold": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=3500, hand="gold"), "hand_iron": dict(cam=(152, 74, 88), look=(80, 16), time=4000, hand="iron"),
+    "hand_diamond": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=3500, hand="diamond"), "hand_ice": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=3500, hand="ice"), "hand_slime": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=3500, hand="slime"),
     "gems": dict(cam=(85, 32.8, 83.4), look=(180, 4), time=3500, world="lab"),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }

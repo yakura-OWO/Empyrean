@@ -2,7 +2,7 @@
 import numpy as np
 
 T = {n: k for k, n in enumerate("""grass_top grass_side dirt stone sand log log_top leaves planks glass water cobble torch glowstone tallgrass flower
- iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass""".split())}
+ iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass slime honey copper splash""".split())}
 
 def atlas():
     rng = np.random.default_rng(3)
@@ -47,6 +47,10 @@ def atlas():
     for m, hi, lo in ((ir, (.94,) * 3, (.66,) * 3), (go, (1, .97, .62), (.86, .56, .08))): m[0] = m[:, 0] = (*hi, 1); m[-1] = m[:, -1] = (*lo, 1)
     go[(xx + yy) % 7 == 0, :3] *= (1, .9, .7); go[0] = go[:, 0] = (1, .97, .62, 1); put("iron", ir); put("gold", go)
     g2 = np.zeros((16, 16, 4)); g2[..., :3] = (.95, .50, .65); g2[..., 3] = .45; g2[0] = g2[-1] = g2[:, 0] = g2[:, -1] = (.95, .50, .65, .8); put("pink_glass", g2)
+    sl = noisy((.45, .75, .38), .08); sl[..., 3] = .70; sl[0] = sl[-1] = sl[:, 0] = sl[:, -1] = (.36, .62, .30, .85); put("slime", sl)
+    ho = noisy((.98, .68, .18), .06); ho[..., 3] = .75; ho[0] = ho[-1] = ho[:, 0] = ho[:, -1] = (.86, .50, .08, .9); put("honey", ho)
+    cu = noisy((.75, .42, .32), .06); cu[0] = cu[:, 0] = (.90, .56, .44, 1); cu[-1] = cu[:, -1] = (.55, .28, .20, 1); put("copper", cu)
+    dr = np.zeros((16, 16, 4)); dr[9:11, 5] = dr[7, 8] = dr[10, 10] = (.12, .25, .85, 1); put("splash", dr)
     ob = noisy((.06, .04, .10), .4); ob[rng.random((16, 16)) > .82] = (.24, .14, .36, 1); put("obsidian", ob)
     return (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
 
@@ -62,7 +66,8 @@ BL = [None,
   ("blue_glass", 31, "blue_glass", "blue_glass", 4, 0), ("snow", 76, "snow", "snow", 0, 0), ("bricks", 0, "bricks", "bricks", 0, 0),
   ("ice", 37, "ice", "ice", 4, 0), ("diamond", 73, "diamond", "diamond", 0, 0),
   ("verdant", 110, "verdant", "verdant", 0, 15), ("pearl", 111, "pearl", "pearl", 0, 15), ("packed", 37, "ice", "ice", 0, 0),
-  ("emerald", 73, "emerald", "emerald", 0, 0), ("netherite", 70, "netherite", "netherite", 0, 0), ("pink_glass", 26, "pink_glass", "pink_glass", 4, 0), ("purple_glass", 30, "blue_glass", "blue_glass", 4, 0)]
+  ("emerald", 73, "emerald", "emerald", 0, 0), ("netherite", 70, "netherite", "netherite", 0, 0), ("pink_glass", 26, "pink_glass", "pink_glass", 4, 0), ("purple_glass", 30, "blue_glass", "blue_glass", 4, 0),
+  ("slime", 38, "slime", "slime", 4, 0), ("honey", 39, "honey", "honey", 4, 0), ("copper", 82, "copper", "copper", 0, 0)]
 N = {b[0]: k for k, b in enumerate(BL) if b}
 kind = np.array([9] + [b[4] for b in BL[1:]]); opaque = kind == 0
 
@@ -139,6 +144,10 @@ def lab():
     for k, n in enumerate(("netherite", "packed", "iron", "gold", "diamond", "emerald")): w[70+k*3:73+k*3, 31:34, 80] = N[n]
     for k, n in enumerate(("pink_glass", "purple_glass")): w[74+k*3:77+k*3, 31:34, 100] = N[n]
     w[75:81, 37, 103:106] = N["pink_glass"]; w[75:81, 38, 103:106] = N["blue_glass"]; w[75:81, 30, 102:108] = N["white"]
+    w[102:124, 29:31, 98:128] = N["sand"]; w[102:124, 31, 98] = N["bricks"]
+    for k, n in enumerate(("netherite", "iron", "gold", "copper")): w[104+k*4:108+k*4, 31:35, 102] = N[n]; w[105+k*4, 31, 105] = N[n]
+    for k, n in enumerate(("slime", "honey")): w[96+k*5:99+k*5, 31:34, 120] = N[n]; w[97+k*5, 31, 122] = N[n]
+    w[94:106, 29:31, 112:124] = N["grass"]; w[95:105, 31, 117] = N["flower"]; w[94:106:3, 31:33, 115] = N["log"]
     w[40:48, 30, 40:48] = N["iron"]; w[40:48, 31:35, 47] = N["iron"]; w[47, 31:34, 43:48] = N["iron"]; w[42:44, 31, 43:45] = N["iron"]; w[46, 31, 41] = N["iron"]; w[43:45, 30, 55:60] = N["iron"]
     w[40:44, 31, 52:56] = N["iron"]; w[43:46, 32:34, 55] = N["iron"]; w[42, 32, 53] = N["ice"]; w[41, 32, 52] = N["ice"]
     return w
