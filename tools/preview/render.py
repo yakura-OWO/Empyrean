@@ -281,6 +281,7 @@ SCENES = {
     "gallery": dict(cam=(79, 33.6, 88), look=(180, 2), time=3500, world="lab"), "gallery_low": dict(cam=(79, 36.5, 89), look=(180, 24), time=11000, world="lab"),
     "panes": dict(cam=(77, 32.6, 104), look=(180, 4), time=3500, world="lab"), "filter": dict(cam=(78, 33.4, 111), look=(180, 8), time=6000, world="lab"),
     "ironroom": dict(cam=(41.6, 33.6, 39.2), look=(-28, 30), time=11217, world="lab"), "icecube": dict(cam=(40.6, 33.8, 50.6), look=(-24, 30), time=4500, world="lab"),
+    "lakedusk": dict(cam=(152, 84, 88), look=(80, 10), time=12700), "lakeday": dict(cam=(152, 74, 88), look=(80, 16), time=4000), "lakelamp": dict(cam=(84, 66.5, 100), look=(0, 8), time=17500),
     "gems": dict(cam=(85, 32.8, 83.4), look=(180, 4), time=3500, world="lab"),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
