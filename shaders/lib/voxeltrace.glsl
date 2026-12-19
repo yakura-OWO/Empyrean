@@ -43,7 +43,7 @@ bool traceVoxels(vec3 scene, vec3 dir, float rough, int steps, out vec3 hit, out
         }
         if (any(lessThan(p, ivec3(0))) || any(greaterThanEqual(p, VOXEL_DIM))) return false;
         id = int(texelFetch(voxelSampler, p, 0).r);
-        if (id == 0 || id == ID_PARTIAL || (id == ID_WATER && dir.y >= 0.0) || (id >= ID_STAINED && id <= ID_PORTAL && id != ID_ICE)) continue;
+        if (id == 0 || id == ID_PARTIAL || (id == ID_WATER && dir.y >= 0.0) || (id >= ID_STAINED && id <= ID_PORTAL && id != ID_ICE && id != ID_SLIME && id != ID_HONEY)) continue;
         n = -m * sg;
         vec3 f = v + dir * t - vec3(p);
         hit = scene + dir * t;

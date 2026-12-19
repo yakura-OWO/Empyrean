@@ -342,7 +342,7 @@ void main() {
         }
     }
     v0 = vG; s0 = sG;
-    vec2 gd = unpack8(G.z);               // sky light, kind (0 glass, 0.5 slime, honey, portal)
+    vec2 gd = unpack8(G.z);               // sky light, kind (0 glass, 0.5 slime, 0.6 honey, 0.8 portal)
     if (!waterFirst) {
         vec3 T = vec3(1.0 - tintL.a), add = tintL.rgb;
         if (isGlass && gd.y < 0.25 && tintL.a > 0.01) {     // dyed glass filters the light behind it; frames stay opaque
@@ -350,6 +350,14 @@ void main() {
             float body = 1.0 - smoothstep(0.80, 0.98, tintL.a);
             T = mix(T, mix(vec3(1.0), max(hue, 0.04), sat(tintL.a * 1.5)) * (1.0 - tintL.a * 0.35), body);
             add *= mix(1.0, 0.35, body);
+        }
+        if (isGlass && gd.y > 0.45 && gd.y < 0.65) {        // jelly: bends, blurs and colours what is behind it
+            vec3 n = mat3(gbufferModelView) * octDecode(G.xy);
+            float far1 = d1 >= SKY_D ? 8.0 : distance(viewToScene(screenToView(vec3(texcoord, d1))), sG), th = min(far1, 1.0);
+            vec2 q = texcoord - n.xy * vec2(1.0 / aspectRatio, 1.0) * 0.06 * th / max(-vG.z * 0.5, 0.6);
+            if (!isWater && depth1(q) > d0) col = mix(col, textureLod(colortex0, clamp(q, 0.002, 0.998), clamp(log2(40.0 * th / max(-vG.z, 0.5)), 0.0, 4.0)).rgb, 0.85);
+            T = exp(-(gd.y < 0.55 ? vec3(1.9, 0.30, 1.8) : vec3(0.30, 1.05, 3.4)) * (0.25 + th)) * (1.0 - tintL.a * 0.5);
+            rqWeight *= 0.35;
         }
         col = col * T + add; rqWeight *= T;
     }

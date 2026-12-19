@@ -53,6 +53,7 @@ const float shadowDistance = 128.0; // [64.0 96.0 128.0 160.0 192.0 256.0 320.0]
 #define REFLECTION_STRENGTH 1.0 // [0.25 0.5 0.75 1.0 1.25 1.5 2.0 3.0]
 #define VOXEL_REFLECTIONS
 #define CONNECTED_BLOCKS
+#define METAL_STYLE 0 // [0 1 2 3 4]
 #define SURFACE_BUMP 1.0 // [0.0 0.25 0.5 0.75 1.0 1.5 2.0]
 #define SSR_STEPS 16 // [8 12 16 24 32 48]
 #define RAIN_PUDDLES

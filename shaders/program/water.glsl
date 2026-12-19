@@ -8,8 +8,15 @@ out vec4 tint;
 out vec3 nrm;
 out vec3 scenePos;
 flat out int bid;
+flat out vec4 sprite;       // centre and half size in the atlas
 #ifdef GB_WATER
 in vec4 mc_Entity;
+#endif
+#if defined GB_WATER || defined GB_HANDWATER
+in vec4 mc_midTexCoord;
+#endif
+#ifdef GB_HANDWATER
+uniform int currentRenderedItemId;
 #endif
 void main() {
     uv = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
@@ -21,8 +28,14 @@ void main() {
     bid = int(max(mc_Entity.x, 0.0) + 0.5);
 #elif defined GB_DH
     bid = dhMaterialId == DH_BLOCK_WATER ? ID_WATER : 0;
+#elif defined GB_HANDWATER
+    bid = currentRenderedItemId > 0 && currentRenderedItemId < 256 ? currentRenderedItemId : 0;
 #else
     bid = 0;
+#endif
+    sprite = vec4(0.0);
+#if defined GB_WATER || defined GB_HANDWATER
+    sprite = vec4(mc_midTexCoord.xy, abs(gl_MultiTexCoord0.xy - mc_midTexCoord.xy));
 #endif
     gl_Position = gl_ProjectionMatrix * (gl_ModelViewMatrix * gl_Vertex);
     gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w;
@@ -35,6 +48,7 @@ in vec4 tint;
 in vec3 nrm;
 in vec3 scenePos;
 flat in int bid;
+flat in vec4 sprite;
 uniform sampler2D gtexture;
 #ifdef GB_DH
 uniform sampler2D depthtex0;
@@ -50,6 +64,19 @@ uniform sampler2D depthtex0;
 #include "/lib/connected.glsl"
 #endif
 
+// Slime and honey: bubbles suspended at several depths. x: rims, y: inside
+vec2 bubbles(vec2 q, vec2 slope) {
+    vec2 o = vec2(0.0);
+    for (int i = 0; i < 3; i++) {
+        vec2 p = (q + slope * (0.10 + 0.22 * float(i))) * (2.6 + float(i) * 1.3) + float(i) * 5.1, c = floor(p);
+        float h = hash12(c + 1.7);
+        if (h < 0.68) continue;
+        vec2 k = c + 0.3 + 0.4 * vec2(hash12(c + 9.1), hash12(c + 23.9));
+        float r = 0.07 + 0.20 * fract(h * 7.0), l = length(p - k) / r, w = fwidth(l) + 0.12, f = exp(-float(i) * 0.45);
+        vec2 d = (p - k) / r; o.x += smoothstep(w + 0.15, 0.0, abs(l - 0.82)) * f * (0.25 + 0.75 * smoothstep(0.0, 0.9, dot(d, vec2(-0.6, -0.8))));     // lit from one side o.y += smoothstep(1.0, 0.7, l) * f;
+    }
+    return min(o, 1.0);
+}
 // Water and glass live in separate layers so water stays visible through panes.
 // Every target is alpha blended; alpha 0 leaves the other layer untouched.
 /* RENDERTARGETS: 13,3,12,14 */
@@ -91,11 +118,24 @@ void main() {
 #endif
         return;
     }
-#ifdef GB_WATER
+#if defined GB_WATER || defined GB_HANDWATER
     if (bid == ID_ICE) {        // shares the layer with water; a negative depth marks it
         outCol = vec4(0.0);
         outWater = vec4(octEncode(N), pack8(lm), 1.0);
         outDepth = vec4(-gl_FragCoord.z, 0.0, 0.0, 1.0);
+        return;
+    }
+#endif
+#ifdef GB_WEATHER
+    if (snowyBiome < 0.5) {     // thin bright streaks instead of the blue vanilla sheets
+        float x = uv.x * 11.0, c = floor(x), h = hash12(vec2(c, 3.0)), y = uv.y * 3.4 + h * 9.0;
+        float g = hash12(vec2(c, floor(y))), f = fract(y), w = max(0.07, fwidth(x) * 0.8);
+        float m = smoothstep(w, 0.0, abs(fract(x) - 0.2 - 0.6 * g)) * 0.07 / w * step(0.52, g) * smoothstep(0.0, 0.25, f) * smoothstep(0.95, 0.45, f);
+        m *= tint.a * smoothstep(0.6, 2.5, length(scenePos));
+        if (m < 0.004) discard;
+        vec3 E = skyData(4) * skyCurve(lm.y) + skyData(0) * cloudShadow(wp, lightDirW) * lm.y * phaseHG(dot(-V, lightDirW), 0.6) * 2.0
+               + minAmbient() + blockLightHue(scenePos, vec3(0.0, 1.0, 0.0)) * blockCurve(lm.x) * 3.0;
+        outCol = vec4(E / PI * 1.5, m * 0.45);
         return;
     }
 #endif
@@ -119,6 +159,23 @@ void main() {
 #ifdef GB_WEATHER
     s.N = vec3(0.0, 1.0, 0.0); s.roughness = 0.6; s.sss = 1.0;
 #endif
+#if defined GB_WATER || defined GB_HANDWATER
+    bool jelly = bid == ID_SLIME || bid == ID_HONEY;
+    if (jelly) {
+        vec3 T = normalize(cross(abs(N.y) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0), N) + 1e-5), B = cross(N, T), p = wp;
+#ifdef GB_HANDWATER
+        vec2 l = (uv - sprite.xy) / max(sprite.zw, vec2(1e-6)) * 0.5; p = T * l.x + B * l.y;
+#endif
+        vec2 q = vec2(dot(p, T), dot(p, B)), b = bubbles(q, -vec2(dot(V, T), dot(V, B)) / max(dot(V, N), 0.35));
+        vec3 mean = toLinear(textureLod(gtexture, sprite.xy, 4.0).rgb * tint.rgb);
+        s.albedo = mix(mean, alb, 0.22) * (1.0 + 0.35 * b.x - 0.10 * b.y) + b.x * 0.05;
+        vec2 t = vec2(0.02, 0.013) * frameTimeCounter * (bid == ID_HONEY ? 0.3 : 1.0);
+        vec2 n = textureLod(noisetex, q / 11.0 + t, 0.0).rg + textureLod(noisetex, q / 6.0 - t, 0.0).ga * 0.5 - 0.75;
+        N = normalize(N + (T * n.x + B * n.y) * 0.16);       // soft, slowly wobbling skin
+        s.N = N; s.sss = 1.0; s.roughness = 0.03;
+        c.a = 0.42 + 0.12 * b.x;
+    }
+#endif
     vec3 sh = shadowHard(scenePos + N * 0.06) * cloudShadow(wp, lightDirW);
     if (shadowFade(scenePos) >= 1.0) sh = vec3(smoothstep(0.8, 0.95, lm.y));
     vec3 col = shadeDiffuse(s, scenePos, V, sh, 1.0 - luma(sh), vec3(0.0), 1.0);
@@ -135,7 +192,7 @@ void main() {
     }
     float alpha = c.a;
     outCol = vec4(col, alpha);
-    float kind = bid == ID_SLIME || bid == ID_HONEY || bid == ID_PORTAL ? 0.5 : 0.0;
+    float kind = bid == ID_SLIME ? 0.5 : bid == ID_HONEY ? 0.6 : bid == ID_PORTAL ? 0.8 : 0.0;
     outGlass = vec4(octEncode(N), pack8(vec2(lm.y, kind)), 1.0);
 }
 #endif
