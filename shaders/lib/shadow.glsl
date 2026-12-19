@@ -39,7 +39,8 @@ vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, inout uint rs, out float sssDe
     vec3 c = shadowClip(scenePos);
     float df = shadowDistort(c.xy);
     float texel = 2.0 * shadowDistance / float(shadowMapResolution) * df;    // blocks per texel
-    vec3 p = scenePos + n * texel * (1.2 + 1.6 * (1.0 - sat(ndl)));
+    float radial = texel * df / 0.10;        // the distortion stretches texels far more along the radius than across it
+    vec3 p = scenePos + n * max(texel * (1.2 + 1.6 * (1.0 - sat(ndl))), min(radial * (0.25 + 0.75 * sqrt(1.0 - sq(sat(ndl)))), 0.9));
     c = shadowClip(p);
     float zb = shadowZBlocks(), zRef = c.z * SHADOW_Z * 0.5 + 0.5;
     float u2c = shadowProjection[0][0];             // blocks -> clip
