@@ -91,6 +91,14 @@ void main() {
 #endif
         return;
     }
+#ifdef GB_WATER
+    if (bid == ID_ICE) {        // shares the layer with water; a negative depth marks it
+        outCol = vec4(0.0);
+        outWater = vec4(octEncode(N), pack8(lm), 1.0);
+        outDepth = vec4(-gl_FragCoord.z, 0.0, 0.0, 1.0);
+        return;
+    }
+#endif
 #ifdef GB_DH
     if (texelFetch(depthtex0, ivec2(gl_FragCoord.xy), 0).r < 1.0) discard;      // DH has its own depth buffer
     vec4 c = tint;
@@ -127,7 +135,7 @@ void main() {
     }
     float alpha = c.a;
     outCol = vec4(col, alpha);
-    float kind = bid == ID_ICE ? 1.0 : (bid == ID_SLIME || bid == ID_HONEY ? 0.5 : 0.0);
+    float kind = bid == ID_SLIME || bid == ID_HONEY || bid == ID_PORTAL ? 0.5 : 0.0;
     outGlass = vec4(octEncode(N), pack8(vec2(lm.y, kind)), 1.0);
 }
 #endif

@@ -104,6 +104,62 @@ vec3 portalStars(vec3 V) {
 }
 #endif
 
+#if defined GB_TERRAIN && defined CONNECTED_BLOCKS
+#define MATERIALS
+// brightness of randomly oriented crystal facets around p
+float facet(vec3 p, vec3 V, vec3 L, out float spark) {
+    vec3 b = floor(p - 0.5), id = b; float best = 9.0;
+    for (int i = 0; i < 8; i++) {
+        vec3 c = b + vec3(i & 1, (i >> 1) & 1, i >> 2), d = c + 0.2 + hash33(c + 17.0) * 0.6 - p;
+        float l = dot(d, d);
+        if (l < best) { best = l; id = c; }
+    }
+    vec3 n = normalize(hash33(id + 5.0) - 0.5);
+    spark = pow(abs(dot(n, normalize(V + L))), 24.0);
+    return abs(dot(n, V)) * 0.6 + abs(dot(n, L)) * 0.4;
+}
+// Replaces the repeated sprite by a continuous material. mean: average colour of the sprite
+void seamlessMaterial(int id, vec3 mean, vec3 wp, vec3 gN, vec3 V, float dist, inout vec3 alb, inout vec3 N, inout float smoothness) {
+    vec3 T = normalize(cross(abs(gN.y) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0), gN)), B = cross(gN, T);
+    vec2 q = vec2(dot(wp, T), dot(wp, B));
+    float near1 = 1.0 - smoothstep(10.0, 48.0, dist);
+    vec3 r = refract(-V, gN, 1.0 / (id == ID_ICE ? 1.31 : 1.9)), L = lightDirW;        // view ray inside the block
+    if (id == ID_ICE) {         // dense ice: pale veins and haze at several depths below the mirror
+        float haze = textureLod(noisetex, q / 29.0, 0.0).r, veins = 0.0;
+        vec2 rq = vec2(dot(r, T), dot(r, B)) / max(-dot(r, gN), 0.3);
+        for (int i = 0; i < 3 && near1 > 0.0; i++) {
+            float z = 0.08 + 0.30 * float(i);
+            vec2 p = q + rq * z + float(i) * 7.3;
+            float n = textureLod(noisetex, p / 17.0, 0.0).g * 0.75 + textureLod(noisetex, p / 5.0, 0.0).a * 0.25;
+            veins += smoothstep(0.035, 0.0, abs(n - 0.5)) * exp(-z * 2.2);
+        }
+        alb = mean * mix(0.55, 0.85, haze) + vec3(0.30, 0.36, 0.40) * veins * 0.28 * near1;
+        smoothness = 1.0;
+        return;
+    }
+    vec4 n = textureLod(noisetex, q / 23.0, 0.0);
+    if (id == ID_GEM) {
+        float b = 0.0, s, sp = 0.0;
+        if (near1 > 0.0) {
+            b  = facet((wp + r * 0.10) * 2.3, V, L, s) * 0.50;        sp += s * 0.7;
+            b += facet((wp + r * 0.45) * 2.9 + 9.0, V, L, s) * 0.32;  sp += s * 0.5;
+            b += facet((wp + r * 0.95) * 3.7 + 31.0, V, L, s) * 0.18; sp += s * 0.3;
+        }
+        b = mix(0.5, b, near1);
+        alb = mean * (0.22 + 1.45 * b) + (mean * 0.5 + 0.35) * sp * 0.6 * near1;
+        smoothness = 0.96;
+    } else if (id == ID_LAPIS) {
+        float v = textureLod(noisetex, q / 9.0, 0.0).g, f = textureLod(noisetex, q / 3.1, 0.0).a;
+        alb = mean * mix(0.55, 1.25, v) + vec3(0.85, 0.58, 0.18) * smoothstep(0.80, 0.90, f) * 0.6 * near1;
+        smoothness = 0.92;
+    } else {                    // polished metal: an almost flat sheet
+        alb = id == ID_GOLD ? goldF0 : mean;
+        smoothness = 0.95 - 0.03 * n.a;
+        N = normalize(gN + (T * (n.r - 0.5) + B * (n.g - 0.5)) * 0.005 * SURFACE_BUMP / (1.0 + dist * 0.05));
+    }
+}
+#endif
+
 void main() {
 #if defined DISTANT_HORIZONS && defined GB_TERRAIN
     if (lodDissolve(scenePos, gl_FragCoord.xy)) discard;
@@ -176,9 +232,21 @@ void main() {
 #endif
 #endif
 
+#ifdef MATERIALS
+    bool seamless = isSeamless(bid) || bid == ID_ICE;
+#ifdef LABPBR
+    seamless = seamless && sp.r + sp.g + sp.b <= 0.001;       // resource packs with materials keep theirs
+#endif
+    if (seamless) {
+        vec3 e = eyeOffset() - scenePos; float dist = length(e);
+        seamlessMaterial(bid, toLinear(textureLod(gtexture, sprite.xy, 4.0).rgb), scenePos + cameraPosition, gN, e / dist, dist, alb, N, smoothness);
+    }
+#else
+    const bool seamless = false;
+#endif
 #ifdef GB_TERRAIN
     // relief derived from the texture itself, so reflections break up along the texels
-    if (SURFACE_BUMP > 0.0 && N == gN && !isPlant(bid) && bid != ID_LEAVES && bid != ID_ICE && bid != 105) {
+    if (SURFACE_BUMP > 0.0 && !seamless && N == gN && !isPlant(bid) && bid != ID_LEAVES && bid != ID_ICE && bid != 105) {
         vec2 as = vec2(textureSize(gtexture, 0)), tp = tuv * as;
         float vis = 1.0 - smoothstep(0.25, 1.1, length(fwidth(uv * as)));
         if (vis > 0.0) {

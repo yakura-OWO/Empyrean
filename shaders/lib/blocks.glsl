@@ -25,8 +25,17 @@
 #define ID_OBSIDIAN 77
 #define ID_WOOD 78
 #define ID_FRAMED 79         // polished blocks with a bevelled edge
+#define ID_METAL_PART 80     // metal that keeps its own texture
+#define ID_COPPER_PLAIN 82
+#define ID_LAPIS 83
 #define ID_END_PORTAL 99
 #define ID_EMISSIVE 100      // >= 100 emits light
+// opaque cubes inside the voxel grid (below ID_WATER): what a second bounce should look like
+#define VX_PLAIN 1
+#define VX_METAL 2
+#define VX_GOLD 3
+#define VX_GEM 4
+#define VX_METAL_TEX 5
 
 const vec3 dyeColor[16] = vec3[16](
     vec3(1.0), vec3(1.0, 0.52, 0.12), vec3(0.85, 0.28, 0.85), vec3(0.35, 0.65, 1.0),
@@ -64,7 +73,23 @@ vec3 emitColor(int id) {        // light emitted into the voxel grid
 // exact value doubles as the "ice" marker in the G-buffer (77 / 255)
 const float ICE_F0 = 0.301961;
 float iceMirror(float nv) { float g = 1.0 - nv; return mix(0.66, 0.98, g * g); }     // a salt flat: neutral mirror from every angle
-bool isFramed(int id) { return id == ID_IRON || id == ID_GOLD || id == ID_GEM || id == ID_FRAMED || id == 102; }
+// clear ice shows what is behind it head-on and turns into the same mirror at an angle
+float clearIceMirror(float nv) { float g = 1.0 - nv; return mix(0.34, 0.98, g * sqrt(g)); }
+const vec3 goldF0 = vec3(1.0, 0.72, 0.27);
+bool isFramed(int id) { return id == ID_FRAMED || id == 102; }
+bool isMetal(int id) { return (id >= ID_IRON && id <= ID_COPPER) || id == ID_METAL_PART || id == ID_COPPER_PLAIN; }
+// drawn as one continuous piece of material instead of a repeated sprite
+bool isSeamless(int id) { return id == ID_IRON || id == ID_GOLD || id == ID_GEM || id == ID_COPPER_PLAIN || id == ID_LAPIS; }
+int voxelKind(int id) {
+#ifdef CONNECTED_BLOCKS
+    if (id == ID_GOLD) return VX_GOLD;
+    if (id == ID_GEM || id == ID_LAPIS) return VX_GEM;
+    if (isMetal(id)) return isSeamless(id) ? VX_METAL : VX_METAL_TEX;
+#else
+    if (isMetal(id)) return VX_METAL_TEX;
+#endif
+    return VX_PLAIN;
+}
 bool isPlant(int id) { return id >= ID_PLANT && id <= ID_VINE; }
 
 // procedural material parameters for vanilla textures
@@ -73,10 +98,10 @@ void builtinMaterial(int id, vec3 alb, inout float smoothness, inout float f0, i
     float satu = mx > 0.0 ? (mx - mn) / mx : 0.0;
     if (id == ID_LEAVES)        { sss = 0.75; smoothness = 0.36; f0 = 0.035; }
     else if (isPlant(id))       { sss = 1.0;  smoothness = 0.10; f0 = 0.02; }
-    else if (id == ID_IRON)     { smoothness = 0.80 + 0.14 * l; f0 = 1.0; }
+    else if (id == ID_IRON || id == ID_METAL_PART) { smoothness = 0.80 + 0.14 * l; f0 = 1.0; }
     else if (id == ID_GOLD)     { smoothness = 0.80 + 0.14 * l; f0 = 1.0; }
-    else if (id == ID_COPPER)   { smoothness = 0.68 + 0.18 * l; f0 = 1.0; }
-    else if (id == ID_GEM)      { smoothness = 0.86 + 0.10 * l; f0 = 0.30; }
+    else if (id == ID_COPPER || id == ID_COPPER_PLAIN) { smoothness = 0.68 + 0.18 * l; f0 = 1.0; }
+    else if (id == ID_GEM || id == ID_LAPIS) { smoothness = 0.86 + 0.10 * l; f0 = 0.30; }
     else if (id == ID_POLISHED || id == ID_FRAMED) { smoothness = 0.78 + 0.14 * l; f0 = 0.12; }
     else if (id == ID_OBSIDIAN) { smoothness = 0.95 - 0.14 * smoothstep(0.12, 0.35, mx); f0 = 0.20; }
     else if (id == ID_SAND)     { smoothness = 0.20 + 0.3 * smoothstep(0.55, 0.8, l); }

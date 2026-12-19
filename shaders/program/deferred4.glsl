@@ -105,13 +105,13 @@ void main() {
     vec3 sh = vec3(0.0); float thick = 100.0;
 #ifndef DIM_NETHER
     vec3 L = lightDirW;
-    uint rs = seed(uvec2(gl_FragCoord.xy));
     float ndl = dot(s.N, L), gndl = dot(gN, L);
     float fade = shadowFade(scene);
+    vec2 nz = vec2(ditherT(gl_FragCoord.xy), ditherT(gl_FragCoord.yx + 71.0));     // evenly spread noise settles faster under TAA than white noise
     if ((ndl > 0.0 && gndl > -0.01) || s.sss > 0.0) {
         bool plant = s.sss > 0.9;       // crossed quads: push towards the light, not along the fake normal
         sh = vec3(1.0);
-        if (fade < 1.0) sh = shadowSoft(plant ? scene + L * 0.28 : scene, plant ? L : gN, gndl, rs, thick);
+        if (fade < 1.0) sh = shadowSoft(plant ? scene + L * 0.28 : scene, plant ? L : gN, gndl, nz, thick);
         if (gndl <= 0.0) sh = vec3(0.0);
 #ifdef DIM_OW
         float lmS = smoothstep(0.80, 0.96, s.lm.y);

@@ -131,6 +131,13 @@ class Renderer:
         for k, q in scene.lods(w).items():
             n = len(q); i = (np.arange(n, dtype=np.uint32)[:, None] * 4 + np.array([0, 1, 2, 0, 2, 3], np.uint32)).ravel(); s.mesh[k] = [q, s.vbo(q), s.vbo(i, 0x8893), n * 6]
     # -- binding -----------------------------------------------------------
+    def sort_translucent(s):
+        """Like the game: back to front, faces that look away are dropped (water has both sides)"""
+        m = s.mesh.get("translucent")
+        if m is None or not len(m[0]) or getattr(s, "sorted_for", None) == tuple(s.cam): return
+        s.sorted_for = tuple(s.cam); q = m[0]; d = q[..., :3].mean(1) - s.cam; keep = ((d * q[:, 0, 3:6]).sum(-1) < 0) | (q[:, 0, 14] == 10)
+        o = np.flatnonzero(keep); o = o[np.argsort(-(d[o] ** 2).sum(-1), kind="stable")].astype(np.uint32); i = (o[:, None] * 4 + np.array([0, 1, 2, 0, 2, 3], np.uint32)).ravel()
+        s.viewsorted = [q, m[1], s.vbo(i, 0x8893), len(i)]
     def samplers(s):
         d = {f"colortex{k}": (0xDE1, s.ct[k][s.cur[k]]) for k in s.ct}
         d.update(dhDepthTex0=(0xDE1, s.dhdepth[0]), dhDepthTex1=(0xDE1, s.dhdepth[1]), depthtex0=(0xDE1, s.depth[0]), depthtex1=(0xDE1, s.depth[1]), depthtex2=(0xDE1, s.depth[1]), shadowtex0=(0xDE1, s.sdepth[0]), shadowtex1=(0xDE1, s.sdepth[1]),
@@ -178,7 +185,7 @@ class Renderer:
             for k in p.targets: s.cur[k] ^= 1
         for m in p.mips: gl.BindTexture(0xDE1, s.ct[int(m[8:])][s.cur[int(m[8:])]]); gl.TexParameteri(0xDE1, 0x2801, 0x2601)
     def geom(s, layer, proj, mv, stage):
-        q, vb, ib, n = s.mesh[layer]
+        q, vb, ib, n = s.viewsorted if layer == "translucent" and stage else s.mesh[layer]
         if not n: return
         s.mat(0x1701, proj); s.mat(0x1700, mv @ np.block([[np.eye(3), -s.cam[:, None]], [np.zeros((1, 3)), np.ones((1, 1))]]))
         gl.ActiveTexture(0x84C1); s.mat(0x1702, np.array([[1/256,0,0,1/32],[0,1/256,0,1/32],[0,0,1,0],[0,0,0,1.]])); gl.ActiveTexture(0x84C0); s.mat(0x1702, np.eye(4))
@@ -244,7 +251,7 @@ class Renderer:
         tr = [s.ct[k][s.cur[k]] for k in (13, 3, 12, 14)]; gl.Disable(0xB44); gl.BlendFuncSeparate(0x302, 0x303, 1, 0x303)
         if dh:
             s.copy(s.dhdepth, s.w, s.h); s.target(tr, s.dhdepth[0], (s.w, s.h)); gl.Enable(0xB71); gl.Enable(0xBE2); q = s.begin("dh_water"); s.use(s.p["dh_water"]); s.geom("lodwater", dpr, mv, 0); s.end(q)
-        s.target(tr, s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.Enable(0xBE2); q = s.begin("gbuffers_water"); s.use(s.p["gbuffers_water"]); s.geom("translucent", pr, mv, 0); s.end(q); gl.Disable(0xBE2)
+        s.target(tr, s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.Enable(0xBE2); q = s.begin("gbuffers_water"); s.use(s.p["gbuffers_water"]); s.sort_translucent(); s.geom("translucent", pr, mv, 1); s.end(q); gl.Disable(0xBE2)
         for n in ("composite", "composite1", "composite2", "composite3", "composite4", "composite5", "composite6", "final"):
             if n == "composite3" and not (s.opts.get("DOF") or s.opts.get("MOTION_BLUR")): continue
             s.full(n)
@@ -271,6 +278,10 @@ SCENES = {
     "ice": dict(cam=(150, 65.2, 92), look=(88, 8), time=11900, ice=True), "ice_day": dict(cam=(150, 65.2, 92), look=(88, 18), time=3500, ice=True), "glass": dict(cam=(62.3, 65.7, 106.5), look=(0, 4), time=5500),
     "stacked": dict(cam=(66.5, 67.2, 97.5), look=(48, 18), time=5800), "ceiling": dict(cam=(119.5, 67.6, 188.5), look=(80, -38), time=3500), "goldwall": dict(cam=(115.5, 69.3, 187.5), look=(90, -2), time=3500),
     "moonlake": dict(cam=(150, 66.5, 92), look=(-90 + 180, 4), time=22300), "lakeview": dict(cam=(97, 76, 119), look=(-150, 20), time=9600),
+    "gallery": dict(cam=(79, 33.6, 88), look=(180, 2), time=3500, world="lab"), "gallery_low": dict(cam=(79, 36.5, 89), look=(180, 24), time=11000, world="lab"),
+    "panes": dict(cam=(77, 32.6, 104), look=(180, 4), time=3500, world="lab"), "filter": dict(cam=(78, 33.4, 111), look=(180, 8), time=6000, world="lab"),
+    "ironroom": dict(cam=(41.6, 33.6, 39.2), look=(-28, 30), time=11217, world="lab"), "icecube": dict(cam=(40.6, 33.8, 50.6), look=(-24, 30), time=4500, world="lab"),
+    "gems": dict(cam=(85, 32.8, 83.4), look=(180, 4), time=3500, world="lab"),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
 for _n, _s in (("dh_noon", dict(cam=(112, 118, 112), look=(-60, 12), time=4500)), ("dh_lake", dict(cam=(112, 65.2, 80), look=(160, 2), time=3500)), ("dh_dusk", dict(cam=(112, 96, 112), look=(88, 4), time=12000)),
@@ -279,6 +290,7 @@ for _n, _s in (("dh_noon", dict(cam=(112, 118, 112), look=(-60, 12), time=4500))
 def parse(v): return True if v == "on" else False if v == "off" else v
 def main():
     a = argparse.ArgumentParser(); a.add_argument("scenes", nargs="*"); a.add_argument("--check", action="store_true"); a.add_argument("--matrix", action="store_true", help="compile with every option toggled"); a.add_argument("--size", default="1280x720"); a.add_argument("--frames", type=int, default=64)
+    a.add_argument("--flicker", action="store_true", help="static camera: share of pixels that keep changing over the last 24 frames")
     a.add_argument("-D", action="append", default=[], metavar="OPT=VAL"); a.add_argument("--suffix", default=""); a.add_argument("--times", action="store_true"); a.add_argument("--last", action="store_true", help="time only the final frame, e.g. the cost of a fast turn"); a.add_argument("--move", type=float, default=0); a.add_argument("--turn", type=float, default=0, help="degrees per frame"); a.add_argument("--zoom", type=float, default=0, help="fov change per frame")
     a = a.parse_args(); print(*load(), sep=" | "); opts = dict((k, parse(v)) for k, v in (d.split("=", 1) for d in a.D)); w, h = map(int, a.size.split("x"))
     if a.matrix:
@@ -301,17 +313,20 @@ def main():
         return print(f"{n} programs compiled and linked")
     OUT.mkdir(parents=True, exist_ok=True); worlds, r = {}, {}
     for n in a.scenes or SCENES:
-        c = SCENES[n]; dim = c.get("dim", "world0"); dh = c.get("dh", False); d = (dim, dh, c.get("ice"))
+        c = SCENES[n]; dim = c.get("dim", "world0"); dh = c.get("dh", False); d = (dim, dh, c.get("world", c.get("ice")))
         if d not in r:
             r[d] = Renderer(w, h, dim, dict(opts, DISTANT_HORIZONS=dh)); r[d].out = r[d].tex2d(w, h, 0x8058, 0x1908, 0x1401)
-            t = time.time(); world = {"world0": scene.ice if c.get("ice") else scene.overworld, "world-1": scene.nether, "world1": scene.end}[dim](); r[d].set_world(world, dim == "world0")
+            t = time.time(); world = scene.lab() if c.get("world") == "lab" else {"world0": scene.ice if c.get("ice") else scene.overworld, "world-1": scene.nether, "world1": scene.end}[dim](); r[d].set_world(world, dim == "world0")
             if dh: r[d].set_lods(world)
-            print(dim, f"mesh {time.time()-t:.1f}s")
+            r[d].viewsorted = r[d].mesh["translucent"]; print(dim, f"mesh {time.time()-t:.1f}s")
         R = r[d]; R.times = {}; R.only = a.frames - 1 if a.last else 0; R.frame = 0; R.zero(); [gl.ClearTexImage(t, 0, 0x1908, 0x1406, None) for t in R.fl]
         for k in range(a.frames):
             cc = dict(c); cc["cam"] = tuple(np.array(c["cam"]) + np.array((1, 0, .5)) * a.move * (k - a.frames)); cc["look"] = (c["look"][0] + a.turn * (k - a.frames), c["look"][1] + a.turn * .4 * (k - a.frames)); cc["fov"] = c.get("fov", 70) + a.zoom * (k - a.frames); R.render(cc)
+            if a.flicker and k >= a.frames - 24: seq = [] if k == a.frames - 24 else seq; seq.append(R.read().astype(np.float32).mean(-1))
         hdr = R.read(R.ct[0][R.cur[0]] if False else R.ct[5][R.cur[5]], raw=True)[..., :3]; ex = R.read(R.ct[9][R.cur[9]], raw=True)[5, 5, 3]
         Image.fromarray(R.read()).save(OUT / f"{n}{a.suffix}.png"); print(f"{n}: hdr mean {np.nanmean(hdr):.3f} max {np.nanmax(hdr):.1f} nan {int(np.isnan(hdr).sum())} exposure {ex:.3f}")
+        if a.flicker:
+            sd = np.std(seq, 0); print(f"  flicker: mean {sd.mean():.3f}, pixels with std>4: {(sd > 4).mean() * 100:.2f}%, >8: {(sd > 8).mean() * 100:.2f}%"); Image.fromarray(np.clip(sd * 12, 0, 255).astype(np.uint8)).save(OUT / f"{n}{a.suffix}_flicker.png")
         if a.times: m = R.read(R.ct[4][R.cur[4]], 1024, 1032, raw=True)[::-1]; print("sun/amb:", *["(%.2f %.2f %.2f)" % tuple(m[1027, i, :3]) for i in range(8)]); print("sky el 2/20/60/90:", *["(%.2f %.2f %.2f)" % tuple(m[y * 2, 200, :3]) for y in (148, 188, 232, 254)])
         if a.times: print("  ".join(f"{k} {v:.2f}" for k, v in R.times.items()), "| total %.2f ms" % sum(R.times.values()))
 if __name__ == "__main__": main()

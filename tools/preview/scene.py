@@ -2,7 +2,7 @@
 import numpy as np
 
 T = {n: k for k, n in enumerate("""grass_top grass_side dirt stone sand log log_top leaves planks glass water cobble torch glowstone tallgrass flower
- iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond""".split())}
+ iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass""".split())}
 
 def atlas():
     rng = np.random.default_rng(3)
@@ -40,6 +40,13 @@ def atlas():
     b = noisy((.58, .30, .25), .10); m = (yy % 4 == 3) | ((xx + (yy // 4 % 2) * 4) % 8 == 7); b[m] = (.62, .58, .54, 1); put("bricks", b)
     put("verdant", noisy((.82, .97, .84), .05)); put("pearl", noisy((.97, .90, .96), .05))
     put("ice", np.dstack([noisy((.55, .72, .98), .05)[..., :3], np.full((16, 16), .62)])); di = noisy((.42, .90, .88), .06); di[0] = di[:, 0] = (.75, 1, .98, 1); di[-1] = di[:, -1] = (.2, .62, .6, 1); put("diamond", di)
+    em = noisy((.16, .78, .36), .08)            # nested squares, bevelled edges as in the vanilla sprites
+    for k, v in ((0, .75), (3, 1.25), (5, .8)): em[k, k:16-k, :3] = em[k:16-k, k, :3] = np.clip(np.array((.16, .78, .36)) * v * 1.15, 0, 1); em[15-k, k:16-k, :3] = em[k:16-k, 15-k, :3] = np.array((.16, .78, .36)) * v * .85
+    put("emerald", em)
+    ne = noisy((.26, .24, .25), .12); ne[0] = ne[:, 0] = (.34, .32, .33, 1); ne[-1] = ne[:, -1] = (.16, .14, .15, 1); ne[4:6, 9:11, :3] = ne[10:12, 4:7, :3] = .12; put("netherite", ne)
+    for m, hi, lo in ((ir, (.94,) * 3, (.66,) * 3), (go, (1, .97, .62), (.86, .56, .08))): m[0] = m[:, 0] = (*hi, 1); m[-1] = m[:, -1] = (*lo, 1)
+    go[(xx + yy) % 7 == 0, :3] *= (1, .9, .7); go[0] = go[:, 0] = (1, .97, .62, 1); put("iron", ir); put("gold", go)
+    g2 = np.zeros((16, 16, 4)); g2[..., :3] = (.95, .50, .65); g2[..., 3] = .45; g2[0] = g2[-1] = g2[:, 0] = g2[:, -1] = (.95, .50, .65, .8); put("pink_glass", g2)
     ob = noisy((.06, .04, .10), .4); ob[rng.random((16, 16)) > .82] = (.24, .14, .36, 1); put("obsidian", ob)
     return (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
 
@@ -54,7 +61,8 @@ BL = [None,
   ("soul", 101, "soul", "soul", 3, 10), ("redstone", 102, "redstone", "redstone", 0, 9), ("white", 74, "white", "white", 0, 0), ("red_glass", 34, "red_glass", "red_glass", 4, 0),
   ("blue_glass", 31, "blue_glass", "blue_glass", 4, 0), ("snow", 76, "snow", "snow", 0, 0), ("bricks", 0, "bricks", "bricks", 0, 0),
   ("ice", 37, "ice", "ice", 4, 0), ("diamond", 73, "diamond", "diamond", 0, 0),
-  ("verdant", 110, "verdant", "verdant", 0, 15), ("pearl", 111, "pearl", "pearl", 0, 15), ("packed", 37, "ice", "ice", 0, 0)]
+  ("verdant", 110, "verdant", "verdant", 0, 15), ("pearl", 111, "pearl", "pearl", 0, 15), ("packed", 37, "ice", "ice", 0, 0),
+  ("emerald", 73, "emerald", "emerald", 0, 0), ("netherite", 70, "netherite", "netherite", 0, 0), ("pink_glass", 26, "pink_glass", "pink_glass", 4, 0), ("purple_glass", 30, "blue_glass", "blue_glass", 4, 0)]
 N = {b[0]: k for k, b in enumerate(BL) if b}
 kind = np.array([9] + [b[4] for b in BL[1:]]); opaque = kind == 0
 
@@ -125,6 +133,16 @@ def ice():
     w = overworld(); w[:, 62:, :][np.isin(w[:, 62:, :], [N["tallgrass"], N["flower"]])] = 0; w[60:200, 62:66, 60:125][np.isin(w[60:200, 62:66, 60:125], [N["sand"], N["grass"], N["dirt"]])] = 0
     w[(w == N["water"])] = N["packed"]; w[60:200, 62, 60:125][w[60:200, 62, 60:125] == 0] = N["packed"]; return w
 
+def lab():
+    """Ice sheet with 3x3 material walls, glass panes in front of them and an iron corner"""
+    w = np.zeros((160, 80, 160), np.uint8); w[:, 29] = N["packed"]; w[:, 30] = N["ice"]
+    for k, n in enumerate(("netherite", "packed", "iron", "gold", "diamond", "emerald")): w[70+k*3:73+k*3, 31:34, 80] = N[n]
+    for k, n in enumerate(("pink_glass", "purple_glass")): w[74+k*3:77+k*3, 31:34, 100] = N[n]
+    w[75:81, 37, 103:106] = N["pink_glass"]; w[75:81, 38, 103:106] = N["blue_glass"]; w[75:81, 30, 102:108] = N["white"]
+    w[40:48, 30, 40:48] = N["iron"]; w[40:48, 31:35, 47] = N["iron"]; w[47, 31:34, 43:48] = N["iron"]; w[42:44, 31, 43:45] = N["iron"]; w[46, 31, 41] = N["iron"]; w[43:45, 30, 55:60] = N["iron"]
+    w[40:44, 31, 52:56] = N["iron"]; w[43:46, 32:34, 55] = N["iron"]; w[42, 32, 53] = N["ice"]; w[41, 32, 52] = N["ice"]
+    return w
+
 def nether():
     S, H = 128, 96; w = np.full((S, H, S), N["netherrack"], np.uint8); rng = np.random.default_rng(2)
     f = fractal(S, 3, 5, 3); c = fractal(S, 3, 5, 9); fl = (24 + f * 22).astype(int); ce = (62 + c * 22).astype(int)
@@ -185,6 +203,13 @@ def mesh(w, has_sky=True):
         q[..., 10] = (tx[:, None] + uv[:, 0]) / 16; q[..., 11] = (ty[:, None] + uv[:, 1]) / 16
         lp = np.clip(lp, 0, np.array(S) - 1)
         q[..., 12] = blk[tuple(lp.T)][:, None] * 16; q[..., 13] = np.where((lp[:, 1] >= S[1] - 1), 15 if has_sky else 0, sky[tuple(lp.T)])[:, None] * 16
+        if tint is not None or layer == "solid":         # baked ambient occlusion, like vanilla
+            nn = np.array(n); ax = int(np.argmax(np.abs(nn))) if np.abs(nn).max() == 1 else -1
+            if ax >= 0 and np.shape(corners) == (4, 3):
+                a1, a2 = [a for a in range(3) if a != ax]; at = lambda o: opaque[w[tuple(np.clip(idx + nn + o, 0, np.array(S) - 1).T)]]
+                for v in range(4):
+                    o1 = np.zeros(3, int); o2 = o1.copy(); o1[a1] = 1 if c[v, a1] > .5 else -1; o2[a2] = 1 if c[v, a2] > .5 else -1
+                    q[:, v, 6:9] *= (1 - .2 * (at(o1).astype(np.float32) + at(o2) + at(o1 + o2)))[:, None]
         q[..., 14] = ids[b][:, None]; q[..., 15] = -1
         q[..., 18] = (tx[:, None] + np.mean(uv[:, 0])) / 16; q[..., 19] = (ty[:, None] + np.mean(uv[:, 1])) / 16
         t = c[3] - c[0]; q[..., 22:25] = t / np.linalg.norm(t); q[..., 25] = 1

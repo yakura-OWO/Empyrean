@@ -51,15 +51,19 @@ void main() {
                 uint id = uint(clamp(bid, 0, 255));
                 if (bid == 0) id = 1u;                               // opaque
                 else if (isPlant(bid)) id = 0u;
-                else if ((bid >= 70 && bid < 99) || bid >= 130) id = 1u;
+                else if ((bid >= 70 && bid < 99) || bid >= 130) id = uint(voxelKind(bid));
                 if (id != 0u) {
                     imageStore(voxelImg, iv, uvec4(id, 0u, 0u, 0u));
 #ifdef VOXEL_REFLECTIONS
                     // 8^3 bricks let reflection rays jump over empty space (second half of z: water)
-                    if (id < uint(ID_STAINED) || id > uint(ID_PORTAL)) imageStore(brickImg, (iv >> 3) + ivec3(0, 0, bid == ID_WATER ? 16 : 0), uvec4(1u));
+                    if (id < uint(ID_STAINED) || id == uint(ID_ICE) || id > uint(ID_PORTAL)) imageStore(brickImg, (iv >> 3) + ivec3(0, 0, bid == ID_WATER ? 16 : 0), uvec4(1u));
                     // remember which sprite this block shows, for world-space reflections
                     vec2 hs = abs(gl_MultiTexCoord0.xy - mc_midTexCoord.xy) * vec2(textureSize(gtexture, 0));
-                    vec4 spr = vec4(mc_midTexCoord.xy, pack8(gl_Color.rg), pack8(vec2(gl_Color.b, max(hs.x, hs.y) / 255.0)));
+                    // The vertex colour also holds ambient occlusion, which differs between the faces that share this
+                    // texel: whichever was written last won, and reflections flickered. Keep only the biome hue.
+                    float hi = max(gl_Color.r, max(gl_Color.g, gl_Color.b)), lo = min(gl_Color.r, min(gl_Color.g, gl_Color.b));
+                    vec3 hue = hi - lo > 0.06 * hi ? gl_Color.rgb / hi * 0.70 : vec3(1.0);
+                    vec4 spr = vec4(mc_midTexCoord.xy, pack8(hue.rg), pack8(vec2(hue.b, max(hs.x, hs.y) / 255.0)));
                     vec3 ext = abs(abs(at_midBlock.xyz) - 32.0);        // torches, stairs etc. are not mirrored as full cubes
                     bool partial = max(ext.x, max(ext.y, ext.z)) > 4.5;
                     bool overlay = partial || (id == 1u && abs(gl_Color.r - gl_Color.g) > 0.02);     // tinted fringe on grass sides
@@ -125,7 +129,8 @@ void main() {
     if (c.a < 0.1) discard;
     vec3 col = toLinear(c.rgb * tint.rgb);
     if ((bid >= ID_STAINED && bid <= ID_PORTAL)) {
-        col = mix(vec3(1.0), col * 1.6, sat(c.a * 1.4));
+        if (bid < ID_GLASS) col = mix(vec3(1.0), max(col / max(max(col.r, max(col.g, col.b)), 0.12), 0.03), sat(c.a * 2.2));   // dyed glass is a filter
+        else col = mix(vec3(1.0), col * 1.6, sat(c.a * (bid == ID_ICE ? 0.5 : 1.4)));
         col = sat(col) * (bid == ID_PORTAL ? 0.5 : 0.95);
 #if defined SH_WATER && defined COLORED_SHADOWS
         // The map only keeps the pane closest to the light. Optical density of all panes above the first

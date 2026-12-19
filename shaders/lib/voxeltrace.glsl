@@ -43,7 +43,7 @@ bool traceVoxels(vec3 scene, vec3 dir, float rough, int steps, out vec3 hit, out
         }
         if (any(lessThan(p, ivec3(0))) || any(greaterThanEqual(p, VOXEL_DIM))) return false;
         id = int(texelFetch(voxelSampler, p, 0).r);
-        if (id == 0 || id == ID_PARTIAL || (id == ID_WATER && dir.y >= 0.0) || (id >= ID_STAINED && id <= ID_PORTAL)) continue;
+        if (id == 0 || id == ID_PARTIAL || (id == ID_WATER && dir.y >= 0.0) || (id >= ID_STAINED && id <= ID_PORTAL && id != ID_ICE)) continue;
         n = -m * sg;
         vec3 f = v + dir * t - vec3(p);
         hit = scene + dir * t;
@@ -55,9 +55,15 @@ bool traceVoxels(vec3 scene, vec3 dir, float rough, int steps, out vec3 hit, out
         vec2 q = top ? f.xz : vec2(m.x > 0.5 ? f.z : f.x, 1.0 - f.y), tb = unpack8(s.w);
         float texels = tb.y * 255.0;
         float lod = clamp(log2((rough * 0.9 + 1.2 / viewHeight) * t * texels * 2.0 + 1e-4), 0.0, 4.0);
+#ifdef CONNECTED_BLOCKS
+        if (id == ID_ICE || (id >= VX_METAL && id <= VX_GEM)) { lod = 4.0; q = vec2(0.5); }       // seamless: the colour, not the sprite
+#endif
         vec4 tx = textureLod(atlasTex, s.xy + (clamp(q, 0.02, 0.98) * 2.0 - 1.0) * texels / as, lod);
         if (tx.a < 0.4 * smoothstep(2.5, 1.0, lod)) continue;      // distant leaves are solid, otherwise they sparkle
         alb = vec4(toLinear(tx.rgb * vec3(unpack8(s.z), tb.x)), 1.0);
+#ifdef CONNECTED_BLOCKS
+        if (id == VX_GOLD) alb.rgb = goldF0;
+#endif
         return true;
     }
     return false;

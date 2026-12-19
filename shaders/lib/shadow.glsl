@@ -35,7 +35,7 @@ vec3 shadowHard(vec3 scenePos) {    // one tap, used by fog and forward passes
     return vec3(s1);
 }
 // PCSS. out sssDepth = average occluder thickness in blocks (for translucency)
-vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, inout uint rs, out float sssDepth) {
+vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, vec2 noise, out float sssDepth) {
     float dist = length(scenePos);
     vec3 c = shadowClip(scenePos);
     float df = shadowDistort(c.xy);
@@ -49,7 +49,7 @@ vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, inout uint rs, out float sssDe
     sssDepth = 0.0;
     if (max(abs(c.x), abs(c.y)) > 1.0) return vec3(1.0);
 
-    float a0 = rnd(rs) * TAU, j0 = rnd(rs);
+    float a0 = noise.x * TAU, j0 = noise.y;
     const int BN = 6;
     float bsum = 0.0, bcnt = 0.0, ssum = 0.0;
     float search = 0.9 * SHADOW_SOFTNESS;
@@ -67,7 +67,7 @@ vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, inout uint rs, out float sssDe
     float pen = clamp(bsum / bcnt * 0.024 * SHADOW_SOFTNESS * (1.0 + rainStrength * 3.0), max(texel * 1.6, 0.03), search);
 
     vec3 sum = vec3(0.0);
-    float a1 = rnd(rs) * TAU, j1 = rnd(rs);
+    float a1 = a0 + 1.7, j1 = fract(j0 + 0.381966);
     int taps = bcnt > float(BN) - 0.5 ? max(SHADOW_SAMPLES / 2, 4) : SHADOW_SAMPLES;
     for (int i = 0; i < taps; i++) {
         float r = sqrt((float(i) + j1) / float(taps)), a = a1 + float(i) * 2.3999632;

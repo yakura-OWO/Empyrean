@@ -1,5 +1,6 @@
 // Sky maps, light colours and a 6-axis ambient cube
 #include "/lib/common.glsl"
+#include "/lib/blocks.glsl"
 #ifdef VSH
 #include "/program/fullscreen.glsl"
 #endif
@@ -51,10 +52,38 @@ vec3 ambientTexel(vec3 n) {
     }
     return acc * PI / float(N) ;
 }
+#if defined DIM_OW && defined VOXEL_REFLECTIONS && defined COLORED_LIGHT
+#define GROUND_PROBE
+uniform usampler3D voxelSampler;
+uniform sampler3D spriteTop;
+uniform sampler2D atlasTex;
+// what the player stands on, as a stand-in for ground that reflection rays cannot reach. a: how much it mirrors
+vec4 groundBelow() {
+    ivec3 p = ivec3(fract(cameraPosition) + eyeOffset() + vec3(VOXEL_DIM) * 0.5);
+    for (; p.y >= 0; p.y--) {
+        int id = int(texelFetch(voxelSampler, p, 0).r);
+        if (id == ID_WATER) return vec4(0.02, 0.05, 0.07, 0.45);
+        if (id == 0 || id == ID_PARTIAL || id == ID_LEAVES || (id >= ID_STAINED && id <= ID_PORTAL && id != ID_ICE)) continue;
+        vec4 s = texelFetch(spriteTop, p, 0);
+        if (s.x + s.y <= 0.0) continue;
+        vec3 c = toLinear(textureLod(atlasTex, s.xy, 4.0).rgb * vec3(unpack8(s.z), unpack8(s.w).x));
+        return vec4(c, id == ID_ICE ? 0.80 : id == VX_METAL || id == VX_GOLD ? 0.70 : 0.0);
+    }
+    return vec4(0.17, 0.155, 0.11, 0.0);
+}
+#endif
 void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);
     outSky = vec4(0.0, 0.0, 0.0, 1.0);
     if (px.y >= 1024) {
+        if (px.y == 1027 && px.x == 8) {
+            outSky = vec4(0.17, 0.155, 0.11, 0.0);
+#ifdef GROUND_PROBE
+            outSky = groundBelow();
+            if (frameCounter > 12) outSky = mix(max(texelFetch(colortex4, px, 0), 0.0), outSky, 0.04);
+#endif
+            return;
+        }
         if (px.y != 1027 || px.x > 7) return;
         vec3 prev = texelFetch(colortex4, px, 0).rgb, c = vec3(0.0);
 #if defined DIM_OW
