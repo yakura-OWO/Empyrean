@@ -56,13 +56,15 @@ bool traceVoxels(vec3 scene, vec3 dir, float rough, int steps, out vec3 hit, out
         float texels = tb.y * 255.0;
         float lod = clamp(log2((rough * 0.9 + 1.2 / viewHeight) * t * texels * 2.0 + 1e-4), 0.0, 4.0);
 #ifdef CONNECTED_BLOCKS
-        if (id == ID_ICE || (id >= VX_METAL && id <= VX_GEM)) { lod = 4.0; q = vec2(0.5); }       // seamless: the colour, not the sprite
+        vec3 mean = vec3(-1.0);        // seamless materials: same toned down sprite as on the block itself
+        if (id == ID_ICE || (id >= VX_METAL && id <= VX_GEM)) mean = toLinear(textureLod(atlasTex, s.xy, 4.0).rgb);
+        bool soft = mean.r >= 0.0;
 #endif
         vec4 tx = textureLod(atlasTex, s.xy + (clamp(q, 0.02, 0.98) * 2.0 - 1.0) * texels / as, lod);
         if (tx.a < 0.4 * smoothstep(2.5, 1.0, lod)) continue;      // distant leaves are solid, otherwise they sparkle
         alb = vec4(toLinear(tx.rgb * vec3(unpack8(s.z), tb.x)), 1.0);
 #ifdef CONNECTED_BLOCKS
-        if (id == VX_GOLD) alb.rgb = goldF0;
+        if (soft) alb.rgb = (id == VX_GOLD ? goldF0 : mean) * spriteGrain(alb.rgb, mean, METAL_GRAIN);
 #endif
         return true;
     }

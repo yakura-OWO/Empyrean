@@ -140,8 +140,8 @@ vec3 reflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither,
         else {
             bool metal = id == VX_METAL || id == VX_GOLD || id == VX_METAL_TEX;
             float nv = abs(dot(dir, vn));
-            vec3 F = metal ? va.rgb : vec3(id == ID_ICE ? iceMirror(nv) : id == VX_GEM ? 0.30 + 0.70 * pow5(1.0 - nv) : 0.0);
-            fb = shadeVoxelHit(vh, vn, va.rgb, id, skyCurve(lm.y)) * (metal ? vec3(0.14) : 1.0 - F);
+            vec3 F = metal ? va.rgb : vec3(id == ID_ICE ? iceMirror(nv) : id == VX_GEM ? 0.18 + 0.82 * pow5(1.0 - nv) : 0.0);
+            fb = shadeVoxelHit(vh, vn, va.rgb, id, skyCurve(lm.y)) * (metal ? vec3(METAL_DIFFUSE) : 1.0 - F);
             if (F.r > 0.0) fb += F * secondBounce(dir, vn, skyVis);
         }
     }
@@ -316,7 +316,7 @@ void main() {
             float a = max(sq(1.0 - b0.x), 0.001);
             vec3 H = N;
             if (a > 0.004) {
-                float u = rnd(rs) * 0.22 * smoothstep(0.004, 0.05, a), ph = TAU * rnd(rs);
+                float u = rnd(rs) * 0.22 * smoothstep(0.025, 0.09, a), ph = TAU * rnd(rs);
                 float ct = sqrt((1.0 - u) / (1.0 + (a * a - 1.0) * u)), st = sqrt(max(1.0 - ct * ct, 0.0));
                 H = normalize(basis(N) * vec3(st * cos(ph), st * sin(ph), ct));
             }
@@ -325,7 +325,7 @@ void main() {
             float nv = max(dot(N, V), 0.0);
             vec3 f = envBRDF(F0, a, nv) * REFLECTION_STRENGTH;
             if (floor(b0.y * 255.0 + 0.5) == 77.0) f = vec3(iceMirror(nv) * REFLECTION_STRENGTH);
-            f = min(f, vec3(1.0)) * cut;
+            f = min(f, vec3(1.0)) * cut * (1.0 - metal * METAL_DIFFUSE * 0.7);
             col *= 1.0 - f * (1.0 - metal);          // reflected light replaces, not adds
             float ao = unpack8(A.w).y;
             queueReflection(v0 + mat3(gbufferModelView) * gN * 0.02, s0, gN, R, unpack8(A.z), dith, a, f * ao);

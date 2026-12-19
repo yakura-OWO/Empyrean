@@ -33,7 +33,7 @@ vec2 connectedUV(vec2 uv, vec3 scene, vec3 N, int id, bool glass, vec2 mid) {
     // x: towards 0, y: towards 1. Blocks outside the grid count as connected
     bvec2 cu = bvec2(true), cv = bvec2(true);
     bool top = abs(N.y) > 0.5;
-    if (inVoxel(v) && texelFetch(voxelSampler, p, 0).r != 0u) {
+    if (!isSeamless(id) && inVoxel(v) && texelFetch(voxelSampler, p, 0).r != 0u) {
         if (!sameBlock(p, id, glass, top, mid)) return uv;
         cu = bvec2(sameBlock(p - iu, id, glass, top, mid), sameBlock(p + iu, id, glass, top, mid));
         cv = bvec2(sameBlock(p - iv, id, glass, top, mid), sameBlock(p + iv, id, glass, top, mid));

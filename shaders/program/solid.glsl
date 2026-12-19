@@ -118,8 +118,8 @@ float facet(vec3 p, vec3 V, vec3 L, out float spark) {
     spark = pow(abs(dot(n, normalize(V + L))), 24.0);
     return abs(dot(n, V)) * 0.6 + abs(dot(n, L)) * 0.4;
 }
-// Replaces the repeated sprite by a continuous material. mean: average colour of the sprite
-void seamlessMaterial(int id, vec3 mean, vec3 wp, vec3 gN, vec3 V, float dist, inout vec3 alb, inout vec3 N, inout float smoothness) {
+// Continuous material under a toned down sprite. mean: average colour of the sprite, tex: this texel
+void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, float dist, inout vec3 alb, inout float smoothness) {
     vec3 T = normalize(cross(abs(gN.y) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0), gN)), B = cross(gN, T);
     vec2 q = vec2(dot(wp, T), dot(wp, B));
     float near1 = 1.0 - smoothstep(10.0, 48.0, dist);
@@ -134,6 +134,7 @@ void seamlessMaterial(int id, vec3 mean, vec3 wp, vec3 gN, vec3 V, float dist, i
             veins += smoothstep(0.035, 0.0, abs(n - 0.5)) * exp(-z * 2.2);
         }
         alb = mean * mix(0.55, 0.85, haze) + vec3(0.30, 0.36, 0.40) * veins * 0.28 * near1;
+        alb *= spriteGrain(tex, mean, 0.5);
         smoothness = 1.0;
         return;
     }
@@ -146,16 +147,16 @@ void seamlessMaterial(int id, vec3 mean, vec3 wp, vec3 gN, vec3 V, float dist, i
             b += facet((wp + r * 0.95) * 3.7 + 31.0, V, L, s) * 0.18; sp += s * 0.3;
         }
         b = mix(0.5, b, near1);
-        alb = mean * (0.22 + 1.45 * b) + (mean * 0.5 + 0.35) * sp * 0.6 * near1;
+        alb = mean * spriteGrain(tex, mean, 0.75) * (0.82 + 0.36 * b) + (mean * 0.5 + 0.35) * sp * 0.12 * near1;
         smoothness = 0.96;
     } else if (id == ID_LAPIS) {
         float v = textureLod(noisetex, q / 9.0, 0.0).g, f = textureLod(noisetex, q / 3.1, 0.0).a;
-        alb = mean * mix(0.55, 1.25, v) + vec3(0.85, 0.58, 0.18) * smoothstep(0.80, 0.90, f) * 0.6 * near1;
+        alb = mean * spriteGrain(tex, mean, 0.75) * mix(0.75, 1.15, v) + vec3(0.85, 0.58, 0.18) * smoothstep(0.80, 0.90, f) * 0.6 * near1;
         smoothness = 0.92;
-    } else {                    // polished metal: an almost flat sheet
-        alb = id == ID_GOLD ? goldF0 : mean;
-        smoothness = 0.95 - 0.03 * n.a;
-        N = normalize(gN + (T * (n.r - 0.5) + B * (n.g - 0.5)) * 0.005 * SURFACE_BUMP / (1.0 + dist * 0.05));
+    } else {                    // satin metal: grain and slow stains change both colour and gloss
+        vec3 g = spriteGrain(tex, mean, METAL_GRAIN);
+        alb = (id == ID_GOLD ? goldF0 : mean) * g * mix(0.90, 1.06, n.a);
+        smoothness = clamp(0.855 + 0.12 * (luma(g) - 1.0) - 0.06 * (n.r - 0.5), 0.76, 0.93);
     }
 }
 #endif
@@ -170,7 +171,7 @@ void main() {
 #ifndef GB_BASIC
 #ifdef SEAMLESS
     vec2 gx = dFdx(uv), gy = dFdy(uv);
-    if (isFramed(bid)) tuv = connectedUV(uv, scenePos, normalize(nrm), bid, false, sprite.xy);
+    if (isFramed(bid) || isSeamless(bid)) tuv = connectedUV(uv, scenePos, normalize(nrm), bid, false, sprite.xy);
     c = textureGrad(gtexture, tuv, gx, gy);
 #else
     c = texture(gtexture, uv);
@@ -239,14 +240,14 @@ void main() {
 #endif
     if (seamless) {
         vec3 e = eyeOffset() - scenePos; float dist = length(e);
-        seamlessMaterial(bid, toLinear(textureLod(gtexture, sprite.xy, 4.0).rgb), scenePos + cameraPosition, gN, e / dist, dist, alb, N, smoothness);
+        seamlessMaterial(bid, toLinear(textureLod(gtexture, sprite.xy, 4.0).rgb), toLinear(c.rgb / max(tint.rgb, 0.05)), scenePos + cameraPosition, gN, e / dist, dist, alb, smoothness);
     }
 #else
     const bool seamless = false;
 #endif
 #ifdef GB_TERRAIN
     // relief derived from the texture itself, so reflections break up along the texels
-    if (SURFACE_BUMP > 0.0 && !seamless && N == gN && !isPlant(bid) && bid != ID_LEAVES && bid != ID_ICE && bid != 105) {
+    if (SURFACE_BUMP > 0.0 && (!seamless || isMetal(bid)) && N == gN && !isPlant(bid) && bid != ID_LEAVES && bid != ID_ICE && bid != 105) {
         vec2 as = vec2(textureSize(gtexture, 0)), tp = tuv * as;
         float vis = 1.0 - smoothstep(0.25, 1.1, length(fwidth(uv * as)));
         if (vis > 0.0) {

@@ -84,7 +84,7 @@ vec3 shadeDiffuse(Surface s, vec3 scenePos, vec3 V, vec3 shadow, float thick, ve
     if (hl > 0.0) E += handHue() * hl * 16.0 * BLOCKLIGHT_STRENGTH;
     E *= 1.0 - darknessLightFactor * 0.8;
 
-    vec3 col = s.albedo * (E / PI + gi) * (1.0 - s.metal * 0.86);
+    vec3 col = s.albedo * (E / PI + gi) * (1.0 - s.metal * (1.0 - METAL_DIFFUSE));
     col += s.albedo * s.emission * 9.0 * EMISSION_STRENGTH;
 #ifndef DIM_NETHER
     if (ndl > 0.0) col += sun * shadow * specGGX(s.N, V, L, s.F0, s.roughness);
