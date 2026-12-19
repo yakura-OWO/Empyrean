@@ -180,6 +180,8 @@ def lab():
     for k, n in enumerate(("obsidian", "diamond", "lapis", "emerald", "gold", "iron", "netherite", "coal", "amethyst", "copper")): w[20+k*3:23+k*3, 40:43, 60] = N[n]
     w[44:47, 43, 60] = N["cluster"]; w[100:110, 33, 143] = 0; w[103:106, 33, 144] = N["cluster"]
     w[40:48, 30, 40:48] = N["iron"]; w[40:48, 31:35, 47] = N["iron"]; w[47, 31:34, 43:48] = N["iron"]; w[42:44, 31, 43:45] = N["iron"]; w[46, 31, 41] = N["iron"]; w[43:45, 30, 55:60] = N["iron"]
+    for k, n in enumerate(("stone", "bricks", "planks", "log", "cobble", "dirt", "sand", "snow")): w[104+k*3:106+k*3, 50:52, 36:38] = N[n]     # floating: lit and shaded faces
+    w[120:158, 45, 20:26] = N["planks"]          # raised deck, for rain at grazing angles
     w[40:44, 31, 52:56] = N["iron"]; w[43:46, 32:34, 55] = N["iron"]; w[42, 32, 53] = N["ice"]; w[41, 32, 52] = N["ice"]
     return w
 
