@@ -127,50 +127,49 @@ float facet(vec3 p, vec3 V, vec3 L, out float spark) {
     spark = pow(abs(dot(n, normalize(V + L))), 24.0);
     return abs(dot(n, V)) * 0.6 + abs(dot(n, L)) * 0.4;
 }
-#if METAL_STYLE > 0
-// q: position on the face in blocks. Returns colour factor; bends n (tangent space) and sets the gloss
+// Stackable metal finishes. q: position on the face in blocks. Returns a colour factor, bends n (tangent space), sets the gloss
 float metalFinish(vec2 q, float vis, inout vec2 n, inout float smoothness) {
-#if METAL_STYLE == 1        // brushed: long fine grooves that smear reflections across the grain
-    float a = textureLod(noisetex, vec2(q.x * 0.045, q.y * 1.37), 0.0).g, b = textureLod(noisetex, vec2(q.x * 0.10 + 0.3, q.y * 3.1), 0.0).r;
-    float g = (a - 0.5) * 0.6 + (b - 0.47) * 0.6;
-    n.y += g * 0.12 * vis;
-    smoothness = 0.80 + g * 0.10;
-    return 1.0 + g * 0.30 * vis;
-#elif METAL_STYLE == 2      // hammered: shallow round dents
+    float k = 1.0;
+#ifdef METAL_HAMMERED       // shallow round dents
     vec2 p = q * 4.5 + (textureLod(noisetex, q / 7.0, 0.0).rg - 0.5) * 1.2, c = floor(p), o = vec2(0.0); float d1 = 9.0, d2 = 9.0;
     for (int i = 0; i < 9; i++) {
-        vec2 k = c + vec2(i % 3 - 1, i / 3 - 1), r = k + 0.2 + 0.6 * vec2(hash12(k + 3.7), hash12(k + 41.3)) - p;
+        vec2 m = c + vec2(i % 3 - 1, i / 3 - 1), r = m + 0.2 + 0.6 * vec2(hash12(m + 3.7), hash12(m + 41.3)) - p;
         float l = dot(r, r);
         if (l < d1) { d2 = d1; d1 = l; o = r; } else d2 = min(d2, l);
     }
     float rim = smoothstep(0.0, 0.22, sqrt(d2) - sqrt(d1));
     n += o * 0.22 * rim * vis;
-    smoothness = 0.89;
-    return mix(1.0, 0.86 + 0.16 * rim, vis);
-#elif METAL_STYLE == 3      // worn: polished where it is touched, dull stains and fine scratches elsewhere
+    k *= mix(1.0, 0.86 + 0.16 * rim, vis);
+#endif
+#ifdef METAL_BRUSHED        // long fine grooves that smear reflections across the grain
+    float a = textureLod(noisetex, vec2(q.x * 0.045, q.y * 1.37), 0.0).g, b = textureLod(noisetex, vec2(q.x * 0.10 + 0.3, q.y * 3.1), 0.0).r;
+    float g = (a - 0.5) * 0.6 + (b - 0.47) * 0.6;
+    n.y += g * 0.12 * vis;
+    smoothness = min(smoothness, 0.84) - 0.03 + g * 0.10;
+    k *= 1.0 + g * 0.30 * vis;
+#endif
+#ifdef METAL_WORN           // polished where it is touched, dull stains and fine scratches elsewhere
     float st = textureLod(noisetex, q / 5.0, 0.0).r * 0.65 + textureLod(noisetex, q / 1.7, 0.0).a * 0.35;
     float stain = smoothstep(0.48, 0.66, st), s = 0.0;
     for (int i = 0; i < 3; i++) {
-        vec2 p = rot(0.5 + float(i) * 1.13) * q;
-        float l = textureLod(noisetex, vec2(p.x * 0.045 + float(i) * 0.37, p.y * 0.83), 0.0).g;
-        s += smoothstep(0.022, 0.0, abs(l - 0.62)) * smoothstep(0.45, 0.6, textureLod(noisetex, p / 3.0 + 0.5, 0.0).a);
+        vec2 w = rot(0.5 + float(i) * 1.13) * q;
+        float l = textureLod(noisetex, vec2(w.x * 0.045 + float(i) * 0.37, w.y * 0.83), 0.0).g;
+        s += smoothstep(0.022, 0.0, abs(l - 0.62)) * smoothstep(0.45, 0.6, textureLod(noisetex, w / 3.0 + 0.5, 0.0).a);
     }
     s = min(s, 1.0) * vis;
-    smoothness = mix(0.91, 0.74, stain) - s * 0.10;
-    return mix(1.04, 0.74, stain) + s * 0.22;
-#else                       // plates of 2x2 blocks with rivets along the seams
-    vec2 p = fract(q * 0.5) * 2.0, e = min(p, 2.0 - p);
-    float seam = smoothstep(0.018, 0.040, min(e.x, e.y));
-    vec2 r = vec2(e.x < e.y ? e.x - 0.125 : mod(p.x, 0.5) - 0.25, e.x < e.y ? mod(p.y, 0.5) - 0.25 : e.y - 0.125) * vec2(e.x < e.y && p.x > 1.0 ? -1.0 : 1.0, e.x >= e.y && p.y > 1.0 ? -1.0 : 1.0);
-    float l = length(r) / 0.042, dome = step(l, 1.0);
-    n += r / 0.042 * 0.75 * dome * vis;
-    float b = textureLod(noisetex, vec2(q.x * 0.04, q.y * 0.7), 0.0).g - 0.5;
-    n.y += b * 0.05 * vis;
-    smoothness = 0.85 + b * 0.06;
-    return mix(1.0, mix(0.35, 1.0, seam) * (1.0 - 0.35 * smoothstep(1.45, 1.05, l) * (1.0 - dome)), vis);
+    smoothness -= 0.15 * stain + 0.08 * s;
+    k *= mix(1.04, 0.74, stain) + s * 0.22;
 #endif
+#ifdef METAL_PLATES         // plates of 2x2 blocks with rivets along the seams
+    vec2 t = fract(q * 0.5) * 2.0, e = min(t, 2.0 - t);
+    bool side = e.x < e.y;
+    vec2 v = vec2(side ? e.x - 0.125 : mod(t.x, 0.5) - 0.25, side ? mod(t.y, 0.5) - 0.25 : e.y - 0.125) * vec2(side && t.x > 1.0 ? -1.0 : 1.0, !side && t.y > 1.0 ? -1.0 : 1.0);
+    float l1 = length(v) / 0.042, dome = step(l1, 1.0) * vis;
+    n = mix(n, v / 0.042 * 0.75, dome);
+    k *= mix(1.0, mix(0.35, 1.0, smoothstep(0.018, 0.040, min(e.x, e.y))) * (1.0 - 0.35 * smoothstep(1.45, 1.05, l1) * step(1.0, l1)), vis);
+#endif
+    return k;
 }
-#endif
 // Continuous material under a toned down sprite. mean: average colour of the sprite, tex: this texel
 void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, float dist, mat2x3 tb, inout vec3 alb, inout vec3 N, inout float smoothness) {
     vec3 T = tb[0], B = tb[1];
@@ -206,15 +205,19 @@ void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, flo
         float v = textureLod(noisetex, q / 9.0, 0.0).g, f = textureLod(noisetex, q / 3.1, 0.0).a;
         alb = mean * spriteGrain(tex, mean, 0.75) * mix(0.75, 1.15, v) + vec3(0.85, 0.58, 0.18) * smoothstep(0.80, 0.90, f) * 0.6 * near1;
         smoothness = 0.92;
-    } else {                    // satin metal: grain and slow stains change both colour and gloss
+    } else {
         vec3 g = spriteGrain(tex, mean, METAL_GRAIN);
-        alb = (id == ID_GOLD ? goldF0 : mean) * g * mix(0.90, 1.06, n.a);
-        smoothness = clamp(0.855 + 0.12 * (luma(g) - 1.0) - 0.06 * (n.r - 0.5), 0.76, 0.93);
-#if METAL_STYLE > 0
-        vec2 tn = vec2(0.0); float vis = 1.0 - smoothstep(0.010, 0.045, max(length(dFdx(q)), length(dFdy(q))));
+#ifdef METAL_SATIN          // grain and slow stains change both colour and gloss
+        g *= mix(0.90, 1.06, n.a);
+        smoothness = 0.855 + 0.12 * (luma(g) - 1.0) - 0.06 * (n.r - 0.5);
+#else
+        smoothness = 0.92;
+#endif
+        vec2 tn = (n.rg - 0.5) * 0.006; float vis = 1.0 - smoothstep(0.010, 0.045, max(length(dFdx(q)), length(dFdy(q))));
         float k = metalFinish(q, vis, tn, smoothness);
-        alb = min((id == ID_GOLD ? goldF0 : mean) * mix(vec3(1.0), g, 0.25) * k, vec3(1.0));
-        tn += (n.rg - 0.5) * 0.006;
+        alb = min((id == ID_GOLD ? goldF0 : mean) * g * k, vec3(1.0));
+        smoothness = clamp(smoothness, 0.68, 0.93);
+#if defined METAL_BRUSHED || defined METAL_HAMMERED || defined METAL_PLATES || !defined METAL_SATIN        // plain satin takes its relief from the sprite
         N = normalize(gN + (T * tn.x + B * tn.y) * SURFACE_BUMP);
 #endif
     }

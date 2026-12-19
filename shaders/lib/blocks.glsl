@@ -80,7 +80,11 @@ bool isFramed(int id) { return id == ID_FRAMED || id == 102; }
 bool isMetal(int id) { return (id >= ID_IRON && id <= ID_COPPER) || id == ID_METAL_PART || id == ID_COPPER_PLAIN; }
 // grain of the sprite relative to its average colour, at reduced contrast
 vec3 spriteGrain(vec3 c, vec3 mean, float k) { return mix(vec3(1.0), clamp(c / max(mean, vec3(0.02)), 0.35, 1.8), k); }
+#ifdef METAL_SATIN
 #define METAL_GRAIN 0.60
+#else
+#define METAL_GRAIN 0.12
+#endif
 #define METAL_DIFFUSE 0.26      // brushed metal scatters part of the light instead of mirroring it
 // drawn as one continuous piece of material instead of a repeated sprite
 bool isSeamless(int id) { return id == ID_IRON || id == ID_GOLD || id == ID_GEM || id == ID_COPPER_PLAIN || id == ID_LAPIS; }

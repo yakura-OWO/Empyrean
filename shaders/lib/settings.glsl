@@ -53,7 +53,11 @@ const float shadowDistance = 128.0; // [64.0 96.0 128.0 160.0 192.0 256.0 320.0]
 #define REFLECTION_STRENGTH 1.0 // [0.25 0.5 0.75 1.0 1.25 1.5 2.0 3.0]
 #define VOXEL_REFLECTIONS
 #define CONNECTED_BLOCKS
-#define METAL_STYLE 0 // [0 1 2 3 4]
+#define METAL_SATIN
+//#define METAL_BRUSHED
+//#define METAL_HAMMERED
+//#define METAL_WORN
+//#define METAL_PLATES
 #define SURFACE_BUMP 1.0 // [0.0 0.25 0.5 0.75 1.0 1.5 2.0]
 #define SSR_STEPS 16 // [8 12 16 24 32 48]
 #define RAIN_PUDDLES
@@ -129,6 +133,16 @@ const float sunPathRotation = -32.0; // [-60.0 -50.0 -40.0 -32.0 -25.0 -15.0 0.0
 #ifdef VOXEL_REFLECTIONS
 #endif
 #ifdef CONNECTED_BLOCKS
+#endif
+#ifdef METAL_SATIN
+#endif
+#ifdef METAL_BRUSHED
+#endif
+#ifdef METAL_HAMMERED
+#endif
+#ifdef METAL_WORN
+#endif
+#ifdef METAL_PLATES
 #endif
 #ifdef RAIN_PUDDLES
 #endif
