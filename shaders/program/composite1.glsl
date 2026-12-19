@@ -112,7 +112,16 @@ vec3 hitReflection(vec2 uv, vec3 dir, vec3 ss) {     // on-screen colours were l
     }
     return ss;
 }
-vec3 reflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither, float rough, float weight) {
+// water: ripples smaller than a pixel spread the reflected sky over a small cone
+vec3 skySoft(vec3 d, float dither) {
+    vec3 t = normalize(cross(d, vec3(0.31, 0.17, 0.93))), b = cross(d, t), c = vec3(0.0);
+    for (int i = 0; i < 6; i++) {
+        float r = sqrt((float(i) + 0.5) / 6.0) * 0.13, a = (float(i) + dither) * 2.3999632;
+        c += skyReflect(normalize(d + (t * cos(a) + b * sin(a)) * r));
+    }
+    return c / 6.0;
+}
+vec3 reflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither, float rough, float weight, bool soft) {
     vec3 hit, ss = vec3(0.0);
     float conf = 0.0;
 #ifdef REFLECTIONS
@@ -131,7 +140,7 @@ vec3 reflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither,
 #ifdef DIM_OW
     skyVis = smoothstep(0.35, 0.92, lm.y);
 #endif
-    vec3 fb = skySharp(dir, rough) * skyVis;
+    vec3 fb = (soft ? skySoft(dir, dither) : skySharp(dir, rough)) * skyVis;
     if (skyVis < 1.0) fb += (minAmbient() + blockLightHue(scene, gN) * blockCurve(lm.x) * 0.5) * 0.35 * (1.0 - skyVis);
 #ifdef TRACE_VOXELS
     vec3 vh, vn; vec4 va; int id;
@@ -166,8 +175,9 @@ vec4 upsampleFog(float ld) {
 vec3 rqView = vec3(0.0), rqScene = vec3(0.0), rqN = vec3(0.0), rqDir = vec3(0.0), rqWeight = vec3(0.0);
 vec2 rqLm = vec2(0.0);
 float rqDither = 0.0, rqRough = 0.0;
+bool rqSoft = false;
 void queueReflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither, float rough, vec3 weight) {
-    rqView = view; rqScene = scene; rqN = gN; rqDir = dir; rqLm = lm; rqDither = dither; rqRough = rough; rqWeight = weight;
+    rqView = view; rqScene = scene; rqN = gN; rqDir = dir; rqLm = lm; rqDither = dither; rqRough = rough; rqWeight = weight; rqSoft = false;
 }
 vec3 cheapReflection(vec3 dir, vec2 lm) {       // surfaces behind a pane
 #ifdef DIM_OW
@@ -241,7 +251,7 @@ void main() {
         vec3 flatN = abs(N.y) > 0.5 ? vec3(0.0, sign(N.y), 0.0) : N;
         vec3 vo = mat3(gbufferModelView) * (N - flatN);
         float thick0 = linDepth(d1) - linDepth(dw);
-        vec2 off = vo.xy * vec2(1.0 / aspectRatio, 1.0) * 0.22 * (1.0 - exp(-thick0 * 0.45)) / (1.0 + dist * 0.08);
+        vec2 off = vo.xy * vec2(1.0 / aspectRatio, 1.0) * 0.11 * (1.0 - exp(-thick0 * 0.45)) / (1.0 + dist * 0.08);
         vec2 ruv = texcoord + off;
         if (all(greaterThan(ruv, vec2(0.0))) && all(lessThan(ruv, vec2(1.0)))) {
             float dq = depth1(ruv);
@@ -251,7 +261,7 @@ void main() {
 #endif
         // light scattering inside the water softens hard block edges with depth
         if (!under && dr < SKY_D && linDepth(dw) < 96.0) {
-            float zr = linDepth(dr), soft = min((zr - linDepth(dw)) * 0.07, 0.30);
+            float zr = linDepth(dr), soft = min((zr - linDepth(dw)) * 0.05, 0.20);
             vec2 rad = vec2(1.0 / aspectRatio, 1.0) * soft / zr * gbufferProjection[1][1] * 0.5;
             float a0 = dith * TAU, lod = clamp(log2(max(rad.y * viewHeight * 0.45, 1.0)), 0.0, 3.0); vec3 acc = col; float w = 1.0;
             for (int i = 0; i < 5; i++) {
@@ -301,7 +311,7 @@ void main() {
         if (!under && abs(N.y) > 0.5) R.y = abs(R.y);
         R = normalize(R);
         col *= 1.0 - F;
-        queueReflection(v0, s0, vec3(0.0, sign(N.y), 0.0), R, lm, dith, 0.0, vec3(F));
+        queueReflection(v0, s0, vec3(0.0, sign(N.y), 0.0), R, lm, dith, 0.032, vec3(F));     rqSoft = true;
         if (!under) col += min(lc * sh * specGGX(N, V, L, vec3(0.02), 0.006 + sat(dist / 300.0) * 0.02), vec3(260.0));
     } else if (d1 < SKY_D && (d0 == d1 || isGlass)) {
         v0 = screenToView(vec3(texcoord, d1)); s0 = viewToScene(v0);
@@ -359,7 +369,7 @@ void main() {
         }
     }
     float rqL = luma(rqWeight);
-    if (rqL > 0.002) col += min(reflection(rqView, rqScene, rqN, rqDir, rqLm, rqDither, rqRough, rqL), vec3(30.0)) * rqWeight;
+    if (rqL > 0.002) col += min(reflection(rqView, rqScene, rqN, rqDir, rqLm, rqDither, rqRough, rqL, rqSoft), vec3(30.0)) * rqWeight;
 
 #ifdef VOLUMETRIC_FOG
     vec4 fog = upsampleFog(linDepth(noSky(d0)));
