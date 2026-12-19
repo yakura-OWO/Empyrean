@@ -319,6 +319,8 @@ SCENES = {
     "rainlake": dict(cam=(97, 67.6, 119), look=(60, 10), time=9900, rain=1.), "hand_gold": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=3500, hand="gold"), "hand_iron": dict(cam=(152, 74, 88), look=(80, 16), time=4000, hand="iron"),
     "hand_diamond": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=3500, hand="diamond"), "hand_ice": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=3500, hand="ice"), "hand_slime": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=3500, hand="slime"),
     "minerals": dict(cam=(101.5, 33.4, 151.5), look=(180, 10), time=3800, world="lab"), "minerals2": dict(cam=(117, 33.4, 151.5), look=(180, 10), time=3800, world="lab"), "minerals_low": dict(cam=(93, 32.6, 149), look=(215, 4), time=9500, world="lab"), "hand_amethyst": dict(cam=(126.5, 67.62, 187.5), look=(-70, 3), time=3500, hand="amethyst"),
+    "ground": dict(cam=(30.5, 33.4, 110), look=(180, 18), time=3000, world="lab"), "ground_mix": dict(cam=(31, 34.6, 125.5), look=(180, 28), time=3000, world="lab"), "ground_close": dict(cam=(27, 32.4, 115), look=(160, 40), time=2600, world="lab"), "crafted": dict(cam=(54, 32.8, 114.5), look=(180, 4), time=3000, world="lab"),
+    "grass_close": dict(cam=(48, 32.5, 122), look=(120, 32), time=2600, world="lab"), "cliff": dict(cam=(150, 78, 150), look=(150, 2), time=4000),
     "gems": dict(cam=(85, 32.8, 83.4), look=(180, 4), time=3500, world="lab"),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }

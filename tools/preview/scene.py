@@ -2,7 +2,7 @@
 import numpy as np
 
 T = {n: k for k, n in enumerate("""grass_top grass_side dirt stone sand log log_top leaves planks glass water cobble torch glowstone tallgrass flower
- iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass slime honey copper splash amethyst lapis coal raw_iron""".split())}
+ iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass slime honey copper splash gravel amethyst lapis coal raw_iron""".split())}
 
 def atlas():
     rng = np.random.default_rng(3)
@@ -53,6 +53,7 @@ def atlas():
     am = noisy((.54, .38, .78), .14); put("amethyst", am)
     la = noisy((.14, .28, .62), .14); la[0] = la[:, 0] = (.25, .42, .80, 1); la[-1] = la[:, -1] = (.08, .17, .42, 1); put("lapis", la)
     co = noisy((.09, .09, .09), .35); co[0] = co[:, 0] = (.16, .16, .16, 1); co[-1] = co[:, -1] = (.04, .04, .04, 1); put("coal", co); put("raw_iron", noisy((.70, .56, .46), .22))
+    gv = noisy((.52, .50, .49), .28); put("gravel", gv)
     dr = np.zeros((16, 16, 4)); dr[9:11, 5] = dr[7, 8] = dr[10, 10] = (.12, .25, .85, 1); put("splash", dr)
     ob = noisy((.06, .04, .10), .4); ob[rng.random((16, 16)) > .82] = (.24, .14, .36, 1); put("obsidian", ob)
     return (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
@@ -60,18 +61,18 @@ def atlas():
 # block: (shader id, top, side, bottom, kind, light)   kind: 0 cube 1 cutout cube 2 cross 3 torch 4 translucent
 G = "grass"
 BL = [None,
-  ("stone", 0, "stone", "stone", 0, 0), ("grass", 0, "grass_top", "grass_side", 0, 0), ("dirt", 0, "dirt", "dirt", 0, 0), ("sand", 75, "sand", "sand", 0, 0),
-  ("water", 10, "water", "water", 4, 0), ("log", 0, "log_top", "log", 0, 0), ("leaves", 50, "leaves", "leaves", 1, 0), ("planks", 78, "planks", "planks", 0, 0),
-  ("glass", 36, "glass", "glass", 4, 0), ("cobble", 0, "cobble", "cobble", 0, 0), ("torch", 100, "torch", "torch", 3, 14), ("glowstone", 103, "glowstone", "glowstone", 0, 15),
+  ("stone", 41, "stone", "stone", 0, 0), ("grass", 43, "grass_top", "grass_side", 0, 0), ("dirt", 42, "dirt", "dirt", 0, 0), ("sand", 75, "sand", "sand", 0, 0),
+  ("water", 10, "water", "water", 4, 0), ("log", 47, "log_top", "log", 0, 0), ("leaves", 50, "leaves", "leaves", 1, 0), ("planks", 78, "planks", "planks", 0, 0),
+  ("glass", 36, "glass", "glass", 4, 0), ("cobble", 45, "cobble", "cobble", 0, 0), ("torch", 100, "torch", "torch", 3, 14), ("glowstone", 103, "glowstone", "glowstone", 0, 15),
   ("tallgrass", 51, "tallgrass", "tallgrass", 2, 0), ("flower", 51, "flower", "flower", 2, 0), ("iron", 70, "iron", "iron", 0, 0), ("gold", 71, "gold", "gold", 0, 0),
-  ("netherrack", 0, "netherrack", "netherrack", 0, 0), ("lava", 105, "lava", "lava", 0, 15), ("end_stone", 0, "end_stone", "end_stone", 0, 0), ("obsidian", 77, "obsidian", "obsidian", 0, 0),
+  ("netherrack", 46, "netherrack", "netherrack", 0, 0), ("lava", 105, "lava", "lava", 0, 15), ("end_stone", 41, "end_stone", "end_stone", 0, 0), ("obsidian", 77, "obsidian", "obsidian", 0, 0),
   ("soul", 101, "soul", "soul", 3, 10), ("redstone", 102, "redstone", "redstone", 0, 9), ("white", 74, "white", "white", 0, 0), ("red_glass", 34, "red_glass", "red_glass", 4, 0),
-  ("blue_glass", 31, "blue_glass", "blue_glass", 4, 0), ("snow", 76, "snow", "snow", 0, 0), ("bricks", 0, "bricks", "bricks", 0, 0),
+  ("blue_glass", 31, "blue_glass", "blue_glass", 4, 0), ("snow", 76, "snow", "snow", 0, 0), ("bricks", 88, "bricks", "bricks", 0, 0),
   ("ice", 37, "ice", "ice", 4, 0), ("diamond", 73, "diamond", "diamond", 0, 0),
   ("verdant", 110, "verdant", "verdant", 0, 15), ("pearl", 111, "pearl", "pearl", 0, 15), ("packed", 37, "ice", "ice", 0, 0),
   ("emerald", 84, "emerald", "emerald", 0, 0), ("netherite", 70, "netherite", "netherite", 0, 0), ("pink_glass", 26, "pink_glass", "pink_glass", 4, 0), ("purple_glass", 30, "blue_glass", "blue_glass", 4, 0),
   ("slime", 38, "slime", "slime", 4, 0), ("honey", 39, "honey", "honey", 4, 0), ("copper", 82, "copper", "copper", 0, 0),
-  ("amethyst", 85, "amethyst", "amethyst", 0, 0), ("lapis", 83, "lapis", "lapis", 0, 0), ("coal", 86, "coal", "coal", 0, 0), ("raw_iron", 86, "raw_iron", "raw_iron", 0, 0)]
+  ("amethyst", 85, "amethyst", "amethyst", 0, 0), ("lapis", 83, "lapis", "lapis", 0, 0), ("coal", 86, "coal", "coal", 0, 0), ("raw_iron", 86, "raw_iron", "raw_iron", 0, 0), ("gravel", 44, "gravel", "gravel", 0, 0)]
 N = {b[0]: k for k, b in enumerate(BL) if b}
 kind = np.array([9] + [b[4] for b in BL[1:]]); opaque = kind == 0
 
@@ -155,6 +156,10 @@ def lab():
     w[94:125, 29:31, 132:152] = N["sand"]
     for k, n in enumerate(("diamond", "emerald", "amethyst", "obsidian", "coal", "lapis", "redstone", "raw_iron")): w[95+k*4:97+k*4, 31:33, 144] = N[n]; w[95+k*4, 31, 147] = N[n]
     w[94:125:3, 31:35, 139] = N["log"]; w[95:125:4, 31, 141] = N["bricks"]; w[96:125:5, 31, 140] = N["flower"]
+    for k, n in enumerate(("sand", "grass", "stone", "dirt", "gravel", "cobble", "snow")): w[20+k*3:23+k*3, 29:31, 100:112] = N[n]; w[20+k*3:23+k*3, 31:34, 100] = N[n]
+    rr = np.random.default_rng(4); w[18:44, 29:31, 112:124] = np.array([N[n] for n in ("sand", "grass", "stone", "dirt", "gravel")], np.uint8)[(fractal(26, 5, 2, 6)[:, :12] * 4.99).astype(int)][:, None]
+    for k, n in enumerate(("log", "planks", "bricks", "cobble")): w[46+k*4:49+k*4, 31:34, 108] = N[n]
+    w[44:62, 29:31, 106:124] = N["grass"]; w[50:56, 29:31, 112:124] = N["sand"]
     w[40:48, 30, 40:48] = N["iron"]; w[40:48, 31:35, 47] = N["iron"]; w[47, 31:34, 43:48] = N["iron"]; w[42:44, 31, 43:45] = N["iron"]; w[46, 31, 41] = N["iron"]; w[43:45, 30, 55:60] = N["iron"]
     w[40:44, 31, 52:56] = N["iron"]; w[43:46, 32:34, 55] = N["iron"]; w[42, 32, 53] = N["ice"]; w[41, 32, 52] = N["ice"]
     return w
