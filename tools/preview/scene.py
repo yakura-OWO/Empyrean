@@ -54,7 +54,7 @@ BL = [None,
   ("soul", 101, "soul", "soul", 3, 10), ("redstone", 102, "redstone", "redstone", 0, 9), ("white", 74, "white", "white", 0, 0), ("red_glass", 34, "red_glass", "red_glass", 4, 0),
   ("blue_glass", 31, "blue_glass", "blue_glass", 4, 0), ("snow", 76, "snow", "snow", 0, 0), ("bricks", 0, "bricks", "bricks", 0, 0),
   ("ice", 37, "ice", "ice", 4, 0), ("diamond", 73, "diamond", "diamond", 0, 0),
-  ("verdant", 110, "verdant", "verdant", 0, 15), ("pearl", 111, "pearl", "pearl", 0, 15)]
+  ("verdant", 110, "verdant", "verdant", 0, 15), ("pearl", 111, "pearl", "pearl", 0, 15), ("packed", 37, "ice", "ice", 0, 0)]
 N = {b[0]: k for k, b in enumerate(BL) if b}
 kind = np.array([9] + [b[4] for b in BL[1:]]); opaque = kind == 0
 
@@ -115,7 +115,15 @@ def overworld():
     # 3x3 wall on the sand bar with the lake behind it
     for k, n in enumerate(("gold", "redstone", "iron", "obsidian", "glass", "ice", "diamond")):
         w[65+k*3:68+k*3, 64:67, 121] = N[n]
+    w[112:118, 70, 184:192] = N["gold"]; w[111, 66:70, 184:192] = N["gold"]      # overhang and wall above grass
+    # glass house, two colours stacked, on the sand bar east of the lake row
+    w[60:65, 64:72, 100:112] = 0; w[60:65, 63, 100:112] = N["white"]
+    w[60:64, 64:67, 111] = N["glass"]; w[61:64, 69, 101:108] = N["red_glass"]; w[60:63, 67, 103:110] = N["blue_glass"]
     return w
+
+def ice():
+    w = overworld(); w[:, 62:, :][np.isin(w[:, 62:, :], [N["tallgrass"], N["flower"]])] = 0; w[60:200, 62:66, 60:125][np.isin(w[60:200, 62:66, 60:125], [N["sand"], N["grass"], N["dirt"]])] = 0
+    w[(w == N["water"])] = N["packed"]; w[60:200, 62, 60:125][w[60:200, 62, 60:125] == 0] = N["packed"]; return w
 
 def nether():
     S, H = 128, 96; w = np.full((S, H, S), N["netherrack"], np.uint8); rng = np.random.default_rng(2)

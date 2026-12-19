@@ -79,7 +79,7 @@ class Renderer:
         s.w, s.h, s.dim, s.opts = w, h, dim, opts
         names = programs(dim, opts); s.p = {n: Program(n, dim, opts, strict) for n in names}
         consts = source(SH / dim / "final.fsh", opts)[0]
-        g = lambda n, d: (re.search(rf"const \w+ {n}\s*=\s*([^;]+);", re.sub(r"#if defined DIM_END\n.*?\n#else" if dim != "world1" else r"\x00", "", consts, flags=re.S)) or [0, d])[1]
+        g = lambda n, d: (re.search(rf"const \w+\s+{n}\s*=\s*([^;]+);", re.sub(r"#if defined DIM_END\n.*?\n#else" if dim != "world1" else r"\x00", "", consts, flags=re.S)) or [0, d])[1]
         s.smres = int(g("shadowMapResolution", "1024")); s.sdist = float(g("shadowDistance", "160")); s.spr = float(g("sunPathRotation", "0"))
         s.sinter = float(g("shadowIntervalSize", "2"))
         s.sizes = {}; props = (SH / "shaders.properties").read_text()
@@ -92,6 +92,7 @@ class Renderer:
         s.dhdepth = [s.tex2d(w, h, 0x8CAC, 0x1902, 0x1406, near=True) for _ in range(2)]
         s.sdepth = [s.tex2d(s.smres, s.smres, 0x8CAC, 0x1902, 0x1406, near=True) for _ in range(2)]
         s.scol = s.tex2d(s.smres, s.smres, *FMT["RGBA8"])
+        s.glass = s.tex2d(2048, 2048, 0x8236, 0x8D94, 0x1405, near=True)
         a = scene.atlas(); s.atlas = s.tex2d(256, 256, 0x8058, 0x1908, 0x1401, a, near=True, repeat=True, mips=4)
         s.noise = s.tex2d(256, 256, 0x8058, 0x1908, 0x1401, np.array(Image.open(SH / "tex/noise.png")), repeat=True)
         s.cloud = s.tex3d(128, 128, 128, 0x822B, 0x8227, 0x1401, (SH / "tex/clouds.bin").read_bytes(), True)
@@ -134,16 +135,16 @@ class Renderer:
         d = {f"colortex{k}": (0xDE1, s.ct[k][s.cur[k]]) for k in s.ct}
         d.update(dhDepthTex0=(0xDE1, s.dhdepth[0]), dhDepthTex1=(0xDE1, s.dhdepth[1]), depthtex0=(0xDE1, s.depth[0]), depthtex1=(0xDE1, s.depth[1]), depthtex2=(0xDE1, s.depth[1]), shadowtex0=(0xDE1, s.sdepth[0]), shadowtex1=(0xDE1, s.sdepth[1]),
                  shadowcolor0=(0xDE1, s.scol), gtexture=(0xDE1, s.atlas), normals=(0xDE1, s.nrm), specular=(0xDE1, s.spec), noisetex=(0xDE1, s.noise), cloudNoise=(0x806F, s.cloud),
-                 voxelSampler=(0x806F, s.vox), atlasTex=(0xDE1, s.atlas), brickSampler=(0x806F, s.brick), spriteTop=(0x806F, s.sprites[0]), spriteSide=(0x806F, s.sprites[1]), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
+                 voxelSampler=(0x806F, s.vox), atlasTex=(0xDE1, s.atlas), brickSampler=(0x806F, s.brick), spriteTop=(0x806F, s.sprites[0]), spriteSide=(0x806F, s.sprites[1]), glassSampler=(0xDE1, s.glass), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
         return d
     def use(s, p, extra=None):
         gl.UseProgram(p.id); sm = s.samplers(); unit = 0
         for n, (loc, ty) in p.uni.items():
             if n in sm:
                 gl.ActiveTexture(0x84C0 + unit); gl.BindTexture(*sm[n]); gl.Uniform1i(loc, unit); unit += 1; continue
-            im = ("voxelImg", "floodImgA", "floodImgB", "topImg", "sideImg", "brickImg")
+            im = ("voxelImg", "floodImgA", "floodImgB", "topImg", "sideImg", "brickImg", "glassImg")
             if n in im:
-                k = im.index(n); t = (s.vox, *s.fl, *s.sprites, s.brick)[k]; gl.BindImageTexture(k, t, 0, 1, 0, 0x88BA, (0x8232, 0x881A, 0x881A, 0x805B, 0x805B, 0x8232)[k]); gl.Uniform1i(loc, k); continue
+                k = im.index(n); t = (s.vox, *s.fl, *s.sprites, s.brick, s.glass)[k]; gl.BindImageTexture(k, t, 0, 1, 0, 0x88BA, (0x8232, 0x881A, 0x881A, 0x805B, 0x805B, 0x8232, 0x8236)[k]); gl.Uniform1i(loc, k); continue
             v = (extra or {}).get(n, s.u.get(n))
             if v is None: print("unset uniform", p.name, n); s.u[n] = 0 if ty in (0x1404, 0x1406) else (0,) * 4; continue
             if ty == 0x8B5C: gl.UniformMatrix4fv(loc, 1, 0, np.asarray(v, np.float32).T.tobytes())
@@ -223,10 +224,11 @@ class Renderer:
         # shadow + voxels
         for t in s.sprites: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
         gl.ClearTexImage(s.brick, 0, 0x8D94, 0x1401, None)
+        gl.ClearTexImage(s.glass, 0, 0x8D94, 0x1405, None)
         gl.ClearTexImage(s.vox, 0, 0x8D94, 0x1401, None); gl.Enable(0xB71); gl.DepthFunc(0x203); gl.DepthMask(1); gl.Disable(0xB44); gl.Disable(0xBE2); one = (C.c_float * 4)(1, 1, 1, 1)
         s.target([s.scol], s.sdepth[0], (s.smres,) * 2); gl.ClearBufferfv(0x1801, 0, one); gl.ClearBufferfv(0x1800, 0, one); q = s.begin("shadow")
         s.use(s.p["shadow"], {"renderStage": STAGES.index("TERRAIN_SOLID")}); s.geom("solid", spr, smv, 0); s.copy(s.sdepth, s.smres, s.smres)
-        s.use(s.p["shadow"], {"renderStage": STAGES.index("TERRAIN_TRANSLUCENT")}); s.geom("translucent", spr, smv, 0); s.end(q); gl.MemoryBarrier(0xFFFFFFFF)
+        s.use(s.p.get("shadow_water", s.p["shadow"]), {"renderStage": STAGES.index("TERRAIN_TRANSLUCENT")}); s.geom("translucent", spr, smv, 0); s.end(q); gl.MemoryBarrier(0xFFFFFFFF)
         q = s.begin("shadowcomp"); s.use(s.p["shadowcomp"]); gl.DispatchCompute(16, 8, 16); gl.MemoryBarrier(0xFFFFFFFF); s.end(q); check("compute")
         for k in s.ct:
             if s.clear[k] and k not in s.sizes: gl.ClearTexImage(s.ct[k][s.cur[k]], 0, 0x1908, 0x1406, None)
@@ -266,6 +268,9 @@ SCENES = {
     "wall": dict(cam=(75.5, 68.4, 113.5), look=(0, 14), time=8200), "wall_back": dict(cam=(75.5, 68.4, 129.5), look=(180, 14), time=3500),
     "obsidian": dict(cam=(75.3, 65.9, 119.6), look=(-62, -4), time=4000), "front": dict(cam=(72.5, 65.7, 125.5), look=(180, 2), time=3500), "shore": dict(cam=(97, 69.5, 119), look=(30, 62), time=4500), "rainbow": dict(cam=(120, 67, 92), look=(88, -8), time=1800),
     "nether": dict(cam=(58, 50, 56), look=(-30, 12), dim="world-1", fog=(.20, .03, .03), eye=0), "end": dict(cam=(80, 68, 46), look=(0, -2), dim="world1", fog=(.02, .01, .03), eye=0),
+    "ice": dict(cam=(150, 65.2, 92), look=(88, 8), time=11900, ice=True), "ice_day": dict(cam=(150, 65.2, 92), look=(88, 18), time=3500, ice=True), "glass": dict(cam=(62.3, 65.7, 106.5), look=(0, 4), time=5500),
+    "stacked": dict(cam=(66.5, 67.2, 97.5), look=(48, 18), time=5800), "ceiling": dict(cam=(119.5, 67.6, 188.5), look=(80, -38), time=3500), "goldwall": dict(cam=(115.5, 69.3, 187.5), look=(90, -2), time=3500),
+    "moonlake": dict(cam=(150, 66.5, 92), look=(-90 + 180, 4), time=22300), "lakeview": dict(cam=(97, 76, 119), look=(-150, 20), time=9600),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
 for _n, _s in (("dh_noon", dict(cam=(112, 118, 112), look=(-60, 12), time=4500)), ("dh_lake", dict(cam=(112, 65.2, 80), look=(160, 2), time=3500)), ("dh_dusk", dict(cam=(112, 96, 112), look=(88, 4), time=12000)),
@@ -296,10 +301,10 @@ def main():
         return print(f"{n} programs compiled and linked")
     OUT.mkdir(parents=True, exist_ok=True); worlds, r = {}, {}
     for n in a.scenes or SCENES:
-        c = SCENES[n]; dim = c.get("dim", "world0"); dh = c.get("dh", False); d = (dim, dh)
+        c = SCENES[n]; dim = c.get("dim", "world0"); dh = c.get("dh", False); d = (dim, dh, c.get("ice"))
         if d not in r:
             r[d] = Renderer(w, h, dim, dict(opts, DISTANT_HORIZONS=dh)); r[d].out = r[d].tex2d(w, h, 0x8058, 0x1908, 0x1401)
-            t = time.time(); world = {"world0": scene.overworld, "world-1": scene.nether, "world1": scene.end}[dim](); r[d].set_world(world, dim == "world0")
+            t = time.time(); world = {"world0": scene.ice if c.get("ice") else scene.overworld, "world-1": scene.nether, "world1": scene.end}[dim](); r[d].set_world(world, dim == "world0")
             if dh: r[d].set_lods(world)
             print(dim, f"mesh {time.time()-t:.1f}s")
         R = r[d]; R.times = {}; R.only = a.frames - 1 if a.last else 0; R.frame = 0; R.zero(); [gl.ClearTexImage(t, 0, 0x1908, 0x1406, None) for t in R.fl]
