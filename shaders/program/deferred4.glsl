@@ -6,7 +6,9 @@
 #endif
 #ifdef FSH
 in vec2 texcoord;
-uniform sampler2D colortex0, colortex1, colortex2, colortex7, colortex8, colortex11, depthtex0;
+uniform sampler2D colortex0, colortex1, colortex2, colortex7, colortex8, colortex11;
+#define DEFERRED_STAGE
+#include "/lib/depth.glsl"
 #include "/lib/clouds.glsl"
 #include "/lib/skymap.glsl"
 #include "/lib/celestial.glsl"
@@ -16,6 +18,11 @@ uniform sampler2D colortex0, colortex1, colortex2, colortex7, colortex8, colorte
 #include "/lib/lighting.glsl"
 #ifdef DIM_END
 #include "/lib/endsky.glsl"
+#endif
+#ifdef DISTANT_HORIZONS
+#define BORDER_START 0.80
+#else
+#define BORDER_START 0.72
 #endif
 /* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 outCol;
@@ -67,10 +74,10 @@ vec3 renderSky(vec3 rd) {
 #endif
 }
 void main() {
-    float d = texelFetch(depthtex0, ivec2(gl_FragCoord.xy), 0).r;
+    float d = depth0(ivec2(gl_FragCoord.xy));
     vec3 view = screenToView(vec3(texcoord, d));
     vec3 rd = normalize(viewDirToScene(view));
-    if (d >= 1.0) { outCol = vec4(sanitize(renderSky(rd)), 1.0); return; }
+    if (d >= SKY_D) { outCol = vec4(sanitize(renderSky(rd)), 1.0); return; }
 
     vec4 A = texelFetch(colortex1, ivec2(gl_FragCoord.xy), 0);
     vec4 B = texelFetch(colortex2, ivec2(gl_FragCoord.xy), 0);
@@ -89,7 +96,7 @@ void main() {
 
     float ao = a3.y; vec3 gi = vec3(0.0);
 #ifdef SSGI
-    if (!hand) {
+    if (!hand && d < 1.0) {
         vec4 g = upsampleGI(-view.z, gN);
         gi = g.rgb * GI_STRENGTH;
         ao *= pow(mix(0.10, 1.0, sat(g.a)), AO_STRENGTH);
@@ -103,7 +110,8 @@ void main() {
     float fade = shadowFade(scene);
     if ((ndl > 0.0 && gndl > -0.01) || s.sss > 0.0) {
         bool plant = s.sss > 0.9;       // crossed quads: push towards the light, not along the fake normal
-        sh = shadowSoft(plant ? scene + L * 0.28 : scene, plant ? L : gN, gndl, rs, thick);
+        sh = vec3(1.0);
+        if (fade < 1.0) sh = shadowSoft(plant ? scene + L * 0.28 : scene, plant ? L : gN, gndl, rs, thick);
         if (gndl <= 0.0) sh = vec3(0.0);
 #ifdef DIM_OW
         float lmS = smoothstep(0.80, 0.96, s.lm.y);
@@ -119,7 +127,7 @@ void main() {
     vec3 col = shadeDiffuse(s, scene, -rd, sh, thick, gi, ao);
     col += max(texelFetch(colortex0, ivec2(gl_FragCoord.xy), 0).rgb, 0.0);
 #if defined BORDER_FOG && defined DIM_OW
-    float bf = smoothstep(0.72, 0.99, length(scene.xz) / far);
+    float bf = smoothstep(BORDER_START, 0.99, length(scene.xz) / viewFar);
     if (bf > 0.0) {
         vec3 sky = skyClear(normalize(vec3(rd.x, max(rd.y, 0.015), rd.z)));
         col = mix(col, sky, bf * smoothstep(0.2, 0.7, s.lm.y + float(eyeBrightnessSmooth.y) / 240.0));

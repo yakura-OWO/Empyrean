@@ -5,19 +5,24 @@
 #endif
 #ifdef FSH
 in vec2 texcoord;
-uniform sampler2D depthtex0;
+#include "/lib/depth.glsl"
 #include "/lib/clouds.glsl"
 #include "/lib/skymap.glsl"
 #include "/lib/water.glsl"
 #include "/lib/shadow.glsl"
 #include "/lib/voxel.glsl"
+#ifdef DISTANT_HORIZONS
+#define FOG_TAIL 1
+#else
+#define FOG_TAIL 0
+#endif
 /* RENDERTARGETS: 10 */
 layout(location = 0) out vec4 outFog;
 void main() {
     outFog = vec4(0.0, 0.0, 0.0, 1.0);
 #ifdef VOLUMETRIC_FOG
     ivec2 fp = min(ivec2(gl_FragCoord.xy) * 2, ivec2(viewSize) - 1);
-    float d = texelFetch(depthtex0, fp, 0).r;
+    float d = depth0(fp);
     vec3 scene = viewToScene(screenToView(vec3((vec2(fp) + 0.5) * texelSize, d)));
     vec3 o = eyeOffset(), ray = scene - o;
     float len = length(ray); vec3 rd = ray / len;
@@ -29,7 +34,10 @@ void main() {
 #else
     float maxD = water ? 64.0 : 420.0;
 #endif
-    len = min(d >= 1.0 ? 1e6 : len, maxD);
+#ifdef DISTANT_HORIZONS
+    float tail = d >= SKY_D || water ? 0.0 : len - maxD;      // LODs beyond the marched range: one extra segment
+#endif
+    len = min(d >= SKY_D ? 1e6 : len, maxD);
     float dither = ditherT(gl_FragCoord.xy), pt = 0.0;
     float eyeSky = float(eyeBrightnessSmooth.y) / 240.0;
     vec3 ld = lightDirW, lc = skyData(0);
@@ -48,11 +56,17 @@ void main() {
     vec3 amb = toLinear(fogColor);
 #endif
     float cs = 1.0;
-    for (int i = 0; i < VL_STEPS; i++) {
+    for (int i = 0; i < VL_STEPS + FOG_TAIL; i++) {
         float x = (float(i) + dither) / float(VL_STEPS);
         float t = len * x * sqrt(x);
         float x1 = float(i + 1) / float(VL_STEPS);
         float nt = len * x1 * sqrt(x1), dt = nt - pt; pt = nt;
+#ifdef DISTANT_HORIZONS
+        if (i == VL_STEPS) {
+            if (tail <= 0.0) break;
+            dt = tail; t = maxD + tail * 0.4; cs = 1.0;
+        }
+#endif
         vec3 p = o + rd * t, wp = p + cameraPosition;
         vec3 sig, S;
 #if defined DIM_NETHER
@@ -78,7 +92,7 @@ void main() {
             float dens = baseD * (exp(-max(h, 0.0) / 38.0) * (0.5 + 1.8 * smoothstep(0.3, 0.75, n)) + 0.22 * exp(-max(h, 0.0) / 220.0));
             vec3 ray0 = vec3(0.6, 1.4, 3.3) * 5.5e-5 * FOG_DENSITY;      // blue aerial perspective
             vec3 sh = shadowFade(p) < 1.0 ? mix(shadowHard(p), vec3(1.0), shadowFade(p)) : vec3(1.0);
-            if (i % 3 == 0) cs = cloudShadow(wp, ld);
+            if (i % 3 == 0 && i < VL_STEPS) cs = cloudShadow(wp, ld);
             sh *= cs;
             sig = dens + ray0;
             S = (lc * sh * phase + amb) * dens + (lc * sh * 0.06 * (1.0 + mu * mu) + amb) * ray0;

@@ -8,7 +8,7 @@
 
 - Iris 1.7 以上（不支援 OptiFine）
 - 支援 OpenGL 4.3 的顯示卡，Windows 或 Linux（macOS 只到 4.1，無法使用）
-- 尚未支援 Distant Horizons / Voxy 的遠景地形
+- 可搭配 Distant Horizons 顯示遠景地形（選用，建議原版渲染距離 10～16）；不支援 Voxy
 
 ## 安裝
 

@@ -100,6 +100,9 @@ vec3 portalStars(vec3 V) {
 #endif
 
 void main() {
+#if defined DISTANT_HORIZONS && defined GB_TERRAIN
+    if (lodDissolve(scenePos, gl_FragCoord.xy)) discard;
+#endif
     vec4 c = tint;
 #ifndef GB_LINE
 #ifndef GB_BASIC

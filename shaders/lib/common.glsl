@@ -15,6 +15,18 @@ uniform float snowyBiome;
 uniform int frameCounter, worldTime, worldDay, moonPhase, isEyeInWater;
 uniform int heldBlockLightValue, heldBlockLightValue2, heldItemId, heldItemId2;
 uniform ivec2 eyeBrightnessSmooth;
+// Combined depth: [0,1) vanilla, [1,2) = 1 + Distant Horizons depth, SKY_D = nothing drawn.
+// Vanilla geometry always wins over the LODs, so the combined value still sorts correctly.
+#ifdef DISTANT_HORIZONS
+uniform mat4 dhProjectionInverse;
+uniform int dhRenderDistance;
+#define SKY_D 2.0
+#define viewFar float(dhRenderDistance)
+#else
+#define SKY_D 1.0
+#define viewFar far
+#endif
+#define noSky(d) min(d, SKY_D - 0.00001)
 
 #define PI 3.14159265359
 #define TAU 6.28318530718
@@ -68,6 +80,11 @@ uint seed(uvec2 p) {
 #endif
 }
 
+#ifdef DISTANT_HORIZONS
+// vanilla chunks dissolve into the LODs that are drawn behind them
+bool lodDissolve(vec3 scenePos, vec2 frag) { return smoothstep(far - 28.0, far - 6.0, length(scenePos.xz)) > ditherT(frag); }
+#endif
+
 // ---- Packing ----
 vec2 octEncode(vec3 n) {
     n /= abs(n.x) + abs(n.y) + abs(n.z);
@@ -105,6 +122,9 @@ vec2 taaJitter(int f) {
 vec3 screenToView(vec3 s) {
     if (s.z < 0.56) s.z = (s.z - 0.5) / MC_HAND_DEPTH + 0.5;
     s.xy -= taaJitter(frameCounter);
+#ifdef DISTANT_HORIZONS
+    if (s.z >= 1.0) return projDiv(dhProjectionInverse, vec3(s.xy, s.z - 1.0) * 2.0 - 1.0);
+#endif
     return projDiv(gbufferProjectionInverse, s * 2.0 - 1.0);
 }
 vec3 viewToScreen(vec3 v) {
@@ -116,7 +136,12 @@ vec3 viewToScene(vec3 v) { return mat3(gbufferModelViewInverse) * v + gbufferMod
 vec3 sceneToView(vec3 s) { return (gbufferModelView * vec4(s, 1.0)).xyz; }
 vec3 eyeOffset() { return gbufferModelViewInverse[3].xyz; }
 vec3 viewDirToScene(vec3 d) { return mat3(gbufferModelViewInverse) * d; }
-float linDepth(float d) { float z = d * 2.0 - 1.0; return -(gbufferProjectionInverse[3][2] + 0.0) / (gbufferProjectionInverse[2][3] * z + gbufferProjectionInverse[3][3]); }
+float linDepth(float d) {
+#ifdef DISTANT_HORIZONS
+    if (d >= 1.0) return -dhProjectionInverse[3][2] / (dhProjectionInverse[2][3] * (d * 2.0 - 3.0) + dhProjectionInverse[3][3]);
+#endif
+    float z = d * 2.0 - 1.0; return -(gbufferProjectionInverse[3][2] + 0.0) / (gbufferProjectionInverse[2][3] * z + gbufferProjectionInverse[3][3]);
+}
 // previous-frame screen position of a scene-space point (sky: treat as infinitely far)
 vec3 reproject(vec3 scenePos, bool isSky) {
     vec3 p = scenePos + (isSky ? vec3(0.0) : cameraPosition - previousCameraPosition);

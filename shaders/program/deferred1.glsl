@@ -5,7 +5,9 @@
 #endif
 #ifdef FSH
 in vec2 texcoord;
-uniform sampler2D colortex1, colortex2, colortex5, colortex6, colortex8, depthtex1;
+uniform sampler2D colortex1, colortex2, colortex5, colortex6, colortex8;
+#define DEFERRED_STAGE
+#include "/lib/depth.glsl"
 /* RENDERTARGETS: 6,8 */
 layout(location = 0) out vec4 outGI;
 layout(location = 1) out vec4 outMeta;
@@ -13,13 +15,16 @@ layout(location = 1) out vec4 outMeta;
 void main() {
     ivec2 fp = min(ivec2(gl_FragCoord.xy) * 2, ivec2(viewSize) - 1);
     vec2 uv = (vec2(fp) + 0.5) * texelSize;
-    float d = texelFetch(depthtex1, fp, 0).r;
+    float d = depth1(fp);
     outGI = vec4(0.0, 0.0, 0.0, 1.0);
     outMeta = vec4(6.0e4, 0.0, 0.0, 1.0);
-    if (d >= 1.0) return;
+    if (d >= SKY_D) return;
     vec3 view = screenToView(vec3(uv, d));
     float ld = -view.z;
     outMeta = vec4(ld, 0.0, 0.0, 1.0);
+#ifdef DISTANT_HORIZONS
+    if (d >= 1.0) { outMeta.y = 1.0; return; }              // LODs: bounce light is not visible that far out
+#endif
 #ifdef SSGI
     if (d < 0.56) return;                                   // hand
     vec3 scene = viewToScene(view);

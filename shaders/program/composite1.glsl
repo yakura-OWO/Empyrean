@@ -6,7 +6,8 @@
 #endif
 #ifdef FSH
 in vec2 texcoord;
-uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex10, colortex12, colortex13, colortex14, depthtex0, depthtex1;
+uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex10, colortex12, colortex13, colortex14;
+#include "/lib/depth.glsl"
 #include "/lib/clouds.glsl"
 #include "/lib/skymap.glsl"
 #include "/lib/water.glsl"
@@ -21,6 +22,39 @@ const bool colortex0MipmapEnabled = true;
 /* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 outCol;
 
+#ifdef DISTANT_HORIZONS
+// Same march, but z holds 1 / view depth: linear on screen and comparable across both projections
+bool traceSSR(vec3 view, vec3 dir, float dither, out vec3 hit) {
+    float reach = max(far * 1.5, viewFar), maxLen = dir.z > 0.0 ? min((-near * 1.5 - view.z) / dir.z, reach) : reach;
+    vec3 e = view + dir * max(maxLen, 0.01);
+    vec3 a = vec3(viewToScreen(view).xy, -1.0 / view.z), dl = vec3(viewToScreen(e).xy, -1.0 / e.z) - a;
+    vec2 lim = (step(0.0, dl.xy) - a.xy) / (dl.xy + vec2(equal(dl.xy, vec2(0.0))) * 1e-6);
+    dl *= min(1.0, min(abs(lim.x), abs(lim.y)));
+    float pt = 0.0;
+    for (int i = 0; i < SSR_STEPS; i++) {
+        float x = (float(i) + dither + 0.15) / float(SSR_STEPS);
+        float t = x * mix(x, 1.0, 0.25);
+        if (t > 1.0) break;
+        vec3 s = a + dl * t;
+        float d = depth1(s.xy), ray = 1.0 / s.z;
+        if (d > 0.56 && d < SKY_D && ray * 0.9998 > linDepth(d)) {
+            float lo = pt, hi = t;
+            for (int k = 0; k < 6; k++) {
+                float m = 0.5 * (lo + hi);
+                vec3 q = a + dl * m;
+                if (1.0 / q.z > linDepth(depth1(q.xy))) hi = m; else lo = m;
+            }
+            hit = a + dl * hi;
+            float hd = depth1(hit.xy), sc = linDepth(hd);
+            ray = 1.0 / hit.z;
+            hit.z = hd;
+            if (ray - sc < 0.25 + ray * 0.03 && hd < SKY_D) return true;
+        }
+        pt = t;
+    }
+    return false;
+}
+#else
 bool traceSSR(vec3 view, vec3 dir, float dither, out vec3 hit) {
     float maxLen = dir.z > 0.0 ? min((-near * 1.5 - view.z) / dir.z, far * 1.5) : far * 1.5;
     vec3 a = viewToScreen(view), b = viewToScreen(view + dir * max(maxLen, 0.01));
@@ -34,23 +68,24 @@ bool traceSSR(vec3 view, vec3 dir, float dither, out vec3 hit) {
         if (t > 1.0) break;
         vec3 s = a + dl * t;
         if (s.z >= 1.0) break;
-        float d = textureLod(depthtex1, s.xy, 0.0).r;
+        float d = depth1(s.xy);
         if (s.z > d && d > 0.56) {
             float lo = pt, hi = t;
             for (int k = 0; k < 6; k++) {
                 float m = 0.5 * (lo + hi);
                 vec3 q = a + dl * m;
-                if (q.z > textureLod(depthtex1, q.xy, 0.0).r) hi = m; else lo = m;
+                if (q.z > depth1(q.xy)) hi = m; else lo = m;
             }
             hit = a + dl * hi;
-            float hd = textureLod(depthtex1, hit.xy, 0.0).r;
+            float hd = depth1(hit.xy);
             float ray = linDepth(hit.z), sc = linDepth(hd);
-            if (ray - sc < 0.25 + ray * 0.03 && hd < 1.0) return true;
+            if (ray - sc < 0.25 + ray * 0.03 && hd < SKY_D) return true;
         }
         pt = t;
     }
     return false;
 }
+#endif
 vec3 skyReflect(vec3 d) {
 #ifdef DIM_OW
     vec3 sky = skyCloudy(vec3(d.x, max(d.y, 0.005), d.z));
@@ -69,7 +104,7 @@ vec3 reflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither,
         vec2 e = smoothstep(0.0, 0.10, hit.xy) * smoothstep(1.0, 0.90, hit.xy);
         conf = e.x * e.y;
         // pre-blurred lookup: cone footprint instead of per-pixel noise
-        float zh = linDepth(textureLod(depthtex1, hit.xy, 0.0).r);
+        float zh = linDepth(depth1(hit.xy));
         float cone = rough * 1.3 * distance(screenToView(hit), view) / max(zh, 0.1) * gbufferProjection[1][1] * 0.5 * viewHeight;
         ss = sanitize(textureLod(colortex0, hit.xy, clamp(log2(max(cone, 1.0)), 0.0, 5.0)).rgb);
         if (conf > 0.99) return ss;
@@ -98,16 +133,16 @@ vec4 upsampleFog(float ld) {
     for (int i = 0; i < 4; i++) {
         ivec2 o = ivec2(i & 1, i >> 1), c = clamp(b + o, ivec2(0), ivec2(hs) - 1);
         float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y) + 0.02;
-        float z = linDepth(min(texelFetch(depthtex0, c * 2, 0).r, 0.99999));
+        float z = linDepth(noSky(depth0(c * 2)));
         w *= exp(-abs(z - ld) / (0.08 * ld + 0.1)) + 1e-4;
         s += texelFetch(colortex10, c, 0) * w; ws += w;
     }
     return s / ws;
 }
 // The full trace is expensive and divergent, so every pixel queues at most one and runs it at a single call site.
-vec3 rqView, rqScene, rqN, rqDir, rqWeight = vec3(0.0);
-vec2 rqLm;
-float rqDither, rqRough;
+vec3 rqView = vec3(0.0), rqScene = vec3(0.0), rqN = vec3(0.0), rqDir = vec3(0.0), rqWeight = vec3(0.0);
+vec2 rqLm = vec2(0.0);
+float rqDither = 0.0, rqRough = 0.0;
 void queueReflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither, float rough, vec3 weight) {
     rqView = view; rqScene = scene; rqN = gN; rqDir = dir; rqLm = lm; rqDither = dither; rqRough = rough; rqWeight = weight;
 }
@@ -120,7 +155,7 @@ vec3 cheapReflection(vec3 dir, vec2 lm) {       // surfaces behind a pane
 }
 void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);
-    float d0 = texelFetch(depthtex0, px, 0).r, d1 = texelFetch(depthtex1, px, 0).r;
+    float d0 = depth0(px), d1 = depth1(px);
     vec3 v0 = screenToView(vec3(texcoord, d0));
     vec3 s0 = viewToScene(v0), rd = normalize(viewDirToScene(v0)), V = -rd;
     vec3 col = texelFetch(colortex0, px, 0).rgb;
@@ -151,25 +186,25 @@ void main() {
         vec2 off = vo.xy * vec2(1.0 / aspectRatio, 1.0) * 0.22 * (1.0 - exp(-thick0 * 0.45)) / (1.0 + dist * 0.08);
         vec2 ruv = texcoord + off;
         if (all(greaterThan(ruv, vec2(0.0))) && all(lessThan(ruv, vec2(1.0)))) {
-            float dq = textureLod(depthtex1, ruv, 0.0).r;
+            float dq = depth1(ruv);
             if (dq > dw) { uv1 = ruv; dr = dq; col = textureLod(colortex0, ruv, 0.0).rgb;
                 if (waterFirst) { vec4 t = textureLod(colortex13, ruv, 0.0); col = col * (1.0 - t.a) + t.rgb; } }
         }
 #endif
         // light scattering inside the water softens hard block edges with depth
-        if (!under && dr < 1.0 && linDepth(dw) < 96.0) {
+        if (!under && dr < SKY_D && linDepth(dw) < 96.0) {
             float zr = linDepth(dr), soft = min((zr - linDepth(dw)) * 0.07, 0.30);
             vec2 rad = vec2(1.0 / aspectRatio, 1.0) * soft / zr * gbufferProjection[1][1] * 0.5;
             float a0 = dith * TAU, lod = clamp(log2(max(rad.y * viewHeight * 0.45, 1.0)), 0.0, 3.0); vec3 acc = col; float w = 1.0;
             for (int i = 0; i < 5; i++) {
                 float an = a0 + float(i) * 2.3999632, r = sqrt((float(i) + 0.5) / 5.0);
                 vec2 q = uv1 + vec2(cos(an), sin(an)) * r * rad;
-                if (textureLod(depthtex1, q, 0.0).r > dw) { acc += textureLod(colortex0, q, lod).rgb; w += 1.0; }
+                if (depth1(q) > dw) { acc += textureLod(colortex0, q, lod).rgb; w += 1.0; }
             }
             col = acc / w;
         }
         vec3 s1 = viewToScene(screenToView(vec3(uv1, dr)));
-        float path = dr >= 1.0 ? 64.0 : distance(s1, s0);
+        float path = dr >= SKY_D ? 64.0 : distance(s1, s0);
         vec3 L = lightDirW, lc = skyData(0);
         vec3 sh = shadowHard(s0 + vec3(0.0, 0.08, 0.0)) * cloudShadow(s0 + cameraPosition, L);
         sh = mix(sh, vec3(smoothstep(0.80, 0.96, lm.y)), shadowFade(s0));
@@ -211,7 +246,7 @@ void main() {
         if (isGlass) col += cheapReflection(R, lm) * F;
         else queueReflection(v0, s0, vec3(0.0, sign(N.y), 0.0), R, lm, dith, 0.0, vec3(F) * (waterFirst ? 1.0 : 1.0 - tintL.a));
         if (!under) col += min(lc * sh * specGGX(N, V, L, vec3(0.02), 0.006 + sat(dist / 300.0) * 0.02), vec3(260.0));
-    } else if (d1 < 1.0 && (d0 == d1 || isGlass)) {
+    } else if (d1 < SKY_D && (d0 == d1 || isGlass)) {
         v0 = screenToView(vec3(texcoord, d1)); s0 = viewToScene(v0);
         vec4 A = texelFetch(colortex1, px, 0), B = texelFetch(colortex2, px, 0);
         vec2 b0 = unpack8(B.z);
@@ -257,10 +292,10 @@ void main() {
     if (rqL > 0.002) col += min(reflection(rqView, rqScene, rqN, rqDir, rqLm, rqDither, rqRough, rqL), vec3(30.0)) * rqWeight;
 
 #ifdef VOLUMETRIC_FOG
-    vec4 fog = upsampleFog(linDepth(min(d0, 0.99999)));
+    vec4 fog = upsampleFog(linDepth(noSky(d0)));
 #ifdef DIM_OW
     if (isEyeInWater == 1) {
-        vec3 T = exp(-waterExt * min(d0 >= 1.0 ? 64.0 : length(s0 - eyeOffset()), 64.0));
+        vec3 T = exp(-waterExt * min(d0 >= SKY_D ? 64.0 : length(s0 - eyeOffset()), 64.0));
         col = col * T + fog.rgb;
     } else
 #endif

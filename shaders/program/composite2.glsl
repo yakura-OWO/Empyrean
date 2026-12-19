@@ -5,7 +5,8 @@
 #endif
 #ifdef FSH
 in vec2 texcoord;
-uniform sampler2D colortex0, colortex5, depthtex0;
+uniform sampler2D colortex0, colortex5;
+#include "/lib/depth.glsl"
 /* RENDERTARGETS: 0,5 */
 layout(location = 0) out vec4 outCol;
 layout(location = 1) out vec4 outHist;
@@ -33,11 +34,11 @@ void main() {
     vec3 cur = texelFetch(colortex0, px, 0).rgb;
 #ifdef TAA
     ivec2 mx = ivec2(viewSize) - 1;
-    float dmin = 1.0; ivec2 dp = px;
+    float dmin = SKY_D; ivec2 dp = px;
     vec3 m1 = vec3(0.0), m2 = vec3(0.0);
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
         ivec2 q = clamp(px + ivec2(x, y), ivec2(0), mx);
-        float d = texelFetch(depthtex0, q, 0).r;
+        float d = depth0(q);
         if (d < dmin) { dmin = d; dp = q; }
         vec3 c = toY(tm(texelFetch(colortex0, q, 0).rgb));
         m1 += c; m2 += c * c;
@@ -48,8 +49,8 @@ void main() {
     vec2 duv = (vec2(dp) + 0.5) * texelSize;
     if (dmin >= 0.56) {
         vec3 view = screenToView(vec3(duv + taaJitter(frameCounter), dmin));   // unjittered motion
-        vec3 sc = dmin >= 1.0 ? viewDirToScene(view) : viewToScene(view);
-        vec3 pp = reproject(sc, dmin >= 1.0);
+        vec3 sc = dmin >= SKY_D ? viewDirToScene(view) : viewToScene(view);
+        vec3 pp = reproject(sc, dmin >= SKY_D);
         if (pp.x > -0.9) vel = duv - pp.xy;
     }
     vec2 puv = texcoord - vel;

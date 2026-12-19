@@ -5,9 +5,16 @@
 #endif
 #ifdef FSH
 in vec2 texcoord;
-uniform sampler2D colortex7, colortex8, depthtex1;
+uniform sampler2D colortex7, colortex8;
+#define DEFERRED_STAGE
+#include "/lib/depth.glsl"
 #include "/lib/skymap.glsl"
 #include "/lib/clouds.glsl"
+#ifdef DISTANT_HORIZONS
+const float SKY_LD = 3.0e4;             // colortex8 stores 6e4 for sky
+#else
+#define SKY_LD (far * 1.5)
+#endif
 /* RENDERTARGETS: 7 */
 layout(location = 0) out vec4 outCloud;
 void main() {
@@ -16,7 +23,7 @@ void main() {
     bool vis = false;
     for (int i = 0; i < 9; i++) {
         vec2 o = (vec2(i % 3, i / 3) - 1.0) * 2.5 * texelSize;
-        if (textureLod(depthtex1, texcoord + o, 0.0).r >= 1.0) { vis = true; break; }
+        if (depth1(texcoord + o) >= SKY_D) { vis = true; break; }
     }
     if (!vis) return;
     vec3 rd = normalize(viewDirToScene(screenToView(vec3(texcoord, 1.0))));
@@ -27,7 +34,7 @@ void main() {
 #ifdef TAA
     // freshly revealed pixels have no history to hide the dither: march them finer
     vec3 pe = reproject(rd * 2000.0, true);
-    if (any(lessThan(pe.xy, vec2(0.0))) || any(greaterThan(pe.xy, vec2(1.0))) || textureLod(colortex8, pe.xy, 0.0).r < far * 1.5) {
+    if (any(lessThan(pe.xy, vec2(0.0))) || any(greaterThan(pe.xy, vec2(1.0))) || textureLod(colortex8, pe.xy, 0.0).r < SKY_LD) {
         dither = 0.5 + (dither - 0.5) * 0.25;       // nothing to average the noise with yet
         steps = max(steps, min(steps * 4, 72));   // capped: a fast turn reveals the whole sky at once
     }
@@ -44,7 +51,7 @@ void main() {
     if (pp.x > 0.0 && pp.y > 0.0 && pp.x < 1.0 && pp.y < 1.0) {
         vec4 h = textureLod(colortex7, pp.xy, 0.0);
         float pd = textureLod(colortex8, pp.xy, 0.0).r;
-        if (pd > far * 1.5 && frameCounter > 2 && !any(isnan(h))) c = mix(c, h, 0.92);
+        if (pd > SKY_LD && frameCounter > 2 && !any(isnan(h))) c = mix(c, h, 0.92);
     }
 #endif
     outCloud = c;

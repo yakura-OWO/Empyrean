@@ -210,3 +210,28 @@ def mesh(w, has_sky=True):
         c = np.array(cs, np.float32); c[:, 0] = lo + c[:, 0] * (hi - lo); c[:, 2] = lo + c[:, 2] * (hi - lo); c[:, 1] *= ht
         emit("solid", idx, c, n, tile[b, 0], idx, (lo, 6/16, hi, 8/16) if n[1] else (lo, 6/16, hi, 1))
     return {k: np.concatenate(v) if v else np.zeros((0, 4, 30), np.float32) for k, v in out.items()}
+
+LOD_R = 1500
+def lods(w):
+    """Coarse terrain around the test world in the spirit of Distant Horizons: flat coloured 4 block columns."""
+    S, c = w.shape[0], 4; n = (2 * LOD_R + S) // c; o = -LOD_R
+    solid = (w > 0) & (w != N["water"]) & (w != N["tallgrass"]) & (w != N["flower"]); top = w.shape[1] - 1 - solid[:, ::-1].argmax(1)
+    f = fractal(n, 9, 7, 21); m = fractal(n, 5, 6, 22); h = 38 + f * 52 + np.clip(m - .5, 0, 1) ** 1.4 * 420; x = (np.arange(n) + .5) * c + o; near = np.maximum(abs(x - S / 2)[:, None], abs(x - S / 2)[None]) - S / 2
+    t = np.clip(near / 160, 0, 1); h = h * t + 63 * (1 - t); i = np.clip(x.astype(int), 0, S - 1); ins = near < 0; h = np.where(ins, top[np.ix_(i, i)] + 1, h).astype(int)
+    blk = np.where(ins, w[np.ix_(i, i)[0], np.minimum(h, w.shape[1]) - 1, np.ix_(i, i)[1]], 0)
+    rng = np.random.default_rng(1); leaf = ((h > 66) & (h < 120) & ~ins & (rng.random((n, n)) < .18)) | (blk == N["leaves"]); h = h + np.where(leaf & ~ins, 7, 0)
+    mat = np.where(leaf, 1, np.where(h > 170, 8, np.where(h > 130, 2, np.where(h < 64, 9, 13)))); col = np.zeros((16, 3), np.float32)
+    col[1] = (.26, .40, .18); col[2] = (.49,) * 3; col[8] = (.94, .97, .99); col[9] = (.86, .81, .64); col[13] = (.30, .46, .21)
+    X, Z = np.meshgrid(np.arange(n) * c + o, np.arange(n) * c + o, indexing="ij")
+    def quads(sel, corner, nrm, color, matid):
+        q = np.zeros((int(sel.sum()), 4, 30), np.float32); q[..., :3] = corner; q[..., 3:6] = nrm; q[..., 6:9] = color[:, None]; q[..., 9] = 1; q[..., 13] = 240; q[..., 14] = matid[:, None]; return q
+    out = []; a = np.ones((n, n), bool); P = lambda s, *v: np.stack([np.stack(np.broadcast_arrays(*[e[s] if isinstance(e, np.ndarray) else e for e in p]), -1) for p in v], 1)
+    out.append(quads(a, P(a, (X, h, Z), (X, h, Z + c), (X + c, h, Z + c), (X + c, h, Z)), (0, 1, 0), col[mat[a]], mat[a]))
+    for ax, sg in ((0, 1), (0, -1), (1, 1), (1, -1)):
+        nb = np.roll(h, -sg, ax); e = [slice(None)] * 2; e[ax] = -1 if sg == 1 else 0; nb[tuple(e)] = 0; s = nb < h; d = np.maximum(nb, h - 60)
+        if ax == 0: x0 = X + (c if sg == 1 else 0); v = P(s, (x0, h, Z), (x0, d, Z), (x0, d, Z + c), (x0, h, Z + c))
+        else: z0 = Z + (c if sg == 1 else 0); v = P(s, (X, h, z0), (X, d, z0), (X + c, d, z0), (X + c, h, z0))
+        if (sg == 1) == (ax == 0): v = v[:, ::-1]
+        sm = np.where(mat == 13, 5, mat); cc = col.copy(); cc[5] = (.52, .37, .26); out.append(quads(s, v, (sg, 0, 0) if ax == 0 else (0, 0, sg), cc[sm[s]], sm[s]))
+    s = h <= 62; wq = quads(s, P(s, (X, 62.888, Z), (X, 62.888, Z + c), (X + c, 62.888, Z + c), (X + c, 62.888, Z)), (0, 1, 0), np.tile(np.float32((.25, .46, .89)), (int(s.sum()), 1)), np.full(int(s.sum()), 12)); wq[..., 9] = .7
+    return {"lod": np.concatenate(out), "lodwater": wq}

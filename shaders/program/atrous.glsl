@@ -13,7 +13,12 @@ void main() {
     vec4 c = texelFetch(ATROUS_SRC, p, 0);
 #ifdef SSGI
     vec2 m = texelFetch(colortex8, p, 0).xy;
-    if (m.x > 5.0e4) { outGI = c; return; }
+#ifdef DISTANT_HORIZONS
+    if (m.x > far * 1.5) {
+#else
+    if (m.x > 5.0e4) {
+#endif
+        outGI = c; return; }
     vec3 n = octDecode(unpack8(texelFetch(colortex2, p * 2, 0).w));
     float stepS = ATROUS_STEP * (1.0 + 1.5 / m.y);
     float lc = luma(c.rgb), ws = 1.0;

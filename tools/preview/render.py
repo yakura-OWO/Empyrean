@@ -16,7 +16,8 @@ FMT = {"RGBA16F": (0x881A, 0x1908, 0x1406), "RGBA16": (0x805B, 0x1908, 0x1406), 
        "R32F": (0x822E, 0x1903, 0x1406), "RGBA": (0x8058, 0x1908, 0x1406)}
 STAGES = "NONE SKY SUNSET CUSTOM_SKY SUN MOON STARS VOID TERRAIN_SOLID TERRAIN_CUTOUT_MIPPED TERRAIN_CUTOUT ENTITIES BLOCK_ENTITIES DESTROY OUTLINE DEBUG HAND_SOLID TERRAIN_TRANSLUCENT TRIPWIRE PARTICLES CLOUDS RAIN_SNOW WORLD_BORDER HAND_TRANSLUCENT".split()
 MACROS = ["MC_VERSION 12101", "MC_GL_VERSION 460", "MC_GLSL_VERSION 460", "IS_IRIS", "MC_HAND_DEPTH 0.125", "IRIS_FEATURE_REVERSED_CULLING", "IRIS_FEATURE_BLOCK_EMISSION_ATTRIBUTE"] \
-    + [f"MC_RENDER_STAGE_{s} {k}" for k, s in enumerate(STAGES)]
+    + [f"MC_RENDER_STAGE_{s} {k}" for k, s in enumerate(STAGES)] \
+    + [f"DH_BLOCK_{s} {k}" for k, s in enumerate("UNKNOWN LEAVES STONE WOOD METAL DIRT LAVA DEEPSLATE SNOW SAND TERRACOTTA NETHER_STONE WATER GRASS AIR ILLUMINATED".split())]
 ATTR = {"mc_Entity": 11, "mc_midTexCoord": 12, "at_tangent": 13, "at_midBlock": 14}
 
 def source(path, opts, strict=True):
@@ -38,7 +39,10 @@ def source(path, opts, strict=True):
             o.append(l)
         return o
     L = inc(path); head = L[0]
-    return "\n".join([head] + (["#pragma optionNV(strict on)"] if strict else []) + [f"#define {m}" for m in MACROS] + ["#line 2 0"] + L[1:]) + "\n", files
+    return "\n".join([head] + (["#pragma optionNV(strict on)"] if strict else []) + [f"#define {m}" for m in MACROS + (["DISTANT_HORIZONS"] if opts.get("DISTANT_HORIZONS") else [])]
+        + (["in vec4 mc_Entity;", "int dhMaterialId = int(mc_Entity.x + 0.5);"] if path.name.startswith("dh_") and path.suffix == ".vsh" else []) + ["#line 2 0"] + L[1:]) + "\n", files
+
+def programs(dim, opts): return sorted({p.stem for p in (SH / dim).iterdir() if opts.get("DISTANT_HORIZONS") or not p.stem.startswith("dh_")})
 
 class Program:
     def __init__(s, name, dim, opts, strict):
@@ -73,7 +77,7 @@ def rotz(a): c, s = math.cos(a), math.sin(a); return np.array([[c,-s,0,0],[s,c,0
 class Renderer:
     def __init__(s, w, h, dim, opts, strict=True):
         s.w, s.h, s.dim, s.opts = w, h, dim, opts
-        names = sorted({p.stem for p in (SH / dim).iterdir()}); s.p = {n: Program(n, dim, opts, strict) for n in names}
+        names = programs(dim, opts); s.p = {n: Program(n, dim, opts, strict) for n in names}
         consts = source(SH / dim / "final.fsh", opts)[0]
         g = lambda n, d: (re.search(rf"const \w+ {n}\s*=\s*([^;]+);", re.sub(r"#if defined DIM_END\n.*?\n#else" if dim != "world1" else r"\x00", "", consts, flags=re.S)) or [0, d])[1]
         s.smres = int(g("shadowMapResolution", "1024")); s.sdist = float(g("shadowDistance", "160")); s.spr = float(g("sunPathRotation", "0"))
@@ -85,6 +89,7 @@ class Renderer:
         s.clear = {k: not re.search(rf"const bool colortex{k}Clear\s*=\s*false", consts) for k in range(15)}
         s.ct = {k: [s.tex2d(*s.sizes.get(k, (w, h)), *FMT[s.fmt[k]]) for _ in (0, 1)] for k in range(15)}; s.cur = {k: 0 for k in range(15)}
         s.depth = [s.tex2d(w, h, 0x8CAC, 0x1902, 0x1406, near=True) for _ in range(2)]
+        s.dhdepth = [s.tex2d(w, h, 0x8CAC, 0x1902, 0x1406, near=True) for _ in range(2)]
         s.sdepth = [s.tex2d(s.smres, s.smres, 0x8CAC, 0x1902, 0x1406, near=True) for _ in range(2)]
         s.scol = s.tex2d(s.smres, s.smres, *FMT["RGBA8"])
         a = scene.atlas(); s.atlas = s.tex2d(256, 256, 0x8058, 0x1908, 0x1401, a, near=True, repeat=True, mips=4)
@@ -121,10 +126,13 @@ class Renderer:
         for k, q in scene.mesh(w, sky).items():
             n = len(q); i = (np.arange(n, dtype=np.uint32)[:, None] * 4 + np.array([0, 1, 2, 0, 2, 3], np.uint32)).ravel()
             s.mesh[k] = [q, s.vbo(q), s.vbo(i, 0x8893), n * 6]
+    def set_lods(s, w):
+        for k, q in scene.lods(w).items():
+            n = len(q); i = (np.arange(n, dtype=np.uint32)[:, None] * 4 + np.array([0, 1, 2, 0, 2, 3], np.uint32)).ravel(); s.mesh[k] = [q, s.vbo(q), s.vbo(i, 0x8893), n * 6]
     # -- binding -----------------------------------------------------------
     def samplers(s):
         d = {f"colortex{k}": (0xDE1, s.ct[k][s.cur[k]]) for k in s.ct}
-        d.update(depthtex0=(0xDE1, s.depth[0]), depthtex1=(0xDE1, s.depth[1]), depthtex2=(0xDE1, s.depth[1]), shadowtex0=(0xDE1, s.sdepth[0]), shadowtex1=(0xDE1, s.sdepth[1]),
+        d.update(dhDepthTex0=(0xDE1, s.dhdepth[0]), dhDepthTex1=(0xDE1, s.dhdepth[1]), depthtex0=(0xDE1, s.depth[0]), depthtex1=(0xDE1, s.depth[1]), depthtex2=(0xDE1, s.depth[1]), shadowtex0=(0xDE1, s.sdepth[0]), shadowtex1=(0xDE1, s.sdepth[1]),
                  shadowcolor0=(0xDE1, s.scol), gtexture=(0xDE1, s.atlas), normals=(0xDE1, s.nrm), specular=(0xDE1, s.spec), noisetex=(0xDE1, s.noise), cloudNoise=(0x806F, s.cloud),
                  voxelSampler=(0x806F, s.vox), atlasTex=(0xDE1, s.atlas), brickSampler=(0x806F, s.brick), spriteTop=(0x806F, s.sprites[0]), spriteSide=(0x806F, s.sprites[1]), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
         return d
@@ -189,9 +197,10 @@ class Renderer:
     # -- one frame ----------------------------------------------------------
     def render(s, cfg, dt=1 / 60):
         cam = np.array(cfg["cam"], float); yaw, pitch = map(math.radians, cfg["look"]); s.cam = cam; t = cfg.get("time", 6000) % 24000
-        mv = rotx(pitch) @ roty(yaw + math.pi); near, far = .05, 160.
+        mv = rotx(pitch) @ roty(yaw + math.pi); near, far = .05, cfg.get("far", 160.)
         f = 1 / math.tan(math.radians(cfg.get("fov", 70)) / 2); zf = far * 4
         pr = np.array([[f * s.h / s.w,0,0,0],[0,f,0,0],[0,0,-(zf+near)/(zf-near),-2*zf*near/(zf-near)],[0,0,-1,0]])
+        dh = s.opts.get("DISTANT_HORIZONS"); n3, f3 = far * .4, (scene.LOD_R + 512) * 2 ** .5; dpr = pr.copy(); dpr[2, 2:] = -(f3 + n3) / (f3 - n3), -2 * f3 * n3 / (f3 - n3)
         x = (t / 24000 - .25) % 1; sky = x + ((0.5 - math.cos(x * math.pi) / 2) - x) / 3; sunA = sky + .25 if sky < .75 else sky - .75
         if s.dim != "world0": sky, sunA = 0., .25
         sa = sunA if sunA < .5 else sunA - .5; r = math.radians
@@ -208,7 +217,7 @@ class Renderer:
             rainStrength=cfg.get("rain", 0.), wetness=cfg.get("wet", cfg.get("rain", 0.)), sunAngle=sunA, nightVision=0., blindness=0., darknessFactor=0., darknessLightFactor=0., screenBrightness=.5,
             snowyBiome=cfg.get("snowy", 0.), frameCounter=s.frame, worldTime=int(t), worldDay=cfg.get("day", 2), moonPhase=cfg.get("phase", 0), isEyeInWater=cfg.get("fluid", 0),
             heldBlockLightValue=cfg.get("held", 0), heldBlockLightValue2=0, heldItemId=100, heldItemId2=0, eyeBrightnessSmooth=(0, cfg.get("eye", 240)), entityColor=(0,) * 4, alphaTestRef=.1, blockEntityId=0, renderStage=0,
-            centerDepthSmooth=.99)
+            centerDepthSmooth=.99, dhProjectionInverse=np.linalg.inv(dpr), dhRenderDistance=scene.LOD_R)
         s.u["previousCameraPosition"] = prev["cameraPosition"] if prev else s.u["cameraPosition"]
         s.u["gbufferPreviousModelView"] = prev["gbufferModelView"] if prev else mv; s.u["gbufferPreviousProjection"] = prev["gbufferProjection"] if prev else pr
         # shadow + voxels
@@ -222,12 +231,18 @@ class Renderer:
         for k in s.ct:
             if s.clear[k] and k not in s.sizes: gl.ClearTexImage(s.ct[k][s.cur[k]], 0, 0x1908, 0x1406, None)
         s.full("prepare")
-        g = [s.ct[k][s.cur[k]] for k in (0, 1, 2)]; s.target(g, s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.ClearBufferfv(0x1801, 0, one)
+        g = [s.ct[k][s.cur[k]] for k in (0, 1, 2)]
+        if dh:
+            s.target(g, s.dhdepth[0], (s.w, s.h)); gl.Enable(0xB71); gl.ClearBufferfv(0x1801, 0, one); q = s.begin("dh_terrain"); gl.Enable(0xB44); s.use(s.p["dh_terrain"]); s.geom("lod", dpr, mv, 0); s.end(q)
+            gl.ClearTexImage(s.dhdepth[1], 0, 0x1902, 0x1406, None)     # like Iris: not valid before the translucent pass
+        s.target(g, s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.ClearBufferfv(0x1801, 0, one)
         q = s.begin("gbuffers_terrain"); gl.Enable(0xB44); s.use(s.p["gbuffers_terrain"]); s.geom("solid", pr, mv, 0); s.end(q); s.copy(s.depth, s.w, s.h)
         for n in ("deferred", "deferred1", "deferred2", "deferred3", "deferred4"):
             if not (n == "deferred" and s.dim != "world0"): s.full(n)
-        s.target([s.ct[13][s.cur[13]], s.ct[3][s.cur[3]], s.ct[12][s.cur[12]], s.ct[14][s.cur[14]]], s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.Enable(0xBE2); gl.BlendFuncSeparate(0x302, 0x303, 1, 0x303)
-        gl.Disable(0xB44); q = s.begin("gbuffers_water"); s.use(s.p["gbuffers_water"]); s.geom("translucent", pr, mv, 0); s.end(q); gl.Disable(0xBE2)
+        tr = [s.ct[k][s.cur[k]] for k in (13, 3, 12, 14)]; gl.Disable(0xB44); gl.BlendFuncSeparate(0x302, 0x303, 1, 0x303)
+        if dh:
+            s.copy(s.dhdepth, s.w, s.h); s.target(tr, s.dhdepth[0], (s.w, s.h)); gl.Enable(0xB71); gl.Enable(0xBE2); q = s.begin("dh_water"); s.use(s.p["dh_water"]); s.geom("lodwater", dpr, mv, 0); s.end(q)
+        s.target(tr, s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.Enable(0xBE2); q = s.begin("gbuffers_water"); s.use(s.p["gbuffers_water"]); s.geom("translucent", pr, mv, 0); s.end(q); gl.Disable(0xBE2)
         for n in ("composite", "composite1", "composite2", "composite3", "composite4", "composite5", "composite6", "final"):
             if n == "composite3" and not (s.opts.get("DOF") or s.opts.get("MOTION_BLUR")): continue
             s.full(n)
@@ -253,6 +268,9 @@ SCENES = {
     "nether": dict(cam=(58, 50, 56), look=(-30, 12), dim="world-1", fog=(.20, .03, .03), eye=0), "end": dict(cam=(80, 68, 46), look=(0, -2), dim="world1", fog=(.02, .01, .03), eye=0),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
+for _n, _s in (("dh_noon", dict(cam=(112, 118, 112), look=(-60, 12), time=4500)), ("dh_lake", dict(cam=(112, 65.2, 80), look=(160, 2), time=3500)), ("dh_dusk", dict(cam=(112, 96, 112), look=(88, 4), time=12000)),
+    ("dh_fly", dict(cam=(112, 260, 112), look=(-100, 24), time=7000)), ("dh_night", dict(cam=(112, 96, 112), look=(20, 2), time=17000)), ("dh_edge", dict(cam=(60, 78, 92), look=(-38, 8), time=4500))):
+    SCENES[_n] = dict(_s, far=96., dh=True)
 def parse(v): return True if v == "on" else False if v == "off" else v
 def main():
     a = argparse.ArgumentParser(); a.add_argument("scenes", nargs="*"); a.add_argument("--check", action="store_true"); a.add_argument("--matrix", action="store_true", help="compile with every option toggled"); a.add_argument("--size", default="1280x720"); a.add_argument("--frames", type=int, default=64)
@@ -265,19 +283,25 @@ def main():
         for k, v in tog + val + [(None, None)]:
             o = {k: v} if k else {t: False for t, _ in tog}
             print("*", o if k else "all switches off", flush=True)
-            for p in sorted({q.stem for q in (SH / "world0").iterdir()}): q = Program(p, "world0", o, True); gl.DeleteProgram(q.id); n += 1
+            for dh in (False, True):
+                oo = dict(o, DISTANT_HORIZONS=dh)
+                for p in programs("world0", oo): q = Program(p, "world0", oo, True); gl.DeleteProgram(q.id); n += 1
         return print(f"{n} program variants compiled")
     if a.check:
         n = 0
         for d in ("world0", "world-1", "world1"):
-            for p in sorted({q.stem for q in (SH / d).iterdir()}): Program(p, d, opts, True); n += 1
+            for dh in (False, True):
+                o = dict(opts, DISTANT_HORIZONS=dh)
+                for p in programs(d, o): Program(p, d, o, True); n += 1
         return print(f"{n} programs compiled and linked")
     OUT.mkdir(parents=True, exist_ok=True); worlds, r = {}, {}
     for n in a.scenes or SCENES:
-        c = SCENES[n]; d = c.get("dim", "world0")
+        c = SCENES[n]; dim = c.get("dim", "world0"); dh = c.get("dh", False); d = (dim, dh)
         if d not in r:
-            r[d] = Renderer(w, h, d, opts); r[d].out = r[d].tex2d(w, h, 0x8058, 0x1908, 0x1401)
-            t = time.time(); r[d].set_world({"world0": scene.overworld, "world-1": scene.nether, "world1": scene.end}[d](), d == "world0"); print(d, f"mesh {time.time()-t:.1f}s")
+            r[d] = Renderer(w, h, dim, dict(opts, DISTANT_HORIZONS=dh)); r[d].out = r[d].tex2d(w, h, 0x8058, 0x1908, 0x1401)
+            t = time.time(); world = {"world0": scene.overworld, "world-1": scene.nether, "world1": scene.end}[dim](); r[d].set_world(world, dim == "world0")
+            if dh: r[d].set_lods(world)
+            print(dim, f"mesh {time.time()-t:.1f}s")
         R = r[d]; R.times = {}; R.only = a.frames - 1 if a.last else 0; R.frame = 0; R.zero(); [gl.ClearTexImage(t, 0, 0x1908, 0x1406, None) for t in R.fl]
         for k in range(a.frames):
             cc = dict(c); cc["cam"] = tuple(np.array(c["cam"]) + np.array((1, 0, .5)) * a.move * (k - a.frames)); cc["look"] = (c["look"][0] + a.turn * (k - a.frames), c["look"][1] + a.turn * .4 * (k - a.frames)); cc["fov"] = c.get("fov", 70) + a.zoom * (k - a.frames); R.render(cc)

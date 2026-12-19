@@ -17,8 +17,10 @@ void main() {
     tint = gl_Color;
     nrm = mat3(gbufferModelViewInverse) * normalize(gl_NormalMatrix * gl_Normal);
     scenePos = viewToScene((gl_ModelViewMatrix * gl_Vertex).xyz);
-#ifdef GB_WATER
+#if defined GB_WATER
     bid = int(max(mc_Entity.x, 0.0) + 0.5);
+#elif defined GB_DH
+    bid = dhMaterialId == DH_BLOCK_WATER ? ID_WATER : 0;
 #else
     bid = 0;
 #endif
@@ -34,6 +36,9 @@ in vec3 nrm;
 in vec3 scenePos;
 flat in int bid;
 uniform sampler2D gtexture;
+#ifdef GB_DH
+uniform sampler2D depthtex0;
+#endif
 #include "/lib/clouds.glsl"
 #include "/lib/skymap.glsl"
 #include "/lib/water.glsl"
@@ -53,6 +58,13 @@ void main() {
     outWater = vec4(0.0); outGlass = vec4(0.0); outDepth = vec4(0.0);
     vec3 N = normalize(nrm), V = normalize(eyeOffset() - scenePos);
     vec3 wp = scenePos + cameraPosition;
+#ifdef DISTANT_HORIZONS
+#if defined GB_WATER
+    if (bid == ID_WATER && lodDissolve(scenePos, gl_FragCoord.xy)) discard;
+#elif defined GB_DH
+    if (length(scenePos.xz) < far * 0.6 || (bid == ID_WATER && abs(N.y) < 0.5)) discard;   // no walls at LOD borders
+#endif
+#endif
     if (bid == ID_WATER) {
         vec3 wN = N;
         if (abs(N.y) > 0.5) {
@@ -70,10 +82,17 @@ void main() {
         outCol = vec4(0.0);
         outWater = vec4(octEncode(wN), pack8(lm), 1.0);
         outDepth = vec4(gl_FragCoord.z, 0.0, 0.0, 1.0);
+#ifdef GB_DH
+        outDepth.r += 1.0;          // combined depth, see common.glsl
+#endif
         return;
     }
-    vec4 c = texture(gtexture, uv);
-    c *= tint;
+#ifdef GB_DH
+    if (texelFetch(depthtex0, ivec2(gl_FragCoord.xy), 0).r < 1.0) discard;      // DH has its own depth buffer
+    vec4 c = tint;
+#else
+    vec4 c = texture(gtexture, uv) * tint;
+#endif
     if (c.a < 0.02 && bid != ID_GLASS) discard;     // clear panes still reflect
     vec3 alb = toLinear(c.rgb);
     Surface s;

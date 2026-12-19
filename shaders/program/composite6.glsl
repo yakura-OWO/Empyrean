@@ -2,7 +2,8 @@
 #include "/lib/common.glsl"
 #include "/lib/bloomtiles.glsl"
 #include "/lib/tonemap.glsl"
-uniform sampler2D colortex0, colortex9, depthtex1;
+uniform sampler2D colortex0, colortex9;
+#include "/lib/depth.glsl"
 #ifdef VSH
 out vec2 texcoord;
 flat out float expo;
@@ -24,7 +25,7 @@ void main() {
             float a = float(i) * 2.3999632, r = sqrt(float(i) / 16.0) * 0.012;
             vec2 q = sunUV.xy + vec2(cos(a) / aspectRatio, sin(a)) * r;
             if (all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0))))
-                vis += step(1.0, textureLod(depthtex1, q, 0.0).r) * step(60.0, luma(textureLod(colortex0, q, 0.0).rgb) * 3.0);
+                vis += step(SKY_D, depth1(q)) * step(60.0, luma(textureLod(colortex0, q, 0.0).rgb) * 3.0);
         }
         sunUV.z = vis / 16.0 * (1.0 - rainStrength);
         flareCol = skyData(1) / sunlightScale;
