@@ -22,12 +22,20 @@ float shoreDistance(vec3 scene) {
     }
     return acc > 0.0 ? max(-log(acc) / 4.5 + 0.22, 0.0) : 8.0;
 }
-bool traceVoxels(vec3 scene, vec3 dir, float rough, int steps, out vec3 hit, out vec3 n, out vec4 alb, out int id) {
+// TRACE_INSIDE - skip: id the ray passes through (it starts inside a crystal), inner: distance covered inside it
+bool traceVoxels(vec3 scene, vec3 dir, float rough, int steps,
+#ifdef TRACE_INSIDE
+                 int skip, out float inner,
+#endif
+                 out vec3 hit, out vec3 n, out vec4 alb, out int id) {
     vec3 v = sceneToVoxel(scene), sg = sign(dir), inv = 1.0 / (max(abs(dir), vec3(1e-5)) * mix(vec3(-1.0), vec3(1.0), greaterThanEqual(dir, vec3(0.0))));
     vec3 fw = step(0.0, dir), m;
     ivec3 p = ivec3(floor(v)), st = ivec3(fw) * 2 - 1;
     vec3 tm = (vec3(p) + fw - v) * inv;
     vec2 as = vec2(textureSize(atlasTex, 0));
+#ifdef TRACE_INSIDE
+    inner = -1.0;
+#endif
     for (int i = 0; i < steps; i++) {
         ivec3 c = p >> 3;
         bool empty = texelFetch(brickSampler, c, 0).r == 0u && (dir.y >= 0.0 || texelFetch(brickSampler, c + ivec3(0, 0, 16), 0).r == 0u);
@@ -43,6 +51,10 @@ bool traceVoxels(vec3 scene, vec3 dir, float rough, int steps, out vec3 hit, out
         }
         if (any(lessThan(p, ivec3(0))) || any(greaterThanEqual(p, VOXEL_DIM))) return false;
         id = int(texelFetch(voxelSampler, p, 0).r);
+#ifdef TRACE_INSIDE
+        if (id == skip) continue;
+        if (inner < 0.0) inner = t;
+#endif
         if (id == 0 || id == ID_PARTIAL || (id == ID_WATER && dir.y >= 0.0) || (id >= ID_STAINED && id <= ID_PORTAL && id != ID_ICE && id != ID_SLIME && id != ID_HONEY)) continue;
         n = -m * sg;
         vec3 f = v + dir * t - vec3(p);
@@ -57,7 +69,7 @@ bool traceVoxels(vec3 scene, vec3 dir, float rough, int steps, out vec3 hit, out
         float lod = clamp(log2((rough * 0.9 + 1.2 / viewHeight) * t * texels * 2.0 + 1e-4), 0.0, 4.0);
 #ifdef CONNECTED_BLOCKS
         vec3 mean = vec3(-1.0);        // seamless materials: same toned down sprite as on the block itself
-        if (id == ID_ICE || (id >= VX_METAL && id <= VX_GEM)) mean = toLinear(textureLod(atlasTex, s.xy, 4.0).rgb);
+        if (id == ID_ICE || id == VX_METAL || id == VX_GOLD || isVxGem(id)) mean = toLinear(textureLod(atlasTex, s.xy, 4.0).rgb);
         bool soft = mean.r >= 0.0;
 #endif
         vec4 tx = textureLod(atlasTex, s.xy + (clamp(q, 0.02, 0.98) * 2.0 - 1.0) * texels / as, lod);

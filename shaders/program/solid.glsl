@@ -191,7 +191,17 @@ void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, flo
         return;
     }
     vec4 n = textureLod(noisetex, q / 23.0, 0.0);
-    if (id == ID_GEM) {
+    if (id == ID_OBSIDIAN) {    // volcanic glass: near black, violet flow bands below the surface
+        vec2 rq = vec2(dot(r, T), dot(r, B)) / max(-dot(r, gN), 0.3);
+        float b = 0.0;
+        for (int i = 0; i < 2; i++) {
+            vec2 p = q + rq * (0.10 + 0.35 * float(i)) + float(i) * 3.7;
+            float m = textureLod(noisetex, p / 9.0, 0.0).r * 0.7 + textureLod(noisetex, p / 3.5, 0.0).a * 0.3;
+            b += smoothstep(0.50, 0.78, m) * (1.0 - 0.45 * float(i));
+        }
+        alb = mean * spriteGrain(tex, mean, 0.45) * 0.75 + vec3(0.045, 0.012, 0.090) * b * near1;
+        smoothness = 0.95;
+    } else if (isGem(id)) {
         float b = 0.0, s, sp = 0.0;
         if (near1 > 0.0) {
             b  = facet((wp + r * 0.10) * 2.3, V, L, s) * 0.50;        sp += s * 0.7;
@@ -201,10 +211,6 @@ void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, flo
         b = mix(0.5, b, near1);
         alb = mean * spriteGrain(tex, mean, 0.75) * (0.82 + 0.36 * b) + (mean * 0.5 + 0.35) * sp * 0.12 * near1;
         smoothness = 0.96;
-    } else if (id == ID_LAPIS) {
-        float v = textureLod(noisetex, q / 9.0, 0.0).g, f = textureLod(noisetex, q / 3.1, 0.0).a;
-        alb = mean * spriteGrain(tex, mean, 0.75) * mix(0.75, 1.15, v) + vec3(0.85, 0.58, 0.18) * smoothstep(0.80, 0.90, f) * 0.6 * near1;
-        smoothness = 0.92;
     } else {
         vec3 g = spriteGrain(tex, mean, METAL_GRAIN);
 #ifdef METAL_SATIN          // grain and slow stains change both colour and gloss
@@ -247,8 +253,10 @@ void main() {
     c = textureGrad(gtexture, tuv, dFdx(uv), dFdy(uv));
 #endif
 #ifdef GB_PARTICLE
-    bool drop = c.b > c.r * 1.5 && c.b > c.g * 1.12 && lm.x < 0.97;       // vanilla draws water splashes in flat blue
-    if (drop) { vec2 f = fract(uv * vec2(textureSize(gtexture, 0))) - 0.5; if (dot(f, f) > 0.16) discard; }
+    // vanilla draws water in flat blue. Splashes: white vertex colour (block fragments are grey), drips: tinted (0.2, 0.3, 1)
+    bool splash = min(tint.r, min(tint.g, tint.b)) > 0.97 && c.b > c.r * 1.5 && c.b > c.g * 1.12 && lm.x < 0.97;
+    bool drop = splash || all(lessThan(abs(tint.rgb - vec3(0.2, 0.3, 1.0)), vec3(0.02)));
+    if (splash) { vec2 f = fract(uv * vec2(textureSize(gtexture, 0))) - 0.5; if (dot(f, f) > 0.16) discard; }
 #endif
     float cut = max(alphaTestRef, 0.1);
     if (c.a < cut) discard;

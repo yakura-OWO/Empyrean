@@ -149,7 +149,7 @@ vec3 reflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither,
         else {
             bool metal = id == VX_METAL || id == VX_GOLD || id == VX_METAL_TEX;
             float nv = abs(dot(dir, vn));
-            vec3 F = metal ? va.rgb : vec3(id == ID_ICE ? iceMirror(nv) : id == VX_GEM ? 0.18 + 0.82 * pow5(1.0 - nv) : 0.0);
+            vec3 F = metal ? va.rgb : vec3(id == ID_ICE ? iceMirror(nv) : isVxGem(id) ? 0.18 + 0.82 * pow5(1.0 - nv) : 0.0);
             fb = shadeVoxelHit(vh, vn, va.rgb, id, skyCurve(lm.y)) * (metal ? vec3(METAL_DIFFUSE) : 1.0 - F);
             if (F.r > 0.0) fb += F * secondBounce(dir, vn, skyVis);
         }
@@ -334,7 +334,7 @@ void main() {
             if (dot(R, gN) < 0.02) R = normalize(R + gN * (0.04 - dot(R, gN)));
             float nv = max(dot(N, V), 0.0);
             vec3 f = envBRDF(F0, a, nv) * REFLECTION_STRENGTH;
-            if (floor(b0.y * 255.0 + 0.5) == 77.0) f = vec3(iceMirror(nv) * REFLECTION_STRENGTH);
+            if (floor(b0.y * 255.0 + 0.5) == 77.0) f = vec3(mix(0.50, 0.98, sq(1.0 - nv)) * REFLECTION_STRENGTH);
             f = min(f, vec3(1.0)) * cut * (1.0 - metal * METAL_DIFFUSE * 0.7);
             col *= 1.0 - f * (1.0 - metal);          // reflected light replaces, not adds
             float ao = unpack8(A.w).y;

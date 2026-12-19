@@ -18,7 +18,7 @@
 #define ID_IRON 70
 #define ID_GOLD 71
 #define ID_COPPER 72
-#define ID_GEM 73
+#define ID_GEM 73            // diamond
 #define ID_POLISHED 74
 #define ID_SAND 75
 #define ID_SNOW 76
@@ -28,6 +28,11 @@
 #define ID_METAL_PART 80     // metal that keeps its own texture
 #define ID_COPPER_PLAIN 82
 #define ID_LAPIS 83
+#define ID_EMERALD 84
+#define ID_AMETHYST 85
+#define ID_MINERAL 86        // coal and raw ore blocks: plain rock
+#define ID_METAL_THIN 87     // bars, chains, hoppers: metal that does not fill its block
+#define ID_MASONRY 88        // bricks, concrete: smooth but not polished
 #define ID_END_PORTAL 99
 #define ID_EMISSIVE 100      // >= 100 emits light
 // opaque cubes inside the voxel grid (below ID_WATER): what a second bounce should look like
@@ -36,6 +41,8 @@
 #define VX_GOLD 3
 #define VX_GEM 4
 #define VX_METAL_TEX 5
+#define VX_EMERALD 6
+#define VX_AMETHYST 7
 
 const vec3 dyeColor[16] = vec3[16](
     vec3(1.0), vec3(1.0, 0.52, 0.12), vec3(0.85, 0.28, 0.85), vec3(0.35, 0.65, 1.0),
@@ -76,8 +83,14 @@ float iceMirror(float nv) { float g = 1.0 - nv; return mix(0.66, 0.98, g * g); }
 // clear ice shows what is behind it head-on and turns into the same mirror at an angle
 float clearIceMirror(float nv) { float g = 1.0 - nv; return mix(0.34, 0.98, g * sqrt(g)); }
 const vec3 goldF0 = vec3(1.0, 0.72, 0.27);
-bool isFramed(int id) { return id == ID_FRAMED || id == 102; }
-bool isMetal(int id) { return (id >= ID_IRON && id <= ID_COPPER) || id == ID_METAL_PART || id == ID_COPPER_PLAIN; }
+bool isFramed(int id) { return id == ID_FRAMED || id == 102 || id == ID_LAPIS || id == ID_MINERAL; }
+bool isGem(int id) { return id == ID_GEM || id == ID_EMERALD || id == ID_AMETHYST; }
+bool isVxGem(int id) { return id == VX_GEM || id == VX_EMERALD || id == VX_AMETHYST; }
+// light lost per block of crystal. k: 0 diamond, 1 emerald, 2 amethyst, 3 dense ice
+vec3 crystalExt(int k) { return k == 0 ? vec3(1.15, 0.20, 0.13) : k == 1 ? vec3(2.1, 0.28, 1.35) : k == 2 ? vec3(0.62, 1.60, 0.24) : vec3(0.62, 0.19, 0.09); }
+const float GEM_F0 = 43.0;       // 43..45 / 255 together with GEM_SSS marks the crystals in the G-buffer
+const float GEM_SSS = 0.50;
+bool isMetal(int id) { return (id >= ID_IRON && id <= ID_COPPER) || id == ID_METAL_PART || id == ID_COPPER_PLAIN || id == ID_METAL_THIN; }
 // grain of the sprite relative to its average colour, at reduced contrast
 vec3 spriteGrain(vec3 c, vec3 mean, float k) { return mix(vec3(1.0), clamp(c / max(mean, vec3(0.02)), 0.35, 1.8), k); }
 #ifdef METAL_SATIN
@@ -87,11 +100,11 @@ vec3 spriteGrain(vec3 c, vec3 mean, float k) { return mix(vec3(1.0), clamp(c / m
 #endif
 #define METAL_DIFFUSE 0.26      // brushed metal scatters part of the light instead of mirroring it
 // drawn as one continuous piece of material instead of a repeated sprite
-bool isSeamless(int id) { return id == ID_IRON || id == ID_GOLD || id == ID_GEM || id == ID_COPPER_PLAIN || id == ID_LAPIS; }
+bool isSeamless(int id) { return id == ID_IRON || id == ID_GOLD || id == ID_COPPER_PLAIN || id == ID_OBSIDIAN || isGem(id); }
 int voxelKind(int id) {
 #ifdef CONNECTED_BLOCKS
     if (id == ID_GOLD) return VX_GOLD;
-    if (id == ID_GEM || id == ID_LAPIS) return VX_GEM;
+    if (isGem(id)) return id == ID_GEM ? VX_GEM : id == ID_EMERALD ? VX_EMERALD : VX_AMETHYST;
     if (isMetal(id)) return isSeamless(id) ? VX_METAL : VX_METAL_TEX;
 #else
     if (isMetal(id)) return VX_METAL_TEX;
@@ -106,12 +119,15 @@ void builtinMaterial(int id, vec3 alb, inout float smoothness, inout float f0, i
     float satu = mx > 0.0 ? (mx - mn) / mx : 0.0;
     if (id == ID_LEAVES)        { sss = 0.75; smoothness = 0.36; f0 = 0.035; }
     else if (isPlant(id))       { sss = 1.0;  smoothness = 0.10; f0 = 0.02; }
-    else if (id == ID_IRON || id == ID_METAL_PART) { smoothness = 0.80 + 0.14 * l; f0 = 1.0; }
+    else if (id == ID_IRON || id == ID_METAL_PART || id == ID_METAL_THIN) { smoothness = 0.80 + 0.14 * l; f0 = 1.0; }
     else if (id == ID_GOLD)     { smoothness = 0.80 + 0.14 * l; f0 = 1.0; }
     else if (id == ID_COPPER || id == ID_COPPER_PLAIN) { smoothness = 0.68 + 0.18 * l; f0 = 1.0; }
-    else if (id == ID_GEM || id == ID_LAPIS) { smoothness = 0.86 + 0.10 * l; f0 = 0.18; }
+    else if (isGem(id))         { smoothness = 0.94; f0 = (GEM_F0 + float(id == ID_GEM ? 0 : id == ID_EMERALD ? 1 : 2)) / 255.0; sss = GEM_SSS; }
+    else if (id == ID_LAPIS)    { smoothness = 0.34 + 0.12 * l; f0 = 0.04; }
+    else if (id == ID_MINERAL)  { smoothness = 0.22 + 0.16 * l; f0 = 0.04; }
+    else if (id == ID_MASONRY)  { smoothness = 0.30 + 0.12 * l; f0 = 0.035; }
     else if (id == ID_POLISHED || id == ID_FRAMED) { smoothness = 0.78 + 0.14 * l; f0 = 0.12; }
-    else if (id == ID_OBSIDIAN) { smoothness = 0.95 - 0.14 * smoothstep(0.12, 0.35, mx); f0 = 0.20; }
+    else if (id == ID_OBSIDIAN) { smoothness = 0.95 - 0.14 * smoothstep(0.12, 0.35, mx); f0 = 0.09; }
     else if (id == ID_SAND)     { smoothness = 0.20 + 0.3 * smoothstep(0.55, 0.8, l); }
     else if (id == ID_SNOW)     { smoothness = 0.38; sss = 0.45; }
     else if (id == ID_WOOD)     { smoothness = 0.36 + 0.1 * l; }

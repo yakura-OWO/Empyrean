@@ -25,7 +25,7 @@ P = {
     "deferred": ("deferred", []), "deferred1": ("deferred1", []),
     "deferred2": ("atrous", ["ATROUS_SRC colortex6", "ATROUS_STEP 1.6"]),
     "deferred3": ("atrous", ["ATROUS_SRC colortex11", "ATROUS_STEP 3.7"]),
-    "deferred4": ("deferred4", []),
+    "deferred4": ("deferred4", []), "deferred5": ("deferred5", []),
     "composite": ("composite", []), "composite1": ("composite1", []), "composite2": ("composite2", []),
     "composite3": ("composite3", []), "composite4": ("bloom", ["BLOOM_H"]), "composite5": ("bloom", ["BLOOM_V"]),
     "composite6": ("composite6", []), "final": ("final", []),
