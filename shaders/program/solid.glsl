@@ -435,7 +435,8 @@ void main() {
         smoothness = mix(max(smoothness, wet * (0.50 + 0.12 * luma(c.rgb))), 0.97, pud);
         f0 = f0 < 0.9 ? mix(f0, 0.028, pud) : f0;
         vec3 rip = rainRipple(wp.xz) * rainStrength * 0.10 * smoothstep(40.0, 8.0, length(scenePos));
-        N = normalize(mix(N, gN + rip, pud));
+        N = normalize(mix(N, gN, 0.65 * wet * smoothstep(0.5, 0.9, gN.y)));     // water settles in the grooves first
+        N = normalize(mix(N, gN + rip, smoothstep(0.0, 0.35, pud)));
     }
 #endif
 #endif

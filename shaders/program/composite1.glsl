@@ -333,6 +333,8 @@ void main() {
             vec3 R = reflect(-V, H);
             if (dot(R, gN) < 0.02) R = normalize(R + gN * (0.04 - dot(R, gN)));
             float nv = max(dot(N, V), 0.0);
+            // relief that leans away would count as seen edge-on and light up as white lines; it is mostly hidden in reality
+            if (metal < 0.5) nv = max(nv, dot(gN, V));
             vec3 f = envBRDF(F0, a, nv) * REFLECTION_STRENGTH;
             if (floor(b0.y * 255.0 + 0.5) == 77.0) f = vec3(mix(0.50, 0.98, sq(1.0 - nv)) * REFLECTION_STRENGTH);
             f = min(f, vec3(1.0)) * cut * (1.0 - metal * METAL_DIFFUSE * 0.7);
