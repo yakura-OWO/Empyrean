@@ -102,6 +102,13 @@ void main() {
         ao *= pow(mix(0.10, 1.0, sat(g.a)), AO_STRENGTH);
     }
 #endif
+    if (s.sss < 0.9) {      // plants carry a made-up normal
+        // The ambient light above hardly changes with a small tilt, which left relief flat wherever the sun does not reach.
+        // Most of it comes from above and from the sunny side of the sky.
+        vec3 from = normalize(vec3(lightDirW.x * 0.6, 0.8, lightDirW.z * 0.6));
+        float relief = clamp(1.0 + 1.5 * dot(s.N - gN, from), 0.35, 1.7);
+        ao *= relief; gi *= relief;
+    }
     vec3 sh = vec3(0.0); float thick = 100.0;
 #ifndef DIM_NETHER
     vec3 L = lightDirW;
