@@ -66,6 +66,8 @@ vec3 hash33(vec3 p) {
     p += dot(p, p.yxz + 33.33);
     return fract((p.xxy + p.yxx) * p.zyx);
 }
+// Alternating 8x8 tiles: half of the screen per frame, coherent enough for whole GPU waves to skip work
+bool restTile(vec2 p) { ivec2 t = ivec2(p) >> 3; return ((t.x + t.y + frameCounter) & 1) == 0; }
 uint pcg(inout uint s) {
     s = s * 747796405u + 2891336453u;
     uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;

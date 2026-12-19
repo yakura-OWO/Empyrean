@@ -86,7 +86,7 @@ void main() {
 #elif defined DIM_END
     outSky.rgb = endSky(d, lightDirW, 0.5, panel > 0.5);
 #else
-    vec3 c = clearSky(d);
+    vec3 clear = clearSky(d), c = clear;
     if (panel > 0.5) {
         vec3 ld = lightDirW, amb = skyData(4) / PI;
         vec3 lc = skyData(0);
@@ -103,7 +103,7 @@ void main() {
             c = mix(c, c * cl.a + cl.rgb, f);
         }
 #endif
-        c += rainbow(d, sunDirW) * luma(clearSky(d));
+        c += rainbow(d, sunDirW) * luma(clear);
         c = sanitize(c);
         if (frameCounter > 12) c = mix(c, sanitize(last), 0.60);
     }

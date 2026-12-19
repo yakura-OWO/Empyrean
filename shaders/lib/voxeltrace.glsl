@@ -12,8 +12,9 @@ float shoreDistance(vec3 scene) {
     if (!inVoxel(v)) return 8.0;
     ivec3 p = ivec3(floor(v));
     float acc = 0.0;
-    for (int z = -2; z <= 2; z++) for (int x = -2; x <= 2; x++) {
-        ivec3 q = p + ivec3(x, 0, z);
+    ivec2 lo = ivec2(floor(v.xz - 1.5));        // the 4x4 blocks closest to the point
+    for (int k = 0; k < 16; k++) {
+        ivec3 q = ivec3(lo.x + (k & 3), p.y, lo.y + (k >> 2));
         int id = int(texelFetch(voxelSampler, clamp(q, ivec3(0), VOXEL_DIM - 1), 0).r);
         if (id == 0 || id == ID_WATER || id == ID_PARTIAL) continue;
         vec2 d = max(abs(v.xz - vec2(q.xz) - 0.5) - 0.5, 0.0);

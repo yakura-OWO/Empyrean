@@ -6,7 +6,7 @@
 #endif
 #ifdef FSH
 in vec2 texcoord;
-uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex10, colortex12, colortex13, colortex14;
+uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex8, colortex10, colortex12, colortex13, colortex14;
 #include "/lib/depth.glsl"
 #include "/lib/clouds.glsl"
 #include "/lib/skymap.glsl"
@@ -22,22 +22,23 @@ const bool colortex0MipmapEnabled = true;
 /* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 outCol;
 
-#ifdef DISTANT_HORIZONS
-// Same march, but z holds 1 / view depth: linear on screen and comparable across both projections
+// Marches the half-resolution view depth and only refines plausible hits against the full-resolution buffer.
+// s.z holds 1 / view depth: linear on screen and valid under both the vanilla and the LOD projection.
 bool traceSSR(vec3 view, vec3 dir, float dither, out vec3 hit) {
     float reach = max(far * 1.5, viewFar), maxLen = dir.z > 0.0 ? min((-near * 1.5 - view.z) / dir.z, reach) : reach;
     vec3 e = view + dir * max(maxLen, 0.01);
     vec3 a = vec3(viewToScreen(view).xy, -1.0 / view.z), dl = vec3(viewToScreen(e).xy, -1.0 / e.z) - a;
-    vec2 lim = (step(0.0, dl.xy) - a.xy) / (dl.xy + vec2(equal(dl.xy, vec2(0.0))) * 1e-6);
+    vec2 lim = (step(0.0, dl.xy) - a.xy) / (dl.xy + vec2(equal(dl.xy, vec2(0.0))) * 1e-6), hs = floor(viewSize * 0.5);
     dl *= min(1.0, min(abs(lim.x), abs(lim.y)));
-    float pt = 0.0;
+    float pt = 0.0, pr = -view.z;
     for (int i = 0; i < SSR_STEPS; i++) {
         float x = (float(i) + dither + 0.15) / float(SSR_STEPS);
         float t = x * mix(x, 1.0, 0.25);
         if (t > 1.0) break;
         vec3 s = a + dl * t;
-        float d = depth1(s.xy), ray = 1.0 / s.z;
-        if (d > 0.56 && d < SKY_D && ray * 0.9998 > linDepth(d)) {
+        float sc = texelFetch(colortex8, ivec2(min(s.xy * hs, hs - 1.0)), 0).x, ray = 1.0 / s.z;
+        // negative: hand. The ray must have crossed the surface during this step, not long before
+        if (sc > 0.0 && ray * 0.9998 > sc && min(pr, ray) < sc * 1.05 + 0.5) {
             float lo = pt, hi = t;
             for (int k = 0; k < 6; k++) {
                 float m = 0.5 * (lo + hi);
@@ -45,47 +46,16 @@ bool traceSSR(vec3 view, vec3 dir, float dither, out vec3 hit) {
                 if (1.0 / q.z > linDepth(depth1(q.xy))) hi = m; else lo = m;
             }
             hit = a + dl * hi;
-            float hd = depth1(hit.xy), sc = linDepth(hd);
-            ray = 1.0 / hit.z;
-            hit.z = hd;
-            if (ray - sc < 0.25 + ray * 0.03 && hd < SKY_D) return true;
-        }
-        pt = t;
-    }
-    return false;
-}
-#else
-bool traceSSR(vec3 view, vec3 dir, float dither, out vec3 hit) {
-    float maxLen = dir.z > 0.0 ? min((-near * 1.5 - view.z) / dir.z, far * 1.5) : far * 1.5;
-    vec3 a = viewToScreen(view), b = viewToScreen(view + dir * max(maxLen, 0.01));
-    vec3 dl = b - a;
-    vec2 lim = (step(0.0, dl.xy) - a.xy) / (dl.xy + vec2(equal(dl.xy, vec2(0.0))) * 1e-6);
-    dl *= min(1.0, min(abs(lim.x), abs(lim.y)));
-    float pt = 0.0;
-    for (int i = 0; i < SSR_STEPS; i++) {
-        float x = (float(i) + dither + 0.15) / float(SSR_STEPS);
-        float t = x * mix(x, 1.0, 0.25);
-        if (t > 1.0) break;
-        vec3 s = a + dl * t;
-        if (s.z >= 1.0) break;
-        float d = depth1(s.xy);
-        if (s.z > d && d > 0.56) {
-            float lo = pt, hi = t;
-            for (int k = 0; k < 6; k++) {
-                float m = 0.5 * (lo + hi);
-                vec3 q = a + dl * m;
-                if (q.z > depth1(q.xy)) hi = m; else lo = m;
-            }
-            hit = a + dl * hi;
             float hd = depth1(hit.xy);
-            float ray = linDepth(hit.z), sc = linDepth(hd);
-            if (ray - sc < 0.25 + ray * 0.03 && hd < SKY_D) return true;
+            ray = 1.0 / hit.z; sc = linDepth(hd);
+            hit.z = hd;
+            if (abs(ray - sc) < 0.25 + ray * 0.03 && hd > 0.56 && hd < SKY_D) return true;
+            ray = 1.0 / s.z;
         }
-        pt = t;
+        pt = t; pr = ray;
     }
     return false;
 }
-#endif
 vec3 skyReflect(vec3 d) {
 #ifdef DIM_OW
     vec3 sky = skyCloudy(vec3(d.x, max(d.y, 0.005), d.z));

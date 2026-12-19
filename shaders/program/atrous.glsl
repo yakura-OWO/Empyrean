@@ -14,9 +14,9 @@ void main() {
 #ifdef SSGI
     vec2 m = texelFetch(colortex8, p, 0).xy;
 #ifdef DISTANT_HORIZONS
-    if (m.x > far * 1.5) {
+    if (m.x > far * 1.5 || m.x < 0.0) {
 #else
-    if (m.x > 5.0e4) {
+    if (m.x > 5.0e4 || m.x < 0.0) {
 #endif
         outGI = c; return; }
     vec3 n = octDecode(unpack8(texelFetch(colortex2, p * 2, 0).w));

@@ -25,12 +25,37 @@ void main() {
 #ifdef DISTANT_HORIZONS
     if (d >= 1.0) { outMeta.y = 1.0; return; }              // LODs: bounce light is not visible that far out
 #endif
+    if (d < 0.56) { outMeta.x = -ld; return; }              // hand, negative so that nothing filters or reflects it
 #ifdef SSGI
-    if (d < 0.56) return;                                   // hand
     vec3 scene = viewToScene(view);
     vec3 N = octDecode(unpack8(texelFetch(colortex2, fp, 0).w));
     vec3 vN = normalize(mat3(gbufferModelView) * N);
     uint rs = seed(uvec2(fp));
+    // temporal accumulation with depth-validated bilinear history
+    float hist = 0.0; vec4 old = vec4(0.0);
+#ifdef TAA
+    vec3 pp = reproject(scene, false);
+    pp.xy += taaJitter(frameCounter);
+    if (all(greaterThan(pp.xy, vec2(0.0))) && all(lessThan(pp.xy, vec2(1.0))) && frameCounter > 1) {
+        vec3 pv = (gbufferPreviousModelView * vec4(scene + cameraPosition - previousCameraPosition, 1.0)).xyz;
+        vec2 hs = floor(viewSize * 0.5), q = pp.xy * hs - 0.5, f = fract(q);
+        ivec2 b = ivec2(floor(q));
+        float ws = 0.0;
+        float slope = 0.04 + 0.10 * (1.0 - abs(dot(vN, normalize(view))));
+        for (int i = 0; i < 4; i++) {
+            ivec2 o = ivec2(i & 1, i >> 1), c = clamp(b + o, ivec2(0), ivec2(hs) - 1);
+            vec2 m = texelFetch(colortex8, c, 0).xy;
+            float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+            w *= abs(m.x + pv.z) < slope * -pv.z + 0.05 ? 1.0 : 0.0;
+            old += texelFetch(colortex6, c, 0) * w; hist += m.y * w; ws += w;
+        }
+        if (ws > 0.01) { old /= ws; hist /= ws; } else hist = 0.0;
+        if (any(isnan(old))) { old = vec4(0.0); hist = 0.0; }
+    }
+#endif
+    // converged pixels trace every other frame
+    if (hist > 12.0 && restTile(gl_FragCoord.xy)) { outGI = old; outMeta.y = hist; return; }
+
     vec3 acc = vec3(0.0); float vis = 0.0;
     float radius = 4.0 + min(ld * 0.35, 22.0);
     view += vN * (0.012 + ld * 0.0015);
@@ -63,29 +88,6 @@ void main() {
         vis += v;
     }
     vec4 cur = vec4(acc, vis) / float(GI_RAYS);
-
-    // temporal accumulation with depth-validated bilinear history
-    float hist = 0.0; vec4 old = vec4(0.0);
-#ifdef TAA
-    vec3 pp = reproject(scene, false);
-    pp.xy += taaJitter(frameCounter);
-    if (all(greaterThan(pp.xy, vec2(0.0))) && all(lessThan(pp.xy, vec2(1.0))) && frameCounter > 1) {
-        vec3 pv = (gbufferPreviousModelView * vec4(scene + cameraPosition - previousCameraPosition, 1.0)).xyz;
-        vec2 hs = floor(viewSize * 0.5), q = pp.xy * hs - 0.5, f = fract(q);
-        ivec2 b = ivec2(floor(q));
-        float ws = 0.0;
-        float slope = 0.04 + 0.10 * (1.0 - abs(dot(vN, normalize(view))));
-        for (int i = 0; i < 4; i++) {
-            ivec2 o = ivec2(i & 1, i >> 1), c = clamp(b + o, ivec2(0), ivec2(hs) - 1);
-            vec2 m = texelFetch(colortex8, c, 0).xy;
-            float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
-            w *= abs(m.x + pv.z) < slope * -pv.z + 0.05 ? 1.0 : 0.0;
-            old += texelFetch(colortex6, c, 0) * w; hist += m.y * w; ws += w;
-        }
-        if (ws > 0.01) { old /= ws; hist /= ws; } else hist = 0.0;
-        if (any(isnan(old))) { old = vec4(0.0); hist = 0.0; }
-    }
-#endif
     hist = min(hist + 1.0, 40.0);
     outGI = mix(old, cur, 1.0 / hist);
     outMeta.y = hist;
