@@ -2,7 +2,7 @@
 import numpy as np
 
 T = {n: k for k, n in enumerate("""grass_top grass_side dirt stone sand log log_top leaves planks glass water cobble torch glowstone tallgrass flower
- iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass slime honey copper splash gravel ore_coal ore_iron ore_gold ore_redstone ore_diamond ore_lapis ore_emerald polished quartz amethyst lapis coal raw_iron""".split())}
+ iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass slime honey copper splash gravel ore_coal ore_iron ore_gold ore_redstone ore_diamond ore_lapis ore_emerald cluster polished quartz amethyst lapis coal raw_iron""".split())}
 
 def atlas():
     rng = np.random.default_rng(3)
@@ -60,6 +60,11 @@ def atlas():
         for _ in range(7):
             y, x = r2.integers(2, 12, 2); o[y:y+2, x:x+3, :3] = np.array(c) * r2.uniform(.8, 1.15); o[y+2, x:x+2, :3] = np.array(c) * .7
         put("ore_" + n, np.clip(o, 0, 1))
+    cl = np.zeros((16, 16, 4))
+    for x0, h0, w0 in ((7, 13, 3), (3, 8, 2), (11, 9, 2)):
+        for dy in range(h0):
+            ww = max(1, int(round(w0 * min(1, (h0 - dy) / 4)))); cl[15-dy, x0:x0+ww] = (.62 + .03 * (dy % 5), .42 + .03 * (dy % 4), .86, 1)
+    put("cluster", np.clip(cl, 0, 1))
     for n, c in (("polished", (.54, .54, .55)), ("quartz", (.92, .90, .87))): o = noisy(c, .05); o[0] = o[:, 0] = (*np.minimum(np.array(c) * 1.1, 1), 1); o[-1] = o[:, -1] = (*(np.array(c) * .8), 1); put(n, o)
     dr = np.zeros((16, 16, 4)); dr[9:11, 5] = dr[7, 8] = dr[10, 10] = (.12, .25, .85, 1); put("splash", dr)
     ob = noisy((.06, .04, .10), .4); ob[rng.random((16, 16)) > .82] = (.24, .14, .36, 1); put("obsidian", ob)
@@ -81,7 +86,7 @@ BL = [None,
   ("slime", 38, "slime", "slime", 4, 0), ("honey", 39, "honey", "honey", 4, 0), ("copper", 82, "copper", "copper", 0, 0),
   ("amethyst", 85, "amethyst", "amethyst", 0, 0), ("lapis", 83, "lapis", "lapis", 0, 0), ("coal", 86, "coal", "coal", 0, 0), ("raw_iron", 86, "raw_iron", "raw_iron", 0, 0), ("gravel", 44, "gravel", "gravel", 0, 0),
   *[("ore_" + n, i, "ore_" + n, "ore_" + n, 0, 0) for n, i in (("coal", 137), ("iron", 136), ("gold", 134), ("redstone", 130), ("diamond", 131), ("lapis", 133), ("emerald", 132))],
-  ("polished", 79, "polished", "polished", 0, 0), ("quartz", 79, "quartz", "quartz", 0, 0)]
+  ("polished", 79, "polished", "polished", 0, 0), ("quartz", 79, "quartz", "quartz", 0, 0), ("cluster", 116, "cluster", "cluster", 2, 5)]
 N = {b[0]: k for k, b in enumerate(BL) if b}
 kind = np.array([9] + [b[4] for b in BL[1:]]); opaque = kind == 0
 
@@ -172,6 +177,8 @@ def lab():
     w[60:84, 29:31, 132:150] = N["stone"]; w[60:84, 31:36, 140] = N["stone"]
     for k, n in enumerate(("coal", "iron", "gold", "redstone", "diamond", "lapis", "emerald")): w[61+k*3:63+k*3, 32+k%2:34+k%2, 140] = N["ore_" + n]
     for k, n in enumerate(("polished", "quartz", "coal", "lapis", "redstone", "raw_iron")): w[61+k*4:63+k*4, 31:33, 144] = N[n]
+    for k, n in enumerate(("obsidian", "diamond", "lapis", "emerald", "gold", "iron", "netherite", "coal", "amethyst", "copper")): w[20+k*3:23+k*3, 40:43, 60] = N[n]
+    w[44:47, 43, 60] = N["cluster"]; w[100:110, 33, 143] = 0; w[103:106, 33, 144] = N["cluster"]
     w[40:48, 30, 40:48] = N["iron"]; w[40:48, 31:35, 47] = N["iron"]; w[47, 31:34, 43:48] = N["iron"]; w[42:44, 31, 43:45] = N["iron"]; w[46, 31, 41] = N["iron"]; w[43:45, 30, 55:60] = N["iron"]
     w[40:44, 31, 52:56] = N["iron"]; w[43:46, 32:34, 55] = N["iron"]; w[42, 32, 53] = N["ice"]; w[41, 32, 52] = N["ice"]
     return w

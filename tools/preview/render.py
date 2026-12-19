@@ -322,6 +322,7 @@ SCENES = {
     "ground": dict(cam=(30.5, 33.4, 110), look=(180, 18), time=3000, world="lab"), "ground_mix": dict(cam=(31, 34.6, 125.5), look=(180, 28), time=3000, world="lab"), "ground_close": dict(cam=(27, 32.4, 115), look=(160, 40), time=2600, world="lab"), "crafted": dict(cam=(54, 32.8, 114.5), look=(180, 4), time=3000, world="lab"),
     "grass_close": dict(cam=(48, 32.5, 122), look=(120, 32), time=2600, world="lab"), "cliff": dict(cam=(150, 78, 150), look=(150, 2), time=4000),
     "ores": dict(cam=(67, 33.4, 146.2), look=(180, 4), time=3000, world="lab"), "ores2": dict(cam=(77, 33.8, 146.6), look=(172, 6), time=3000, world="lab"), "ore_close": dict(cam=(69.5, 33.4, 142.6), look=(180, 2), time=3000, world="lab"), "minerals3": dict(cam=(72, 33.2, 149.2), look=(180, 10), time=3000, world="lab"),
+    "wallrow": dict(cam=(35, 42.2, 78), look=(180, -2), time=3800, world="lab"), "wallrow_l": dict(cam=(26, 42, 67.5), look=(185, -2), time=3800, world="lab"), "wallrow_r": dict(cam=(43.5, 42.6, 66.5), look=(176, -2), time=3800, world="lab"), "floor": dict(cam=(31, 32.8, 118), look=(200, 8), time=3000, world="lab"), "cluster": dict(cam=(105.2, 33.9, 147.2), look=(180, 6), time=3800, world="lab"),
     "gems": dict(cam=(85, 32.8, 83.4), look=(180, 4), time=3500, world="lab"),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
