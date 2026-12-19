@@ -268,7 +268,8 @@ void main() {
     float cut = max(alphaTestRef, 0.1);
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
     // a discard would also end the helper pixels beyond the edge, and with them the derivatives used further down
-    bool solidGround = (isGround(bid) || isCrafted(bid)) && !(bid == ID_GRASS && abs(tint.r - tint.g) > 0.02 && abs(nrm.y) < 0.5);
+    int matId = materialOf(bid);
+    bool solidGround = (isGround(matId) || isCrafted(matId) || isOre(matId)) && !(bid == ID_GRASS && abs(tint.r - tint.g) > 0.02 && abs(nrm.y) < 0.5);
     if (c.a < cut && !solidGround) discard;
 #else
     if (c.a < cut) discard;
@@ -353,8 +354,8 @@ void main() {
     }
 #endif
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
-    bool crafted = isCrafted(bid);
-    if ((crafted || isGround(bid)) && sprite.z > 0.0
+    bool crafted = isCrafted(matId), ore = isOre(matId);
+    if ((crafted || ore || isGround(matId)) && sprite.z > 0.0
 #ifdef LABPBR
         && sp.r + sp.g + sp.b <= 0.001
 #endif
@@ -364,22 +365,31 @@ void main() {
         vec3 mT = crafted ? normalize(tangent.xyz) : abs(gN.x) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
         vec3 mB = crafted ? cross(mT, gN) : top ? vec3(0.0, 0.0, 1.0) : vec3(0.0, -1.0, 0.0);
         vec2 q = vec2(dot(wp, mT), dot(wp, mB));
-        float px = solidGround ? max(length(dFdx(q)), length(dFdy(q))) : length(scenePos) * 1.4 / viewHeight, hgt;
-        int id = bid; vec2 sm = sprite.xy, sh = sprite.zw; vec3 tn = tint.rgb;
+        float px = solidGround ? max(length(dFdx(q)), length(dFdy(q))) : length(scenePos) * 1.4 / viewHeight, hgt = 0.0;
+        int id = matId; vec2 sm = sprite.xy, sh = sprite.zw; vec3 tn = tint.rgb;
 #ifdef EDGE_BLEND
         int nid = 0; vec4 spr = vec4(0.0);
-        if (!crafted && !fringe && blendBlock(scenePos, gN, q, mT, mB, ditherT(gl_FragCoord.xy), px, nid, spr)) {
+        if (!crafted && !ore && !fringe && !isPart(bid) && blendBlock(scenePos, gN, q, mT, mB, ditherT(gl_FragCoord.xy), px, nid, spr)) {
             vec2 tb = unpack8(spr.w); float own = max(tint.r, max(tint.g, tint.b));
             float shade = abs(tint.r - tint.g) > 0.02 ? min(own / 0.72, 1.0) : own;        // keep the baked occlusion
             id = nid; sm = spr.xy; sh = vec2(tb.y * 255.0) / vec2(textureSize(gtexture, 0)); tn = vec3(unpack8(spr.z), tb.x) * shade;
         }
 #endif
-        vec2 wr = (textureLod(noisetex, q * 0.9, 0.0).ra - 0.5) * (crafted ? (id == ID_LOG ? 1.0 : 0.35) : 2.4);      // bends the pixel grid
-        vec2 fq = crafted ? (uv - sm) / sh * 0.5 + 0.5 : q;
-        vec3 lt = toLinear(tn), mean = toLinear(textureLod(gtexture, sm, 4.0).rgb), tx = smoothSprite(sm, sh, fq, wr, px), m = mean;
+        vec2 wr = (textureLod(noisetex, q * 0.9, 0.0).ra - 0.5) * (crafted ? (id == ID_LOG || isMineral(id) ? 1.6 : 0.35) : 2.4);      // bends the pixel grid
+        vec2 fq = (uv - sprite.xy) / sprite.zw;
+        if (crafted && (id == ID_FRAMED || isMineral(id))) fq = mix(fq, sign(fq) * 1.5 - fq, step(0.75, abs(fq)));       // no bevelled frame
+        fq = crafted || ore ? fq * 0.5 + 0.5 : q;
+        vec3 lt = toLinear(tn), mean = toLinear(textureLod(gtexture, sm, spriteLod(sh)).rgb), tx = smoothSprite(sm, sh, fq, wr, px), m = mean;
         if (crafted) craftedMaterial(id, tx, mean, q, id == ID_LOG && sprite.z > 0.0 && abs(dot(gN, vec3(0.0, 1.0, 0.0))) > 0.5, px, m, hgt, smoothness);
-        else terrainMaterial(id, tx, mean, q, top && gN.y > 0.0, px, m, hgt, smoothness);
-        alb = m * lt; f0 = 0.035; sss = id == ID_SNOW ? 0.45 : id == ID_GRASS && top ? 0.18 : 0.0;
+        else if (!ore) terrainMaterial(id, tx, mean, q, top && gN.y > 0.0, px, m, hgt, smoothness);
+        if (id != ID_FRAMED) f0 = 0.035;
+        if (ore) {      // the rim of an ore sprite shows the rock it sits in
+            vec2 k = sh * 0.94;
+            vec3 host = 0.25 * (textureLod(gtexture, sm + k, 0.0).rgb + textureLod(gtexture, sm - k, 0.0).rgb + textureLod(gtexture, sm + vec2(k.x, -k.y), 0.0).rgb + textureLod(gtexture, sm + vec2(-k.x, k.y), 0.0).rgb);
+            oreMaterial(id, tx, toLinear(host), q, px, m, hgt, smoothness, f0, emission);
+        }
+        if (id == 102) emission = 0.16 * smoothstep(0.10, 0.45, tx.r);       // glow without the pixels of the sprite
+        alb = m * lt; sss = id == ID_SNOW ? 0.45 : id == ID_GRASS && top ? 0.18 : 0.0;
         // bump from screen-space derivatives of the height
         vec3 sx = dFdx(scenePos), sy = dFdy(scenePos), r1 = cross(sy, gN), r2 = cross(gN, sx);
         float det = dot(sx, r1);

@@ -51,7 +51,7 @@ void main() {
                 uint id = uint(clamp(bid, 0, 255));
                 if (bid == 0) id = 1u;                               // opaque
                 else if (isPlant(bid)) id = 0u;
-                else if (bid == ID_METAL_THIN) id = uint(ID_PARTIAL);
+                else if (bid == ID_METAL_THIN || isPart(bid)) id = uint(ID_PARTIAL);
                 else if ((bid >= 70 && bid < 99) || bid >= 130) id = uint(voxelKind(bid));
                 if (id != 0u) {
                     imageStore(voxelImg, iv, uvec4(id, 0u, 0u, 0u));

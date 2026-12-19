@@ -8,7 +8,10 @@ uniform sampler3D spriteTop, spriteSide;
 #endif
 
 bool isGround(int id) { return (id >= ID_STONE && id <= ID_NETHER) || id == ID_SAND || id == ID_SNOW; }
-bool isCrafted(int id) { return id == ID_LOG || id == ID_WOOD || id == ID_MASONRY; }
+bool isOre(int id) { return id >= ID_ORE && id <= 139 && id != 138; }
+bool isMineral(int id) { return id == ID_LAPIS || id == ID_MINERAL || id == 102 || id == 138; }
+bool isCrafted(int id) { return id == ID_LOG || id == ID_WOOD || id == ID_MASONRY || id == ID_FRAMED || isMineral(id); }
+float spriteLod(vec2 halfSize) { vec2 n = halfSize * vec2(textureSize(gtexture, 0)) * 2.0; return log2(max(min(n.x, n.y), 1.0)); }     // one texel covers the sprite
 
 // Sprite without visible pixels: bilinear between texels, wrapped at the border. q: position on the face in blocks
 vec3 smoothSprite(vec2 mid, vec2 halfSize, vec2 q, vec2 warp, float px) {
@@ -25,6 +28,7 @@ vec3 smoothSprite(vec2 mid, vec2 halfSize, vec2 q, vec2 warp, float px) {
                  mix(texelFetch(gtexture, b + ivec2(i0.x, i1.y), 0).rgb, texelFetch(gtexture, b + i1, 0).rgb, f.x), f.y);
     return toLinear(c);
 }
+vec4 detail(vec2 p, float w) { return w > 0.0 ? mix(vec4(0.5), textureLod(noisetex, p, 0.0), w) : vec4(0.5); }
 // cells of pebbles / cobbles. x: distance to the gap, y: random value of the stone
 vec3 stones(vec2 p) {
     vec2 c = floor(p), id = c, o = vec2(0.0); float d1 = 9.0, d2 = 9.0;
@@ -38,9 +42,9 @@ vec3 stones(vec2 p) {
 // tex: smoothed sprite, mean: its average. h: height in blocks for the normal
 void terrainMaterial(int id, vec3 tex, vec3 mean, vec2 q, bool top, float px, inout vec3 alb, out float h, inout float smoothness) {
     float fine = 1.0 - smoothstep(0.003, 0.016, px), mid = 1.0 - smoothstep(0.015, 0.080, px);
-    vec4 L = textureLod(noisetex, q / 13.0, 0.0), M = textureLod(noisetex, q / 1.9, 0.0), F = textureLod(noisetex, q * 1.9, 0.0);
-    M = mix(vec4(0.5), M, mid); F = mix(vec4(0.5), F, fine);
-    float grain = (textureLod(noisetex, q * 3.1, 0.0).b - 0.5) * fine;
+    // detail smaller than a pixel is not even looked up
+    vec4 L = textureLod(noisetex, q / 13.0, 0.0), M = detail(q / 1.9, mid), F = detail(q * 1.9, fine);
+    float grain = fine > 0.0 ? (textureLod(noisetex, q * 3.1, 0.0).b - 0.5) * fine : 0.0;
     vec3 rel = clamp(tex / max(mean, vec3(0.01)), 0.3, 2.2);
     float rl = luma(rel);
     h = 0.0;
@@ -54,7 +58,8 @@ void terrainMaterial(int id, vec3 tex, vec3 mean, vec2 q, bool top, float px, in
         smoothness = 0.16 + 0.16 * F.r;
     } else if (id == ID_GRASS && top) {             // blades in tufts, drier patches
         vec2 w = (M.rg - 0.5) * 0.5;
-        float a = textureLod(noisetex, rot(0.5) * (q + w * 0.22) * vec2(11.0, 2.3), 0.0).r, b = textureLod(noisetex, rot(-0.7) * (q - w * 0.22) * vec2(9.4, 2.1) + 0.37, 0.0).r;
+        float a = 0.59, b = 0.59;
+        if (fine > 0.0) { a = textureLod(noisetex, rot(0.5) * (q + w * 0.22) * vec2(11.0, 2.3), 0.0).r; b = textureLod(noisetex, rot(-0.7) * (q - w * 0.22) * vec2(9.4, 2.1) + 0.37, 0.0).r; }
         float bl = mix(0.5, max(a, b) * 0.85, fine);
         float tuft = M.r * 0.6 + M.g * 0.4;
         alb = mean * mix(vec3(1.0), rel, 0.22) * (0.30 + 0.80 * bl + 0.46 * tuft);
@@ -81,18 +86,36 @@ void terrainMaterial(int id, vec3 tex, vec3 mean, vec2 q, bool top, float px, in
         smoothness = 0.30 + 0.45 * step(0.475, grain);
     } else if (id == ID_GRAVEL || id == ID_COBBLE) {
         bool big = id == ID_COBBLE;
-        vec3 s = stones(q * (big ? 2.7 : 7.5) + (M.rg - 0.5) * (big ? 0.35 : 0.2));
-        float v = big ? mid : 1.0 - smoothstep(0.008, 0.030, px), gap = mix(1.0, smoothstep(0.02, big ? 0.16 : 0.22, s.x), v);
+        float v = big ? mid : 1.0 - smoothstep(0.008, 0.030, px);
+        vec3 s = v > 0.0 ? stones(q * (big ? 2.7 : 7.5) + (M.rg - 0.5) * (big ? 0.35 : 0.2)) : vec3(0.5);
+        float gap = mix(1.0, smoothstep(0.02, big ? 0.16 : 0.22, s.x), v);
         vec3 hue = mix(vec3(1.10, 1.0, 0.90), vec3(0.92, 0.98, 1.06), fract(s.y * 7.3));
         alb = mean * mix(vec3(1.0), rel, 0.18) * mix(1.0, 0.68 + 0.62 * s.y, v) * mix(vec3(1.0), hue, v) * mix(0.30, 1.04, gap) * (0.80 + 0.40 * F.r) * (1.0 + grain * 0.12);
         h = sqrt(gap) * (big ? 0.085 : 0.034) * v + F.r * 0.010 + M.r * 0.012;
         smoothness = 0.14 + 0.18 * gap * s.y;
     }
 }
+// Ores: the rock around them continues the neighbouring stone, the mineral stands out of it as broken crystals
+void oreMaterial(int id, vec3 tex, vec3 host, vec2 q, float px, inout vec3 alb, out float h, inout float smoothness, inout float f0, inout float emission) {
+    vec3 rock; float rs = 0.2, rh;
+    terrainMaterial(id == 139 || host.r > host.g * 1.8 ? ID_NETHER : ID_STONE, host, host, q, false, px, rock, rh, rs);
+    vec3 a = toSrgb(tex), b = toSrgb(host);
+    float m = smoothstep(0.10, 0.20, length(a - b) + abs(luma(a) - luma(b)) * 0.5), mid = 1.0 - smoothstep(0.012, 0.060, px);
+    vec3 s = m > 0.0 && mid > 0.0 ? stones(q * 8.5) : vec3(0.5);          // only where there is ore
+    float cut = mix(1.0, smoothstep(0.0, 0.10, s.x), mid), tilt = mix(0.5, s.y, mid);
+    vec3 ore = mix(tex, tex / max(luma(tex), 0.02) * luma(tex), 0.5) * (0.62 + 0.75 * tilt) * mix(0.55, 1.0, cut);
+    bool metal = id == 134 || id == 135, gem = id <= 133, coal = id == 137;
+    if (coal) ore *= 0.55;
+    alb = mix(rock * mix(1.0, 0.62, smoothstep(0.02, 0.10, length(a - b)) * (1.0 - m)), ore, m);      // shaded rim where the rock ends
+    h = mix(rh, rh + 0.030 + tilt * 0.020 * mid, m) + cut * 0.006 * m;
+    smoothness = mix(rs, gem ? 0.80 + 0.14 * tilt : metal ? 0.62 + 0.14 * tilt : coal ? 0.46 + 0.20 * tilt : 0.40 + 0.12 * tilt, m);
+    f0 = m > 0.5 ? (metal ? 1.0 : gem ? 0.10 : 0.05) : 0.035;
+    emission *= m;
+}
 // Wood and masonry keep their own layout and gain fibres, pores and relief. q.x runs along the sprite's u axis
 void craftedMaterial(int id, vec3 tex, vec3 mean, vec2 q, bool ends, float px, inout vec3 alb, out float h, inout float smoothness) {
     float fine = 1.0 - smoothstep(0.003, 0.016, px), mid = 1.0 - smoothstep(0.015, 0.080, px);
-    vec4 M = mix(vec4(0.5), textureLod(noisetex, q / 1.9, 0.0), mid), F = mix(vec4(0.5), textureLod(noisetex, q * 1.9, 0.0), fine);
+    vec4 M = detail(q / 1.9, mid), F = detail(q * 1.9, fine);
     float L = textureLod(noisetex, q / 11.0, 0.0).r, rl = luma(tex) / max(luma(mean), 0.01);
     alb = tex;
     if (id == ID_LOG && !ends) {            // bark: deep vertical furrows
@@ -108,6 +131,18 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec2 q, bool ends, float px, i
         alb = mix(mean, tex, 0.85) * (0.72 + 0.56 * fib) * (0.90 + 0.20 * L);
         h = fib * 0.006 + min(rl, 1.1) * 0.022;
         smoothness = 0.30 + 0.16 * fib;
+    } else if (id == ID_FRAMED) {           // polished stone: speckles and soft veins under a flat, glossy face
+        float vein = smoothstep(0.05, 0.0, abs(M.a - 0.5 + (F.r - 0.5) * 0.12)) * smoothstep(0.40, 0.65, L) * mid;
+        alb = mix(mean, tex, 0.65) * (0.86 + 0.20 * M.r + 0.10 * F.a) * (1.0 + (F.g - 0.5) * 0.22) * (1.0 + 0.16 * vein);
+        h = F.r * 0.0006;
+        smoothness = 0.84 + 0.06 * M.r;
+    } else if (isMineral(id)) {             // solid blocks of mineral: fractured chunks
+        vec3 s = mid > 0.0 ? stones(q * 3.6 + (M.rg - 0.5) * 0.5) : vec3(0.5);
+        float cut = mix(1.0, smoothstep(0.0, 0.07, s.x), mid), t = mix(0.5, s.y, mid), coal = 1.0 - smoothstep(0.02, 0.06, luma(mean));
+        alb = mix(mean, tex, 0.60) * (0.70 + 0.55 * t) * mix(0.50, 1.0, cut) * (0.82 + 0.36 * F.r);
+        if (id == ID_LAPIS) alb = mix(alb, vec3(0.62, 0.44, 0.14), smoothstep(0.78, 0.90, F.a) * 0.55);       // pyrite
+        h = cut * 0.020 + t * 0.030 + F.r * 0.008;
+        smoothness = (mix(0.28, 0.50, coal) + 0.14 * t) * (0.3 + 0.7 * cut);
     } else {                                // bricks, dressed stone, concrete
         float pore = smoothstep(0.30, 0.20, F.g);
         alb = mix(mean, tex, 0.92) * (0.78 + 0.26 * M.r + 0.18 * F.r) * (0.90 + 0.20 * L) * (1.0 - 0.35 * pore);

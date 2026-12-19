@@ -30,13 +30,22 @@ add(52, [f"{t}:half=lower" for t in tall]); add(53, [f"{t}:half=upper" for t in 
 add(54, "vine weeping_vines weeping_vines_plant twisting_vines twisting_vines_plant hanging_roots spore_blossom pale_hanging_moss mangrove_propagule")
 # blocks that must not stop light in the voxel grid
 add(35, "tinted_glass")
-partial = "lever tripwire tripwire_hook rail powered_rail detector_rail activator_rail ladder cobweb scaffolding flower_pot lily_pad big_dripleaf moss_carpet pale_moss_carpet snow bamboo bamboo_sapling bubble_column cactus cake redstone_wire repeater comparator brewing_stand pointed_dripstone sea_pickle turtle_egg end_rod barrier light chorus_plant decorated_pot cobblestone_wall mossy_cobblestone_wall stone_brick_wall brick_wall".split()
+partial = "lever tripwire tripwire_hook rail powered_rail detector_rail activator_rail ladder cobweb scaffolding flower_pot lily_pad big_dripleaf moss_carpet pale_moss_carpet snow bamboo bamboo_sapling bubble_column cactus cake redstone_wire repeater comparator brewing_stand pointed_dripstone sea_pickle turtle_egg end_rod barrier light chorus_plant decorated_pot".split()
 for p in ("sea_pickle", "end_rod", "snow"): partial.remove(p)
 add(60, partial)
 for w in WOODS:
-    add(60, [f"{w}_{s}" for s in "fence fence_gate door trapdoor sign wall_sign hanging_sign wall_hanging_sign pressure_plate button slab:type=bottom slab:type=top stairs".split()])
-add(60, [f"{s}_{k}" for s in "stone smooth_stone cobblestone mossy_cobblestone stone_brick mossy_stone_brick brick sandstone red_sandstone quartz smooth_quartz purpur nether_brick blackstone polished_blackstone deepslate_brick deepslate_tile cobbled_deepslate polished_deepslate andesite granite diorite tuff mud_brick prismarine".split()
-         for k in ("stairs", "slab:type=bottom", "slab:type=top")])
+    add(60, [f"{w}_{s}" for s in "door trapdoor sign wall_sign hanging_sign wall_hanging_sign".split()])
+    add(92, [f"{w}_{s}" for s in "fence fence_gate pressure_plate button slab:type=bottom slab:type=top stairs".split()]); add(78, [f"{w}_slab:type=double"])
+# stairs, slabs and walls look like the block they are cut from but do not fill their cell
+CUT = ("stairs", "slab:type=bottom", "slab:type=top")
+for part, full, walls, names in ((89, 41, "blackstone andesite granite diorite tuff", "stone blackstone andesite granite diorite tuff"),
+    (90, 45, "cobblestone mossy_cobblestone cobbled_deepslate", "cobblestone mossy_cobblestone cobbled_deepslate"),
+    (91, 88, "stone_brick mossy_stone_brick brick sandstone red_sandstone nether_brick red_nether_brick deepslate_brick deepslate_tile mud_brick prismarine end_stone_brick polished_blackstone_brick tuff_brick",
+     "stone_brick mossy_stone_brick brick sandstone red_sandstone smooth_sandstone smooth_red_sandstone nether_brick red_nether_brick deepslate_brick deepslate_tile mud_brick prismarine prismarine_brick end_stone_brick polished_blackstone_brick tuff_brick"),
+    (93, 79, "polished_blackstone polished_deepslate polished_tuff", "smooth_stone quartz polished_blackstone polished_deepslate polished_andesite polished_granite polished_diorite polished_tuff")):
+    add(part, [f"{s}_{k}" for s in names.split() for k in CUT if (s, k) != ("smooth_stone", "stairs")] + [f"{s}_wall" for s in walls.split()])
+    add(full, [f"{s}_slab:type=double" for s in names.split()])
+add(60, [f"{s}_{k}" for s in ("smooth_quartz", "purpur", "dark_prismarine") for k in CUT] + ["nether_brick_fence"])
 add(60, [f"{d}_carpet" for d in DYES] + [f"{d}_bed" for d in DYES] + [f"{d}_banner" for d in DYES])
 add(70, "iron_block netherite_block")
 add(87, "iron_bars chain iron_chain iron_door iron_trapdoor hopper lightning_rod heavy_core bell heavy_weighted_pressure_plate light_weighted_pressure_plate")
@@ -73,7 +82,7 @@ add(121, "sea_pickle:waterlogged=true firefly_bush")
 ores = "redstone diamond emerald lapis gold copper iron".split()
 add(130, ["redstone_ore", "deepslate_redstone_ore"])
 for k, o in enumerate(ores[1:]): add(131 + k, [f"{o}_ore", f"deepslate_{o}_ore"])
-add(135, "nether_gold_ore"); add(138, "ancient_debris")
+add(134, "nether_gold_ore"); add(138, "ancient_debris"); add(137, "coal_ore deepslate_coal_ore"); add(139, "nether_quartz_ore")
 
 def main():
     seen = {}

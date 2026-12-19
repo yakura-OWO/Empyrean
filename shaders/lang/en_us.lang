@@ -104,6 +104,6 @@ option.METAL_WORN.comment=Dull stains and fine scratches.
 option.METAL_PLATES=Riveted Plates
 option.METAL_PLATES.comment=Plates of 2x2 blocks with seams and rivets.
 option.REALISTIC_MATERIALS=Realistic Materials
-option.REALISTIC_MATERIALS.comment=Replaces pixelated stone, soil, sand, grass, wood and bricks by detailed materials. Keeps the colours of your resource pack.
+option.REALISTIC_MATERIALS.comment=Replaces pixelated stone, ores, soil, sand, grass, wood and bricks, including stairs and slabs, by detailed materials. Keeps the colours of your resource pack.
 option.EDGE_BLEND=Blend Block Edges
 option.EDGE_BLEND.comment=Neighbouring ground blocks such as sand and grass grow into each other. Needs Realistic Materials, Colored Light and Voxel Reflections.

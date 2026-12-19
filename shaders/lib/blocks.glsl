@@ -40,7 +40,13 @@
 #define ID_MINERAL 86        // coal and raw ore blocks: plain rock
 #define ID_METAL_THIN 87     // bars, chains, hoppers: metal that does not fill its block
 #define ID_MASONRY 88        // bricks, concrete: smooth but not polished
+#define ID_STONE_PART 89     // 89..93: stairs, slabs, walls of stone, cobble, masonry, wood, polished stone
+#define ID_COBBLE_PART 90
+#define ID_MASONRY_PART 91
+#define ID_WOOD_PART 92
+#define ID_FRAMED_PART 93
 #define ID_END_PORTAL 99
+#define ID_ORE 130           // 130..139: redstone diamond emerald lapis gold copper iron coal debris quartz
 #define ID_EMISSIVE 100      // >= 100 emits light
 // opaque cubes inside the voxel grid (below ID_WATER): what a second bounce should look like
 #define VX_PLAIN 1
@@ -110,6 +116,10 @@ vec3 spriteGrain(vec3 c, vec3 mean, float k) { return mix(vec3(1.0), clamp(c / m
 #define METAL_DIFFUSE 0.26      // brushed metal scatters part of the light instead of mirroring it
 // drawn as one continuous piece of material instead of a repeated sprite
 bool isSeamless(int id) { return id == ID_IRON || id == ID_GOLD || id == ID_COPPER_PLAIN || id == ID_OBSIDIAN || isGem(id); }
+bool isPart(int id) { return id >= ID_STONE_PART && id <= ID_FRAMED_PART; }
+int materialOf(int id) {       // cut shapes use the material of their block
+    return id == ID_STONE_PART ? ID_STONE : id == ID_COBBLE_PART ? ID_COBBLE : id == ID_MASONRY_PART ? ID_MASONRY : id == ID_WOOD_PART ? ID_WOOD : id == ID_FRAMED_PART ? ID_FRAMED : id;
+}
 int voxelKind(int id) {
     if (id == ID_SAND) return VX_SAND;
     if (id == ID_SNOW) return VX_SNOW;
@@ -125,7 +135,8 @@ int voxelKind(int id) {
 bool isPlant(int id) { return id >= ID_PLANT && id <= ID_VINE; }
 
 // procedural material parameters for vanilla textures
-void builtinMaterial(int id, vec3 alb, inout float smoothness, inout float f0, inout float emission, inout float sss) {
+void builtinMaterial(int bid, vec3 alb, inout float smoothness, inout float f0, inout float emission, inout float sss) {
+    int id = materialOf(bid);
     float l = luma(alb), mx = max(alb.r, max(alb.g, alb.b)), mn = min(alb.r, min(alb.g, alb.b));
     float satu = mx > 0.0 ? (mx - mn) / mx : 0.0;
     if (id == ID_LEAVES)        { sss = 0.75; smoothness = 0.36; f0 = 0.035; }
@@ -144,7 +155,8 @@ void builtinMaterial(int id, vec3 alb, inout float smoothness, inout float f0, i
     else if (id == ID_WOOD)     { smoothness = 0.36 + 0.1 * l; }
     else if (id == ID_ICE)      { smoothness = 1.0; f0 = ICE_F0; sss = 0.35; }
     else if (id >= ID_EMISSIVE) {
-        if (id >= 130)                  emission = smoothstep(0.35, 0.65, satu) * smoothstep(0.15, 0.5, mx) * 0.30;   // ores
+        if (id == 136 || id == 137 || id >= 138) emission = 0.0;      // iron, coal, debris, quartz do not glow
+        else if (id >= 130)             emission = smoothstep(0.35, 0.65, satu) * smoothstep(0.15, 0.5, mx) * 0.30;   // ores
         else if (id == 105)             emission = 0.55 + 0.45 * l;
         else if (id == 107)             emission = 0.9;
         else if (id == 106)             emission = smoothstep(0.30, 0.85, alb.r) * smoothstep(0.2, 0.6, satu) * 0.6;
