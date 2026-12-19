@@ -87,6 +87,8 @@ uniform float alphaTestRef;
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
 #include "/lib/voxel.glsl"
 #include "/lib/terrain.glsl"
+#else
+float footprint(vec2 q) { return max(length(dFdx(q)), length(dFdy(q))); }
 #endif
 #if defined GB_TERRAIN && defined CONNECTED_BLOCKS && defined COLORED_LIGHT
 #define SEAMLESS
@@ -122,61 +124,61 @@ vec3 portalStars(vec3 V) {
 
 #if (defined GB_TERRAIN || defined GB_HAND || defined GB_ENTITY) && defined CONNECTED_BLOCKS
 #define MATERIALS
-// brightness of randomly oriented crystal facets around p
-float facet(vec3 p, vec3 V, vec3 L, out float spark) {
-    vec3 b = floor(p - 0.5), id = b; float best = 9.0;
+// One cell of a fractured solid around p. Returns its random direction. o: from p to its centre, edge: distance to the next cell
+vec3 shard(vec3 p, out vec3 o, out float edge) {
+    vec3 b = floor(p - 0.5), id = b; float d1 = 9.0, d2 = 9.0;
     for (int i = 0; i < 8; i++) {
         vec3 c = b + vec3(i & 1, (i >> 1) & 1, i >> 2), d = c + 0.2 + hash33(c + 17.0) * 0.6 - p;
-        float l = dot(d, d);
-        if (l < best) { best = l; id = c; }
+        float l = length(d);
+        if (l < d1) { d2 = d1; d1 = l; id = c; o = d; } else d2 = min(d2, l);
     }
-    vec3 n = normalize(hash33(id + 5.0) - 0.5);
+    edge = d2 - d1;
+    return normalize(hash33(id + 5.0) - 0.5);
+}
+float facet(vec3 p, vec3 V, vec3 L, out float spark) {
+    vec3 o; float e; vec3 n = shard(p, o, e);
     spark = pow(abs(dot(n, normalize(V + L))), 24.0);
     return abs(dot(n, V)) * 0.6 + abs(dot(n, L)) * 0.4;
 }
-// Stackable metal finishes. q: position on the face in blocks. Returns a colour factor, bends n (tangent space), sets the gloss
-float metalFinish(vec2 q, float vis, inout vec2 n, inout float smoothness) {
-    float k = 1.0;
-#ifdef METAL_HAMMERED       // shallow round dents
-    vec2 p = q * 4.5 + (textureLod(noisetex, q / 7.0, 0.0).rg - 0.5) * 1.2, c = floor(p), o = vec2(0.0); float d1 = 9.0, d2 = 9.0;
-    for (int i = 0; i < 9; i++) {
-        vec2 m = c + vec2(i % 3 - 1, i / 3 - 1), r = m + 0.2 + 0.6 * vec2(hash12(m + 3.7), hash12(m + 41.3)) - p;
-        float l = dot(r, r);
-        if (l < d1) { d2 = d1; d1 = l; o = r; } else d2 = min(d2, l);
+// Cut crystal: broken surface planes, then facets flashing at three depths inside
+void crystalMaterial(vec3 mean, vec3 wp, vec3 size, vec3 gN, vec3 V, vec3 r, vec3 L, float near1, float tilt, inout vec3 alb, inout vec3 N, inout float smoothness) {
+    vec3 o; float e, s, sp = 0.0, b = 0.5;
+    vec3 n = shard(wp * size * 1.35, o, e), deep = pow(mean, vec3(1.45));
+    N = normalize(gN + (n - gN * dot(n, gN)) * tilt);
+    if (near1 > 0.0) {
+        b  = facet((wp + r * 0.10) * size * 2.3, V, L, s) * 0.46;        sp += s;
+        b += facet((wp + r * 0.45) * size * 2.9 + 9.0, V, L, s) * 0.32;  sp += s * 0.7;
+        b += facet((wp + r * 0.95) * size * 3.7 + 31.0, V, L, s) * 0.22; sp += s * 0.4;
+        b = mix(0.5, b, near1);
     }
-    float rim = smoothstep(0.0, 0.22, sqrt(d2) - sqrt(d1));
-    n += o * 0.22 * rim * vis;
-    k *= mix(1.0, 0.86 + 0.16 * rim, vis);
-#endif
-#ifdef METAL_BRUSHED        // long fine grooves that smear reflections across the grain
-    float a = textureLod(noisetex, vec2(q.x * 0.045, q.y * 1.37), 0.0).g, b = textureLod(noisetex, vec2(q.x * 0.10 + 0.3, q.y * 3.1), 0.0).r;
-    float g = (a - 0.5) * 0.6 + (b - 0.47) * 0.6;
-    n.y += g * 0.12 * vis;
-    smoothness = min(smoothness, 0.84) - 0.03 + g * 0.10;
-    k *= 1.0 + g * 0.30 * vis;
-#endif
-#ifdef METAL_WORN           // polished where it is touched, dull stains and fine scratches elsewhere
-    float st = textureLod(noisetex, q / 5.0, 0.0).r * 0.65 + textureLod(noisetex, q / 1.7, 0.0).a * 0.35;
-    float stain = smoothstep(0.48, 0.66, st), s = 0.0;
-    for (int i = 0; i < 3; i++) {
-        vec2 w = rot(0.5 + float(i) * 1.13) * q;
-        float l = textureLod(noisetex, vec2(w.x * 0.045 + float(i) * 0.37, w.y * 0.83), 0.0).g;
-        s += smoothstep(0.022, 0.0, abs(l - 0.62)) * smoothstep(0.45, 0.6, textureLod(noisetex, w / 3.0 + 0.5, 0.0).a);
-    }
-    s = min(s, 1.0) * vis;
-    smoothness -= 0.15 * stain + 0.08 * s;
-    k *= mix(1.04, 0.74, stain) + s * 0.22;
-#endif
-#ifdef METAL_PLATES         // plates of 2x2 blocks with rivets along the seams
-    vec2 t = fract(q * 0.5) * 2.0, e = min(t, 2.0 - t);
-    bool side = e.x < e.y;
-    vec2 v = vec2(side ? e.x - 0.125 : mod(t.x, 0.5) - 0.25, side ? mod(t.y, 0.5) - 0.25 : e.y - 0.125) * vec2(side && t.x > 1.0 ? -1.0 : 1.0, !side && t.y > 1.0 ? -1.0 : 1.0);
-    float l1 = length(v) / 0.042, dome = step(l1, 1.0) * vis;
-    n = mix(n, v / 0.042 * 0.75, dome);
-    k *= mix(1.0, mix(0.35, 1.0, smoothstep(0.018, 0.040, min(e.x, e.y))) * (1.0 - 0.35 * smoothstep(1.45, 1.05, l1) * step(1.0, l1)), vis);
-#endif
-    return k;
+    vec3 fire = 0.6 + 0.4 * cos(TAU * (n.x * 1.3 + vec3(0.0, 0.33, 0.67)));       // colours split by the cut
+    alb = deep * (0.20 + 1.55 * b * b * 1.6) + (mean * 0.4 + 0.6 * fire) * sp * 0.22 * near1;
+    alb += (mean * 0.5 + 0.3) * smoothstep(0.030, 0.0, e) * 0.10 * near1;
+    smoothness = 0.95;
 }
+#endif
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS
+// Amethyst points drawn from scratch: leaning six-sided prisms with pointed ends, milky at the root and violet at the tip.
+// p: position on the quad, y along the growth direction. size: 0..1 for buds to full clusters
+struct Prism { bool hit; vec2 n; float y, edge, seed; };
+Prism prisms(vec2 p, float size, float seed) {
+    Prism r = Prism(false, vec2(0.0), 0.0, 1.0, 0.0);
+    for (int i = 0; i < 6; i++) {           // later ones stand in front and are shorter
+        float a = hash12(vec2(seed, float(i) * 7.1)), b = hash12(vec2(seed + 5.3, float(i) * 3.7)), k = float(i);
+        float side = (i & 1) == 0 ? 1.0 : -1.0, off = (0.02 + 0.062 * k + 0.04 * a) * side;
+        float h = size * (0.97 - 0.105 * k - 0.14 * b), hw = size * (0.112 - 0.007 * k + 0.030 * a), cap = hw * (1.7 + 0.7 * b);
+        float dx = p.x - 0.5 - off - off * (0.9 + 0.8 * b) * p.y, w = p.y < h - cap ? hw * (0.94 + 0.06 * p.y / h) : hw * (h - p.y) / cap;
+        if (p.y > h || abs(dx) > w) continue;
+        float t = dx / w, l = -0.50 + 0.36 * a, m = 0.38 + 0.36 * b;      // the two visible edges between three faces
+        float e = min(min(abs(t - l), abs(t - m)) * w, w - abs(dx)), tip = smoothstep(-0.006, 0.006, p.y - (h - cap) - (abs(t) - 0.5) * hw * 0.5);
+        r.hit = true; r.y = p.y / h; r.seed = a * 17.0 + b * 5.0 + k;
+        r.n = vec2(t < l ? -0.85 : t > m ? 0.85 : (a - 0.5) * 0.35, 0.02 + tip * 0.62);
+        r.edge = min(e, abs(p.y - (h - cap) - (abs(t) - 0.5) * hw * 0.5) + 0.002) / 0.012;
+    }
+    return r;
+}
+#endif
+#ifdef MATERIALS
 // Continuous material under a toned down sprite. mean: average colour of the sprite, tex: this texel
 void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, float dist, mat2x3 tb, inout vec3 alb, inout vec3 N, inout float smoothness) {
     vec3 T = tb[0], B = tb[1];
@@ -184,12 +186,12 @@ void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, flo
     float near1 = 1.0 - smoothstep(10.0, 48.0, dist);
     vec3 r = refract(-V, gN, 1.0 / (id == ID_ICE ? 1.31 : 1.9)), L = lightDirW;        // view ray inside the block
     if (id == ID_ICE) {         // dense ice: pale veins and haze at several depths below the mirror
-        float haze = textureLod(noisetex, q / 29.0, 0.0).r, veins = 0.0;
+        float haze = textureLod(noisetex, q * 0.03125, 0.0).r, veins = 0.0;
         vec2 rq = vec2(dot(r, T), dot(r, B)) / max(-dot(r, gN), 0.3);
         for (int i = 0; i < 3 && near1 > 0.0; i++) {
             float z = 0.08 + 0.30 * float(i);
             vec2 p = q + rq * z + float(i) * 7.3;
-            float n = textureLod(noisetex, p / 17.0, 0.0).g * 0.75 + textureLod(noisetex, p / 5.0, 0.0).a * 0.25;
+            float n = textureLod(noisetex, p * 0.0625, 0.0).g * 0.75 + textureLod(noisetex, p * 0.203125, 0.0).a * 0.25;
             veins += smoothstep(0.035, 0.0, abs(n - 0.5)) * exp(-z * 2.2);
         }
         alb = mean * mix(0.55, 0.85, haze) + vec3(0.30, 0.36, 0.40) * veins * 0.28 * near1;
@@ -197,42 +199,27 @@ void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, flo
         smoothness = 1.0;
         return;
     }
-    vec4 n = textureLod(noisetex, q / 23.0, 0.0);
-    if (id == ID_OBSIDIAN) {    // volcanic glass: near black, violet flow bands below the surface
-        vec2 rq = vec2(dot(r, T), dot(r, B)) / max(-dot(r, gN), 0.3);
-        float b = 0.0;
-        for (int i = 0; i < 2; i++) {
-            vec2 p = q + rq * (0.10 + 0.35 * float(i)) + float(i) * 3.7;
-            float m = textureLod(noisetex, p / 9.0, 0.0).r * 0.7 + textureLod(noisetex, p / 3.5, 0.0).a * 0.3;
-            b += smoothstep(0.50, 0.78, m) * (1.0 - 0.45 * float(i));
-        }
-        alb = mean * spriteGrain(tex, mean, 0.45) * 0.75 + vec3(0.045, 0.012, 0.090) * b * near1;
-        smoothness = 0.95;
+    vec4 n = textureLod(noisetex, q * 0.046875, 0.0);
+    if (id == ID_OBSIDIAN) {    // volcanic glass: black, broken into curved shards with shell-like ripples
+        vec3 o; float e; vec3 c = shard(wp * 1.9 + (n.rga - 0.5) * 0.5, o, e), tl = c - gN * dot(c, gN), cv = o - gN * dot(o, gN);
+        float d = length(cv), rip = sin(d * 46.0 + n.r * 9.0) * smoothstep(0.15, 0.5, d) * near1;
+        N = normalize(gN + tl * 0.30 + cv * 0.34 + cv / max(d, 1e-3) * rip * 0.035);
+        float edge = smoothstep(0.045, 0.0, e) * near1;
+        alb = mean * spriteGrain(tex, mean, 0.15) * (0.30 + 0.55 * abs(c.x)) + vec3(0.020, 0.006, 0.038) * smoothstep(0.45, 0.95, abs(c.y)) + edge * 0.030;
+        smoothness = 0.78 - 0.14 * abs(c.z) - 0.25 * edge;         // glossy, but no mirror
     } else if (isGem(id)) {
-        float b = 0.0, s, sp = 0.0;
-        if (near1 > 0.0) {
-            b  = facet((wp + r * 0.10) * 2.3, V, L, s) * 0.50;        sp += s * 0.7;
-            b += facet((wp + r * 0.45) * 2.9 + 9.0, V, L, s) * 0.32;  sp += s * 0.5;
-            b += facet((wp + r * 0.95) * 3.7 + 31.0, V, L, s) * 0.18; sp += s * 0.3;
-        }
-        b = mix(0.5, b, near1);
-        alb = mean * spriteGrain(tex, mean, 0.75) * (0.82 + 0.36 * b) + (mean * 0.5 + 0.35) * sp * 0.12 * near1;
-        smoothness = 0.96;
-    } else {
+        bool ame = id == ID_AMETHYST;         // amethyst grows in upright columns with cloudy, pale zones
+        float milk = ame ? smoothstep(0.42, 0.78, n.r * 0.55 + textureLod(noisetex, vec2(q.x * 0.3515625, q.y * 0.1015625), 0.0).a * 0.45) : 0.0;
+        crystalMaterial(ame ? mix(mean * vec3(0.80, 0.62, 1.0), vec3(0.80, 0.77, 0.90), milk * 0.75) : mean, wp, ame ? vec3(1.75, 0.62, 1.75) : vec3(1.0), gN, V, r, L, near1, ame ? 0.26 : 0.20, alb, N, smoothness);
+    } else {                    // brushed metal: long fine grooves that smear reflections across the grain
         vec3 g = spriteGrain(tex, mean, METAL_GRAIN);
-#ifdef METAL_SATIN          // grain and slow stains change both colour and gloss
-        g *= mix(0.90, 1.06, n.a);
-        smoothness = 0.855 + 0.12 * (luma(g) - 1.0) - 0.06 * (n.r - 0.5);
-#else
-        smoothness = 0.92;
-#endif
-        vec2 tn = (n.rg - 0.5) * 0.006; float vis = 1.0 - smoothstep(0.010, 0.045, max(length(dFdx(q)), length(dFdy(q))));
-        float k = metalFinish(q, vis, tn, smoothness);
-        alb = min((id == ID_GOLD ? goldF0 : mean) * g * k, vec3(1.0));
-        smoothness = clamp(smoothness, 0.68, 0.93);
-#if defined METAL_BRUSHED || defined METAL_HAMMERED || defined METAL_PLATES || !defined METAL_SATIN        // plain satin takes its relief from the sprite
+        float vis = 1.0 - smoothstep(0.010, 0.045, footprint(q));
+        float a = textureLod(noisetex, vec2(q.x * 0.046875, q.y * 1.375), 0.0).g, b = textureLod(noisetex, vec2(q.x * 0.1015625 + 0.3, q.y * 3.1015625), 0.0).r;
+        float f = (a - 0.5) * 0.6 + (b - 0.47) * 0.6;
+        vec2 tn = (n.rg - 0.5) * 0.006 + vec2(0.0, f * 0.12 * vis);
+        alb = min((id == ID_GOLD ? goldF0 : mean) * g * (1.0 + f * 0.30 * vis), vec3(1.0));
+        smoothness = clamp(0.81 + f * 0.10, 0.68, 0.93);
         N = normalize(gN + (T * tn.x + B * tn.y) * SURFACE_BUMP);
-#endif
     }
 }
 #endif
@@ -258,6 +245,15 @@ void main() {
     c = textureGrad(gtexture, tuv, gx, gy);
 #else
     c = textureGrad(gtexture, tuv, dFdx(uv), dFdy(uv));
+#endif
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS
+    Prism prism = Prism(false, vec2(0.0), 0.0, 1.0, 0.0);
+    if (bid == ID_CLUSTER) {        // the coverage of the sprite tells buds from grown clusters
+        vec2 l = (uv - sprite.xy) / sprite.zw * 0.5; vec3 cell = floor(scenePos + fract(cameraPosition) + mod(floor(cameraPosition), WRAP) + 0.001);
+        prism = prisms(vec2(l.x + 0.5, 0.5 - l.y), clamp(sqrt(textureLod(gtexture, sprite.xy, spriteLod(sprite.zw)).a / 0.26), 0.35, 1.0), hash12(cell.xz + cell.y * 3.1) * 50.0 + (nrm.x * nrm.z > 0.0 ? 11.0 : 0.0));
+        if (!prism.hit) discard;
+        c = vec4(0.62, 0.45, 0.85, 1.0);
+    }
 #endif
 #ifdef GB_PARTICLE
     // vanilla draws water in flat blue. Splashes: white vertex colour (block fragments are grey), drips: tinted (0.2, 0.3, 1)
@@ -344,7 +340,7 @@ void main() {
     if (seamless) {
         vec3 e = eyeOffset() - scenePos; float dist = length(e);
 #ifdef GB_TERRAIN
-        vec3 mT = normalize(cross(abs(gN.y) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0), gN)), mB = cross(gN, mT), mp = scenePos + cameraPosition;
+        vec3 mT = normalize(cross(abs(gN.y) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0), gN)), mB = cross(gN, mT), mp = scenePos + fract(cameraPosition) + mod(floor(cameraPosition), 128.0);
 #else       // items: pattern fixed to the face, which spans one block
         vec3 mT = normalize(tangent.xyz - gN * dot(gN, tangent.xyz) + 1e-5), mB = cross(gN, mT);
         vec2 l = (uv - sprite.xy) / max(sprite.zw, vec2(1e-6)) * 0.5;
@@ -361,11 +357,11 @@ void main() {
 #endif
     ) {
         bool top = abs(gN.y) > 0.5, fringe = bid == ID_GRASS && !top && abs(tint.r - tint.g) > 0.02;
-        vec3 wp = scenePos + fract(cameraPosition) + mod(floor(cameraPosition), 3040.0);      // keeps float precision far from the origin
+        vec3 wp = scenePos + fract(cameraPosition) + mod(floor(cameraPosition), WRAP);
         vec3 mT = crafted ? normalize(tangent.xyz) : abs(gN.x) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
         vec3 mB = crafted ? cross(mT, gN) : top ? vec3(0.0, 0.0, 1.0) : vec3(0.0, -1.0, 0.0);
         vec2 q = vec2(dot(wp, mT), dot(wp, mB));
-        float px = solidGround ? max(length(dFdx(q)), length(dFdy(q))) : length(scenePos) * 1.4 / viewHeight, hgt = 0.0;
+        float px = solidGround ? footprint(q) : length(scenePos) * 1.4 / viewHeight, hgt = 0.0;
         int id = matId; vec2 sm = sprite.xy, sh = sprite.zw; vec3 tn = tint.rgb;
 #ifdef EDGE_BLEND
         int nid = 0; vec4 spr = vec4(0.0);
@@ -375,12 +371,12 @@ void main() {
             id = nid; sm = spr.xy; sh = vec2(tb.y * 255.0) / vec2(textureSize(gtexture, 0)); tn = vec3(unpack8(spr.z), tb.x) * shade;
         }
 #endif
-        vec2 wr = (textureLod(noisetex, q * 0.9, 0.0).ra - 0.5) * (crafted ? (id == ID_LOG || isMineral(id) ? 1.6 : 0.35) : 2.4);      // bends the pixel grid
+        vec2 wr = (textureLod(noisetex, q * K(0.9), 0.0).ra - 0.5) * (crafted ? (id == ID_LOG || isMineral(id) ? 1.6 : 0.35) : 2.4);      // bends the pixel grid
         vec2 fq = (uv - sprite.xy) / sprite.zw;
         if (crafted && (id == ID_FRAMED || isMineral(id))) fq = mix(fq, sign(fq) * 1.5 - fq, step(0.75, abs(fq)));       // no bevelled frame
         fq = crafted || ore ? fq * 0.5 + 0.5 : q;
         vec3 lt = toLinear(tn), mean = toLinear(textureLod(gtexture, sm, spriteLod(sh)).rgb), tx = smoothSprite(sm, sh, fq, wr, px), m = mean;
-        if (crafted) craftedMaterial(id, tx, mean, q, id == ID_LOG && sprite.z > 0.0 && abs(dot(gN, vec3(0.0, 1.0, 0.0))) > 0.5, px, m, hgt, smoothness);
+        if (crafted) craftedMaterial(id, tx, mean, q, fq, (bid == ID_LOG && top) || (bid == ID_LOG_X && abs(gN.x) > 0.5) || (bid == ID_LOG_Z && abs(gN.z) > 0.5), px, m, hgt, smoothness);
         else if (!ore) terrainMaterial(id, tx, mean, q, top && gN.y > 0.0, px, m, hgt, smoothness);
         if (id != ID_FRAMED) f0 = 0.035;
         if (ore) {      // the rim of an ore sprite shows the rock it sits in
@@ -397,6 +393,22 @@ void main() {
         vec3 bn = normalize(abs(det) * gN - g * SURFACE_BUMP);
         N = !solidGround ? gN : dot(bn, gN) > 0.2 ? bn : normalize(bn + gN);
         seamless = true;
+    }
+#endif
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS && defined MATERIALS
+    if (bid == ID_CLUSTER) {
+        vec3 e = eyeOffset() - scenePos; float dist = length(e), near1 = 1.0 - smoothstep(12.0, 40.0, dist); e /= dist;
+        vec3 mT = normalize(tangent.xyz), up = cross(mT, gN); up *= sign(dot(up, vec3(0.013, 1.0, 0.017)) + 1e-4);
+        N = normalize(gN * (dot(gN, e) < 0.0 ? -1.0 : 1.0) + mT * prism.n.x + up * prism.n.y);
+        vec2 l = (uv - sprite.xy) / sprite.zw * 0.5;
+        float veil = textureLod(noisetex, vec2(l.x * 1.9 + prism.seed, l.y * 0.55 + prism.seed * 0.37), 0.0).r, wisp = textureLod(noisetex, l * vec2(3.1, 1.7) + prism.seed, 0.0).a;
+        float violet = smoothstep(0.10, 0.95, prism.y + (veil - 0.5) * 0.55), L1 = abs(dot(N, lightDirW));
+        alb = mix(vec3(0.74, 0.71, 0.84), vec3(0.20, 0.075, 0.43), violet);          // milky root, violet point
+        alb = mix(alb, vec3(0.82, 0.80, 0.90), smoothstep(0.60, 0.80, wisp) * 0.45 * (1.0 - 0.6 * violet) * near1);      // healed fractures
+        alb *= 0.62 + 0.55 * L1;
+        alb += vec3(0.42, 0.38, 0.52) * smoothstep(1.0, 0.0, prism.edge) * 0.55 * near1;
+        smoothness = 0.94;
+        f0 = (GEM_F0 + 3.0) / 255.0; sss = GEM_SSS; emission *= 0.05; seamless = true;
     }
 #endif
 #ifdef GB_TERRAIN

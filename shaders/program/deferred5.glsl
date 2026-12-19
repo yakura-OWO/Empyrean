@@ -34,14 +34,15 @@ void main() {
     vec4 A = texelFetch(colortex1, px, 0), B = texelFetch(colortex2, px, 0);
     float code = floor(unpack8(B.z).y * 255.0 + 0.5);
     bool hand = d < 0.56, ice = code == 77.0;
-    if (!ice && (code < GEM_F0 || code > GEM_F0 + 2.5 || !(hand || abs(unpack8(A.w).x - GEM_SSS * 0.94) < 0.004))) return;
+    if (!ice && (code < GEM_F0 || code > GEM_F0 + 3.5 || !(hand || abs(unpack8(A.w).x - GEM_SSS * 0.94) < 0.004))) return;
     vec3 scene = viewToScene(screenToView(vec3(texcoord, d))), rd = normalize(scene - eyeOffset()), n = octDecode(unpack8(B.w));
     if (!inVoxel(sceneToVoxel(scene))) return;
-    int kind = ice ? 3 : int(code - GEM_F0), own = kind == 0 ? VX_GEM : kind == 1 ? VX_EMERALD : kind == 2 ? VX_AMETHYST : ID_ICE;
+    int kind = ice ? 3 : code > GEM_F0 + 2.5 ? 4 : int(code - GEM_F0), own = kind == 0 ? VX_GEM : kind == 1 ? VX_EMERALD : kind == 2 ? VX_AMETHYST : kind == 4 ? ID_CLUSTER : ID_ICE;
     vec2 lm = unpack8(A.z);
-    vec3 w = scene + cameraPosition, t = abs(n.y) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0), b = cross(n, t);
-    vec2 cut = ice || hand ? vec2(0.0) : (textureLod(noisetex, vec2(dot(w, t), dot(w, b)) / 6.0, 0.0).ra - 0.5) * 0.08;     // uneven inside
-    vec3 dir = refract(rd, normalize(n + t * cut.x + b * cut.y), ice ? 1.0 / 1.31 : 1.0 / 1.55), vh, vn;
+    if (dot(n, rd) > 0.0) n = -n;
+    vec3 nf = ice ? n : octDecode(B.xy);            // every surface plane bends the view its own way
+    if (dot(nf, rd) > 0.0) nf = n;
+    vec3 dir = refract(rd, nf, ice ? 1.0 / 1.31 : 1.0 / 1.55), vh, vn;
     float inner, skyVis = 1.0; vec4 va; int id;
 #ifdef DIM_OW
     skyVis = smoothstep(0.35, 0.92, lm.y);
@@ -56,8 +57,16 @@ void main() {
             if (metal) back = back * METAL_DIFFUSE + va.rgb * skyCloudy(vec3(r.x, abs(r.y), r.z)) * skyVis * 0.7;
         }
     }
-    inner = hand ? 0.8 : max(inner, 0.0);
-    col = col * (0.28 + 0.50 * (1.0 - exp(-inner * 0.22))) + min(back, vec3(30.0)) * exp(-crystalExt(kind) * (0.25 + inner)) * 0.85;
+    inner = hand ? 0.8 : kind == 4 ? 0.30 : max(inner, 0.0);
+    if (!ice) back *= clamp(1.0 + 2.4 * dot(nf - n, vec3(0.42, 0.78, 0.46)), 0.45, 1.6);       // planes catch the light differently
+    if (kind >= 2 && !ice) {        // amethyst: pale zones are cloudy, violet ones clear
+        vec3 a = toLinear(vec3(unpack8(A.x), unpack8(A.y).x)), hue = a / max(max(a.r, a.g), max(a.b, 1e-3));
+        float milk = smoothstep(0.35, 0.85, hue.g);
+        col = col * mix(0.42, 0.80, milk) + min(back, vec3(30.0)) * hue * mix(0.62, 0.30, milk) * exp(-0.35 * inner);
+        outCol = vec4(sanitize(col), 1.0);
+        return;
+    }
+    col = col * (ice ? 0.28 + 0.50 * (1.0 - exp(-inner * 0.22)) : 0.34 + 0.30 * (1.0 - exp(-inner * 0.30))) + min(back, vec3(30.0)) * exp(-crystalExt(kind) * (0.25 + inner)) * 0.85;
     outCol = vec4(sanitize(col), 1.0);
 #endif
 }

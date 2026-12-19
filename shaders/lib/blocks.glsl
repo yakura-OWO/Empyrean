@@ -14,7 +14,9 @@
 #define ID_GRAVEL 44
 #define ID_COBBLE 45
 #define ID_NETHER 46
-#define ID_LOG 47
+#define ID_LOG 47            // 47..49: along y, x, z
+#define ID_LOG_X 48
+#define ID_LOG_Z 49
 #define ID_LEAVES 50
 #define ID_PLANT 51
 #define ID_PLANT_LOW 52
@@ -45,7 +47,9 @@
 #define ID_MASONRY_PART 91
 #define ID_WOOD_PART 92
 #define ID_FRAMED_PART 93
+#define ID_BARK 94           // bark on all sides
 #define ID_END_PORTAL 99
+#define ID_CLUSTER 116       // amethyst clusters and buds
 #define ID_ORE 130           // 130..139: redstone diamond emerald lapis gold copper iron coal debris quartz
 #define ID_EMISSIVE 100      // >= 100 emits light
 // opaque cubes inside the voxel grid (below ID_WATER): what a second bounce should look like
@@ -97,28 +101,24 @@ const float ICE_F0 = 0.301961;
 float iceMirror(float nv) { float g = 1.0 - nv; return mix(0.66, 0.98, g * g); }     // a salt flat: neutral mirror from every angle
 // clear ice shows what is behind it head-on and turns into the same mirror at an angle
 float clearIceMirror(float nv) { float g = 1.0 - nv; return mix(0.34, 0.98, g * sqrt(g)); }
-const vec3 goldF0 = vec3(1.0, 0.72, 0.27);
+const vec3 goldF0 = vec3(1.0, 0.62, 0.135);
 bool isFramed(int id) { return id == ID_FRAMED || id == 102 || id == ID_LAPIS || id == ID_MINERAL; }
 bool isGem(int id) { return id == ID_GEM || id == ID_EMERALD || id == ID_AMETHYST; }
 bool isVxGem(int id) { return id == VX_GEM || id == VX_EMERALD || id == VX_AMETHYST; }
-// light lost per block of crystal. k: 0 diamond, 1 emerald, 2 amethyst, 3 dense ice
-vec3 crystalExt(int k) { return k == 0 ? vec3(1.15, 0.20, 0.13) : k == 1 ? vec3(2.1, 0.28, 1.35) : k == 2 ? vec3(0.62, 1.60, 0.24) : vec3(0.62, 0.19, 0.09); }
-const float GEM_F0 = 43.0;       // 43..45 / 255 together with GEM_SSS marks the crystals in the G-buffer
+// light lost per block of crystal. k: 0 diamond, 1 emerald, 2 amethyst, 3 dense ice, 4 amethyst cluster
+vec3 crystalExt(int k) { return k == 0 ? vec3(1.50, 0.42, 0.20) : k == 1 ? vec3(2.8, 0.52, 1.9) : k == 2 || k == 4 ? vec3(0.95, 2.2, 0.40) : vec3(0.62, 0.19, 0.09); }
+const float GEM_F0 = 43.0;       // 43..46 / 255 together with GEM_SSS marks the crystals in the G-buffer
 const float GEM_SSS = 0.50;
 bool isMetal(int id) { return (id >= ID_IRON && id <= ID_COPPER) || id == ID_METAL_PART || id == ID_COPPER_PLAIN || id == ID_METAL_THIN; }
 // grain of the sprite relative to its average colour, at reduced contrast
 vec3 spriteGrain(vec3 c, vec3 mean, float k) { return mix(vec3(1.0), clamp(c / max(mean, vec3(0.02)), 0.35, 1.8), k); }
-#ifdef METAL_SATIN
-#define METAL_GRAIN 0.60
-#else
 #define METAL_GRAIN 0.12
-#endif
 #define METAL_DIFFUSE 0.26      // brushed metal scatters part of the light instead of mirroring it
 // drawn as one continuous piece of material instead of a repeated sprite
 bool isSeamless(int id) { return id == ID_IRON || id == ID_GOLD || id == ID_COPPER_PLAIN || id == ID_OBSIDIAN || isGem(id); }
 bool isPart(int id) { return id >= ID_STONE_PART && id <= ID_FRAMED_PART; }
 int materialOf(int id) {       // cut shapes use the material of their block
-    return id == ID_STONE_PART ? ID_STONE : id == ID_COBBLE_PART ? ID_COBBLE : id == ID_MASONRY_PART ? ID_MASONRY : id == ID_WOOD_PART ? ID_WOOD : id == ID_FRAMED_PART ? ID_FRAMED : id;
+    return id == ID_LOG_X || id == ID_LOG_Z || id == ID_BARK ? ID_LOG : id == ID_STONE_PART ? ID_STONE : id == ID_COBBLE_PART ? ID_COBBLE : id == ID_MASONRY_PART ? ID_MASONRY : id == ID_WOOD_PART ? ID_WOOD : id == ID_FRAMED_PART ? ID_FRAMED : id;
 }
 int voxelKind(int id) {
     if (id == ID_SAND) return VX_SAND;
@@ -149,7 +149,7 @@ void builtinMaterial(int bid, vec3 alb, inout float smoothness, inout float f0, 
     else if (id == ID_MINERAL)  { smoothness = 0.22 + 0.16 * l; f0 = 0.04; }
     else if (id == ID_MASONRY)  { smoothness = 0.30 + 0.12 * l; f0 = 0.035; }
     else if (id == ID_POLISHED || id == ID_FRAMED) { smoothness = 0.78 + 0.14 * l; f0 = 0.12; }
-    else if (id == ID_OBSIDIAN) { smoothness = 0.95 - 0.14 * smoothstep(0.12, 0.35, mx); f0 = 0.09; }
+    else if (id == ID_OBSIDIAN) { smoothness = 0.95 - 0.14 * smoothstep(0.12, 0.35, mx); f0 = 0.032; }
     else if (id == ID_SAND)     { smoothness = 0.20 + 0.3 * smoothstep(0.55, 0.8, l); }
     else if (id == ID_SNOW)     { smoothness = 0.38; sss = 0.45; }
     else if (id == ID_WOOD)     { smoothness = 0.36 + 0.1 * l; }

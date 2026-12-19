@@ -17,8 +17,10 @@ add(42, "dirt coarse_dirt rooted_dirt dirt_path mud packed_mud clay")
 add(43, "grass_block podzol mycelium moss_block pale_moss_block")
 add(44, "gravel suspicious_gravel"); add(45, "cobblestone mossy_cobblestone cobbled_deepslate infested_cobblestone")
 add(46, "netherrack soul_sand soul_soil crimson_nylium warped_nylium magma_block_unused".replace(" magma_block_unused", ""))
-add(47, [f"{p}{w}_{k}" for w in WOODS if w not in ("bamboo", "crimson", "warped") for k in ("log", "wood") for p in ("", "stripped_")])
-add(47, [f"{p}{w}_{k}" for w in ("crimson", "warped") for k in ("stem", "hyphae") for p in ("", "stripped_")] + ["bamboo_block", "stripped_bamboo_block"])
+TREES = [w for w in WOODS if w not in ("bamboo", "crimson", "warped")]
+logs = [f"{p}{w}_log" for w in TREES for p in ("", "stripped_")] + [f"{p}{w}_stem" for w in ("crimson", "warped") for p in ("", "stripped_")] + ["bamboo_block", "stripped_bamboo_block"]
+for k, axis in enumerate("yxz"): add(47 + k, [f"{l}:axis={axis}" for l in logs])     # the axis tells bark from end grain
+add(94, [f"{p}{w}_wood" for w in TREES for p in ("", "stripped_")] + [f"{p}{w}_hyphae" for w in ("crimson", "warped") for p in ("", "stripped_")])
 add(50, [f"{w}_leaves" for w in WOODS[:9]] + ["azalea_leaves", "flowering_azalea_leaves"])
 add(51, """short_grass grass fern dead_bush bush short_dry_grass tall_dry_grass leaf_litter wildflowers pink_petals dandelion poppy blue_orchid allium azure_bluet red_tulip orange_tulip
  white_tulip pink_tulip oxeye_daisy cornflower lily_of_the_valley wither_rose torchflower open_eyeblossom closed_eyeblossom sugar_cane wheat carrots potatoes beetroots
