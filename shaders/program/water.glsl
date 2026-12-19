@@ -127,15 +127,15 @@ void main() {
     }
 #endif
 #ifdef GB_WEATHER
-    if (snowyBiome < 0.5) {     // thin bright streaks instead of the blue vanilla sheets
+    if (snowyBiome < 0.5) {     // thin faint streaks instead of the blue vanilla sheets
         float x = uv.x * 11.0, c = floor(x), h = hash12(vec2(c, 3.0)), y = uv.y * 3.4 + h * 9.0;
-        float g = hash12(vec2(c, floor(y))), f = fract(y), w = max(0.07, fwidth(x) * 0.8);
-        float m = smoothstep(w, 0.0, abs(fract(x) - 0.2 - 0.6 * g)) * 0.07 / w * step(0.52, g) * smoothstep(0.0, 0.25, f) * smoothstep(0.95, 0.45, f);
-        m *= tint.a * smoothstep(0.6, 2.5, length(scenePos));
+        float g = hash12(vec2(c, floor(y))), f = fract(y), w = max(0.055, fwidth(x) * 0.8);
+        float m = smoothstep(w, 0.0, abs(fract(x) - 0.2 - 0.6 * g)) * 0.055 / w * step(0.62, g) * smoothstep(0.0, 0.25, f) * smoothstep(0.95, 0.45, f);
+        m *= tint.a * smoothstep(0.8, 3.5, length(scenePos));
         if (m < 0.004) discard;
         vec3 E = skyData(4) * skyCurve(lm.y) + skyData(0) * cloudShadow(wp, lightDirW) * lm.y * phaseHG(dot(-V, lightDirW), 0.6) * 2.0
                + minAmbient() + blockLightHue(scenePos, vec3(0.0, 1.0, 0.0)) * blockCurve(lm.x) * 3.0;
-        outCol = vec4(E / PI * 1.5, m * 0.45);
+        outCol = vec4(E / PI * 1.2, m * 0.42);
         return;
     }
 #endif
