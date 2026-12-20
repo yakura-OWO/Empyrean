@@ -155,7 +155,10 @@ vec3 reflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither,
         }
     }
 #endif
-    if (isEyeInWater == 1) fb = waterScatter * 12.0 * (skyData(4) / PI + skyData(0) * 0.05);
+    if (isEyeInWater == 1) {        // the underside of the surface mirrors the water: pale towards the horizon and the sun, dark below
+        vec3 lit = waterScatter * (skyData(4) / PI + skyData(0) * 0.06) * skyVis;
+        fb = lit * mix(5.0, 34.0, smoothstep(-0.75, 0.05, dir.y)) + waterScatter * skyData(0) * skyVis * 2.4 * pow4(sat(dot(vec3(dir.x, abs(dir.y), dir.z), lightDirW)));
+    }
     return mix(fb, ss, conf);
 }
 vec4 upsampleFog(float ld) {
@@ -282,6 +285,9 @@ void main() {
             float mu = dot(rd, L);
             vec3 inL = lc * sh * (0.10 + phaseHG(mu, 0.5) * 0.6) + skyData(4) / PI * skyl * 0.55 + minAmbient();
             col = col * T + waterScatter / waterExt * (1.0 - T) * inL;
+            // sunlight shining through the thin crests that lean towards the viewer
+            float thin = abs(N.y) > 0.5 ? sat(dot(N.xz, V.xz) * 2.6) * pow4(sat(mu * 0.5 + 0.5)) * smoothstep(0.05, 0.3, length(V.xz)) : 0.0;
+            col += vec3(0.010, 0.050, 0.044) * lc * sh * thin * (1.0 - exp(-path * 0.8)) / (1.0 + dist * 0.01);
 #if defined WATER_FOAM && defined TRACE_VOXELS
             if (N.y > 0.5) {        // surf line that follows the shore in smooth curves
                 float sd = shoreDistance(s0);
@@ -311,6 +317,10 @@ void main() {
         if (!under && abs(N.y) > 0.5) R.y = abs(R.y);
         R = normalize(R);
         col *= 1.0 - F;
+        if (under) {        // daylight gathered by the waves overhead
+            vec3 rt = refract(rd, N, 1.333);
+            if (dot(rt, rt) > 0.5) { float g = sat(dot(rt, L)); col += lc * sh * vec3(0.55, 0.90, 1.0) * (0.10 * pow4(g) + 1.6 * pow(g, 90.0)) * (1.0 - F); }
+        }
         queueReflection(v0, s0, vec3(0.0, sign(N.y), 0.0), R, lm, dith, 0.032, vec3(F));     rqSoft = true;
         if (!under) col += min(lc * sh * specGGX(N, V, L, vec3(0.02), 0.006 + sat(dist / 300.0) * 0.02), vec3(260.0));
     } else if (d1 < SKY_D && (d0 == d1 || isGlass)) {

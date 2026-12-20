@@ -56,6 +56,7 @@ uniform sampler2D depthtex0;
 #include "/lib/clouds.glsl"
 #include "/lib/skymap.glsl"
 #include "/lib/water.glsl"
+#include "/lib/interact.glsl"
 #include "/lib/shadow.glsl"
 #include "/lib/voxel.glsl"
 #include "/lib/lighting.glsl"
@@ -73,7 +74,8 @@ vec2 bubbles(vec2 q, vec2 slope) {
         if (h < 0.68) continue;
         vec2 k = c + 0.3 + 0.4 * vec2(hash12(c + 9.1), hash12(c + 23.9));
         float r = 0.07 + 0.20 * fract(h * 7.0), l = length(p - k) / r, w = fwidth(l) + 0.12, f = exp(-float(i) * 0.45);
-        vec2 d = (p - k) / r; o.x += smoothstep(w + 0.15, 0.0, abs(l - 0.82)) * f * (0.25 + 0.75 * smoothstep(0.0, 0.9, dot(d, vec2(-0.6, -0.8))));     // lit from one side o.y += smoothstep(1.0, 0.7, l) * f;
+        vec2 d = (p - k) / r; o.x += smoothstep(w + 0.15, 0.0, abs(l - 0.82)) * f * (0.25 + 0.75 * smoothstep(0.0, 0.9, dot(d, vec2(-0.6, -0.8))));     // lit from one side
+        o.y += smoothstep(1.0, 0.7, l) * f;
     }
     return min(o, 1.0);
 }
@@ -97,9 +99,17 @@ void main() {
 #endif
 #endif
     if (bid == ID_WATER) {
+        if (dot(N, V) < 0.0) N = -N;        // seen from below: the game keeps the upward normal
         vec3 wN = N;
         if (abs(N.y) > 0.5) {
-            wN = waterNormal(wp.xz, length(scenePos));
+            wN = waterNormal(wp.xz + waveParallax(wp.xz, V, length(scenePos)), length(scenePos));
+#ifdef GB_WATER
+            vec3 sp = scenePos;
+            if (length(scenePos) < 20.0) for (int i = 0; i < 3; i++) sp.xz = scenePos.xz + V.xz / max(abs(V.y), 0.25) * iaHeight(sp);      // the swell hides what is behind it
+            vec2 sl = iaSlope(sp); float ih = iaHeight(sp);
+            sl *= 1.0 + 0.95 * sin(ih * 95.0) * smoothstep(0.004, 0.03, abs(ih));       // fine ridges that follow the shape of the swell
+            wN.xz -= sl * 1.25 / (1.0 + 1.9 * length(sl));
+#endif
             wN.xz += rainRipple(wp.xz).xz * rainStrength * 0.12 * smoothstep(40.0, 6.0, length(scenePos)) * lm.y;
             wN = normalize(wN);
             if (N.y < 0.0) wN = -wN;

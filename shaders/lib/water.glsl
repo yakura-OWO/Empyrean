@@ -36,6 +36,15 @@ vec3 waterNormal(vec2 p, float dist) {
     float fade = 1.0 / (1.0 + dist * 0.012);
     return normalize(vec3(-w.y * amp * fade, 1.0, -w.z * amp * fade));
 }
+// Crests hide the troughs behind them: shift towards the point of the wave that is really seen
+vec2 waveParallax(vec2 p, vec3 V, float dist) {
+    float k = WAVE_HEIGHT * (1.0 - smoothstep(24.0, 48.0, dist));
+    if (k <= 0.0) return vec2(0.0);
+    k *= 0.24 + 0.50 * textureLod(noisetex, p / 190.0 + frameTimeCounter * 0.002, 0.0).r;
+    vec2 d = V.xz / max(abs(V.y), 0.20) * k, o = vec2(0.0);
+    for (int i = 0; i < 3; i++) o = d * (waterWaves(p + o, 4).x - 0.5);
+    return o;
+}
 // fixed octave count, no distance fade: caustics
 vec3 waterNormal(vec2 p, int octaves) {
     float big = textureLod(noisetex, p / 190.0 + frameTimeCounter * 0.002, 0.0).r;
@@ -43,8 +52,8 @@ vec3 waterNormal(vec2 p, int octaves) {
     vec3 w = waterWaves(p, octaves);
     return normalize(vec3(-w.y * amp, 1.0, -w.z * amp));
 }
-const vec3 waterAbsorb = vec3(0.122, 0.082, 0.074) / WATER_CLARITY;
-const vec3 waterScatter = vec3(0.0030, 0.0044, 0.0057) / WATER_CLARITY;
+const vec3 waterAbsorb = vec3(0.165, 0.072, 0.050) / WATER_CLARITY;
+const vec3 waterScatter = vec3(0.0022, 0.0068, 0.0098) / WATER_CLARITY;
 const vec3 waterExt = waterAbsorb + waterScatter;
 
 vec3 rainRipple(vec2 p) {

@@ -12,15 +12,18 @@ add(10, "water flowing_water")
 for k, d in enumerate(DYES): add(20 + k, [f"{d}_stained_glass", f"{d}_stained_glass_pane"])
 add(36, "glass glass_pane"); add(37, "ice frosted_ice packed_ice blue_ice"); add(38, "slime_block"); add(39, "honey_block")
 add(40, "nether_portal")
-add(41, "stone andesite diorite granite tuff deepslate calcite end_stone blackstone basalt smooth_basalt dripstone_block infested_stone infested_deepslate bedrock")
-add(42, "dirt coarse_dirt rooted_dirt dirt_path mud packed_mud clay")
-add(43, "grass_block podzol mycelium moss_block pale_moss_block")
+add(41, "stone infested_stone"); add(61, "granite diorite andesite"); add(62, "deepslate infested_deepslate"); add(63, "end_stone")
+add(11, "soul_sand"); add(12, "soul_soil"); add(13, "basalt"); add(14, "smooth_basalt"); add(15, "blackstone gilded_blackstone"); add(16, "moss_block pale_moss_block"); add(17, "podzol mycelium"); add(18, "clay mud packed_mud"); add(19, "calcite")
+add(55, "tuff"); add(56, "dripstone_block"); add(57, "crimson_nylium warped_nylium"); add(58, "bedrock")
+add(42, "dirt coarse_dirt rooted_dirt dirt_path grass_block:snowy=true")
+add(43, "grass_block:snowy=false")
 add(44, "gravel suspicious_gravel"); add(45, "cobblestone mossy_cobblestone cobbled_deepslate infested_cobblestone")
-add(46, "netherrack soul_sand soul_soil crimson_nylium warped_nylium magma_block_unused".replace(" magma_block_unused", ""))
+add(46, "netherrack")
 TREES = [w for w in WOODS if w not in ("bamboo", "crimson", "warped")]
-logs = [f"{p}{w}_log" for w in TREES for p in ("", "stripped_")] + [f"{p}{w}_stem" for w in ("crimson", "warped") for p in ("", "stripped_")] + ["bamboo_block", "stripped_bamboo_block"]
+logs = [f"{w}_log" for w in TREES] + ["crimson_stem", "warped_stem"]; bare = ["stripped_" + l for l in logs] + ["bamboo_block", "stripped_bamboo_block"]
 for k, axis in enumerate("yxz"): add(47 + k, [f"{l}:axis={axis}" for l in logs])     # the axis tells bark from end grain
-add(94, [f"{p}{w}_wood" for w in TREES for p in ("", "stripped_")] + [f"{p}{w}_hyphae" for w in ("crimson", "warped") for p in ("", "stripped_")])
+for k, axis in enumerate("yxz"): add(143 + k, [f"{l}:axis={axis}" for l in bare])
+for i, p in ((94, ""), (146, "stripped_")): add(i, [f"{p}{w}_wood" for w in TREES] + [f"{p}{w}_hyphae" for w in ("crimson", "warped")])
 add(50, [f"{w}_leaves" for w in WOODS[:9]] + ["azalea_leaves", "flowering_azalea_leaves"])
 add(51, """short_grass grass fern dead_bush bush short_dry_grass tall_dry_grass leaf_litter wildflowers pink_petals dandelion poppy blue_orchid allium azure_bluet red_tulip orange_tulip
  white_tulip pink_tulip oxeye_daisy cornflower lily_of_the_valley wither_rose torchflower open_eyeblossom closed_eyeblossom sugar_cane wheat carrots potatoes beetroots
@@ -40,14 +43,16 @@ for w in WOODS:
     add(92, [f"{w}_{s}" for s in "fence fence_gate pressure_plate button slab:type=bottom slab:type=top stairs".split()]); add(78, [f"{w}_slab:type=double"])
 # stairs, slabs and walls look like the block they are cut from but do not fill their cell
 CUT = ("stairs", "slab:type=bottom", "slab:type=top")
-for part, full, walls, names in ((89, 41, "blackstone andesite granite diorite tuff", "stone blackstone andesite granite diorite tuff"),
+for part, full, walls, names in ((89, 41, "", "stone"), (64, 61, "andesite granite diorite", "andesite granite diorite"), (65, 15, "blackstone", "blackstone"), (66, 55, "tuff", "tuff"),
+    (69, 68, "sandstone red_sandstone", "sandstone red_sandstone smooth_sandstone smooth_red_sandstone"),
     (90, 45, "cobblestone mossy_cobblestone cobbled_deepslate", "cobblestone mossy_cobblestone cobbled_deepslate"),
-    (91, 88, "stone_brick mossy_stone_brick brick sandstone red_sandstone nether_brick red_nether_brick deepslate_brick deepslate_tile mud_brick prismarine end_stone_brick polished_blackstone_brick tuff_brick",
-     "stone_brick mossy_stone_brick brick sandstone red_sandstone smooth_sandstone smooth_red_sandstone nether_brick red_nether_brick deepslate_brick deepslate_tile mud_brick prismarine prismarine_brick end_stone_brick polished_blackstone_brick tuff_brick"),
-    (93, 79, "polished_blackstone polished_deepslate polished_tuff", "smooth_stone quartz polished_blackstone polished_deepslate polished_andesite polished_granite polished_diorite polished_tuff")):
+    (91, 88, "stone_brick mossy_stone_brick brick nether_brick red_nether_brick deepslate_brick deepslate_tile mud_brick prismarine end_stone_brick polished_blackstone_brick tuff_brick",
+     "stone_brick mossy_stone_brick brick nether_brick red_nether_brick deepslate_brick deepslate_tile mud_brick prismarine prismarine_brick end_stone_brick polished_blackstone_brick tuff_brick purpur dark_prismarine"),
+    (93, 79, "polished_blackstone polished_deepslate polished_tuff", "smooth_stone quartz smooth_quartz polished_blackstone polished_deepslate polished_tuff"),
+    (142, 141, "", "polished_andesite polished_granite polished_diorite")):
     add(part, [f"{s}_{k}" for s in names.split() for k in CUT if (s, k) != ("smooth_stone", "stairs")] + [f"{s}_wall" for s in walls.split()])
     add(full, [f"{s}_slab:type=double" for s in names.split()])
-add(60, [f"{s}_{k}" for s in ("smooth_quartz", "purpur", "dark_prismarine") for k in CUT] + ["nether_brick_fence"])
+add(91, "nether_brick_fence")
 add(60, [f"{d}_carpet" for d in DYES] + [f"{d}_bed" for d in DYES] + [f"{d}_banner" for d in DYES])
 add(70, "iron_block netherite_block")
 add(87, "iron_bars chain iron_chain iron_door iron_trapdoor hopper lightning_rod heavy_core bell heavy_weighted_pressure_plate light_weighted_pressure_plate")
@@ -57,15 +62,14 @@ add(71, "gold_block")
 add(72, [f"{c}{s}" for c in COPPER for s in ("cut_copper", "chiseled_copper", "copper_grate", "cut_copper_stairs", "cut_copper_slab", "copper_door", "copper_trapdoor")])
 add(82, [("waxed_" if c.startswith("waxed_") else "") + (c.replace("waxed_", "") + "copper" if c not in ("", "waxed_") else "copper_block") for c in COPPER])
 add(73, "diamond_block"); add(84, "emerald_block"); add(85, "amethyst_block budding_amethyst"); add(83, "lapis_block")
-add(74, """polished_basalt smooth_quartz chiseled_quartz_block quartz_pillar
- purpur_block purpur_pillar dark_prismarine""")
-add(88, "quartz_bricks prismarine prismarine_bricks polished_blackstone_bricks deepslate_tiles deepslate_bricks bricks end_stone_bricks stone_bricks mossy_stone_bricks cracked_stone_bricks chiseled_stone_bricks nether_bricks red_nether_bricks mud_bricks tuff_bricks cracked_deepslate_bricks cracked_deepslate_tiles cracked_polished_blackstone_bricks terracotta")
-add(88, [f"{d}_terracotta" for d in DYES])
-add(74, [f"{d}_glazed_terracotta" for d in DYES]); add(88, [f"{d}_concrete" for d in DYES])
-add(75, "sand red_sand suspicious_sand"); add(88, "sandstone red_sandstone smooth_sandstone smooth_red_sandstone cut_sandstone cut_red_sandstone chiseled_sandstone chiseled_red_sandstone")
+add(74, """polished_basalt chiseled_quartz_block quartz_pillar purpur_pillar""")
+add(88, "purpur_block dark_prismarine quartz_bricks prismarine prismarine_bricks polished_blackstone_bricks deepslate_tiles deepslate_bricks bricks end_stone_bricks stone_bricks mossy_stone_bricks cracked_stone_bricks chiseled_stone_bricks nether_bricks red_nether_bricks mud_bricks tuff_bricks cracked_deepslate_bricks cracked_deepslate_tiles cracked_polished_blackstone_bricks")
+add(147, [f"{d}_wool" for d in DYES]); add(140, ["terracotta"] + [f"{d}_terracotta" for d in DYES])
+add(74, [f"{d}_glazed_terracotta" for d in DYES]); add(67, [f"{d}_concrete" for d in DYES])
+add(75, "sand red_sand suspicious_sand"); add(68, "sandstone red_sandstone smooth_sandstone smooth_red_sandstone cut_sandstone cut_red_sandstone chiseled_sandstone chiseled_red_sandstone")
 add(76, "snow snow_block powder_snow"); add(77, "obsidian")
 add(78, [f"{w}_planks" for w in WOODS] + "bookshelf crafting_table barrel composter lectern loom cartography_table fletching_table smithing_table note_block jukebox bamboo_mosaic".split())
-add(79, "polished_andesite polished_granite polished_diorite polished_deepslate polished_blackstone polished_tuff quartz_block smooth_stone")
+add(141, "polished_andesite polished_granite polished_diorite"); add(79, "polished_deepslate polished_blackstone polished_tuff quartz_block smooth_quartz smooth_stone")
 add(99, "end_portal end_gateway")
 add(100, "torch wall_torch lantern campfire:lit=true")
 add(101, "soul_torch soul_wall_torch soul_lantern soul_campfire:lit=true soul_fire")

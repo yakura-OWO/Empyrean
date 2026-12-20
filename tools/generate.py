@@ -9,7 +9,7 @@ DIMS = {"world0": "DIM_OW", "world-1": "DIM_NETHER", "world1": "DIM_END"}
 
 # program -> (source, defines, stages)
 P = {
-    "shadow": ("shadow", []), "shadow_water": ("shadow", ["SH_WATER"]), "shadowcomp": ("shadowcomp", []), "prepare": ("prepare", []),
+    "shadow": ("shadow", []), "shadow_water": ("shadow", ["SH_WATER"]), "shadowcomp": ("shadowcomp", []), "shadowcomp1": ("shadowcomp1", []), "prepare": ("prepare", []),
     "gbuffers_terrain": ("solid", ["GB_TERRAIN"]), "gbuffers_damagedblock": ("solid", ["GB_PARTICLE"]),
     "gbuffers_block": ("solid", ["GB_BLOCK"]), "gbuffers_entities": ("solid", ["GB_ENTITY"]),
     "gbuffers_hand": ("solid", ["GB_HAND"]), "gbuffers_textured": ("solid", ["GB_PARTICLE"]),
@@ -36,7 +36,7 @@ def stubs():
         d = ROOT / folder
         d.mkdir(exist_ok=True)
         for name, (src, defs) in P.items():
-            stages = {"csh": "CSH"} if name == "shadowcomp" else {"vsh": "VSH", "fsh": "FSH"}
+            stages = {"csh": "CSH"} if name.startswith("shadowcomp") else {"vsh": "VSH", "fsh": "FSH"}
             for ext, st in stages.items():
                 lines = ["#version 430 compatibility", f"#define {dim}", f"#define {st}"]
                 lines += [f"#define {x}" for x in defs]

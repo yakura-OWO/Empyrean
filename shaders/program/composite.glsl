@@ -85,7 +85,7 @@ void main() {
             vec3 sh = t < shadowDistance ? shadowHard(p) : vec3(eyeSky);
             float depthBelow = max(62.9 - wp.y, 0.0);
             sig = waterExt;
-            S = waterScatter * (lc * sh * phase * 2.2 + amb * exp(-waterExt * depthBelow * 0.7));
+            S = waterScatter * (lc * sh * phase * 2.6 * exp(-waterExt * depthBelow * 0.8) + amb * 1.5 * exp(-waterExt * depthBelow * 0.9));      // bright under the surface, deep blue below
         } else {
             float h = wp.y - 63.0;
             float n = textureLod(cloudNoise, (wp + cloudWind() * 0.15) / vec3(210.0, 90.0, 210.0), 0.0).r;

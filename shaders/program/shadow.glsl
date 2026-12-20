@@ -2,6 +2,8 @@
 #include "/lib/common.glsl"
 #include "/lib/blocks.glsl"
 uniform sampler2D noisetex;
+#define IA_LAST
+#include "/lib/interact.glsl"
 #include "/lib/water.glsl"
 
 #ifdef VSH
@@ -52,7 +54,7 @@ void main() {
                 if (bid == 0) id = 1u;                               // opaque
                 else if (isPlant(bid)) id = 0u;
                 else if (bid == ID_METAL_THIN || isPart(bid)) id = uint(ID_PARTIAL);
-                else if ((bid >= 70 && bid < 99) || bid >= 130) id = uint(voxelKind(bid));
+                else if ((bid >= ID_PLASTER && bid < 99) || bid >= 130) id = uint(voxelKind(bid));
                 if (id != 0u) {
                     imageStore(voxelImg, iv, uvec4(id, 0u, 0u, 0u));
 #ifdef VOXEL_REFLECTIONS
@@ -112,6 +114,7 @@ void main() {
         vec3 L = lightDirW;
         float far2 = length(worldPos.xz - cameraPosition.xz);
         vec3 n = waterNormal(worldPos.xz, 5);
+        n = normalize(n - vec3(iaSlope(worldPos - cameraPosition), 0.0).xzy);
         vec3 r = refract(-L, n, 1.0 / 1.333), r0 = refract(-L, vec3(0.0, 1.0, 0.0), 1.0 / 1.333);
         vec2 d = (r.xz / -r.y - r0.xz / -r0.y) * 4.5;
         vec2 np = worldPos.xz + d;

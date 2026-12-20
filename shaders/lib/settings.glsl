@@ -55,9 +55,17 @@ const float shadowDistance = 128.0; // [64.0 96.0 128.0 160.0 192.0 256.0 320.0]
 #define CONNECTED_BLOCKS
 #define REALISTIC_MATERIALS
 #define EDGE_BLEND
+#define ORE_GLOW
+#define LUSH_GRASS
+#define GRASS_HEIGHT 0.45 // [0.25 0.35 0.45 0.55 0.70 0.85]
+#define GRASS_DISTANCE 32.0 // [16.0 24.0 32.0 40.0 48.0]
+#define GRASS_STEPS 26 // [16 20 26 32 40]
+#define PARALLAX
+#define RELIEF_DEPTH 1.0 // [0.5 0.75 1.0 1.25 1.5 2.0]
 #define SURFACE_BUMP 1.0 // [0.0 0.25 0.5 0.75 1.0 1.5 2.0]
 #define SSR_STEPS 16 // [8 12 16 24 32 48]
 #define RAIN_PUDDLES
+#define INTERACTION
 #define WAVING_PLANTS
 #define WAVING_LEAVES
 #define LABPBR
@@ -78,6 +86,7 @@ const float shadowDistance = 128.0; // [64.0 96.0 128.0 160.0 192.0 256.0 320.0]
 //#define MOTION_BLUR
 #define MOTION_BLUR_STRENGTH 0.5 // [0.25 0.5 0.75 1.0]
 #define LENS_FLARE
+#define WET_LENS
 //#define FILM_GRAIN
 
 // ---- Fixed engine constants ----
@@ -135,7 +144,15 @@ const float sunPathRotation = -32.0; // [-60.0 -50.0 -40.0 -32.0 -25.0 -15.0 0.0
 #endif
 #ifdef EDGE_BLEND
 #endif
+#ifdef ORE_GLOW
+#endif
+#ifdef LUSH_GRASS
+#endif
+#ifdef PARALLAX
+#endif
 #ifdef RAIN_PUDDLES
+#endif
+#ifdef INTERACTION
 #endif
 #ifdef WAVING_PLANTS
 #endif
@@ -150,6 +167,8 @@ const float sunPathRotation = -32.0; // [-60.0 -50.0 -40.0 -32.0 -25.0 -15.0 0.0
 #ifdef DOF
 #endif
 #ifdef MOTION_BLUR
+#endif
+#ifdef WET_LENS
 #endif
 #ifdef LENS_FLARE
 #endif
