@@ -3,7 +3,7 @@ import numpy as np
 
 T = {n: k for k, n in enumerate("""grass_top grass_side dirt stone sand log log_top leaves planks glass water cobble torch glowstone tallgrass flower
  iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass slime honey copper splash gravel ore_coal ore_iron ore_gold ore_redstone ore_diamond ore_lapis ore_emerald cluster polished quartz amethyst lapis coal raw_iron
- armour_0 armour_1 armour_2 armour_3 armour_4 armour_5 armour_6 armour_9 sword_0 sword_1 sword_2 sword_3 sword_4 sword_5 sword_7 sword_8""".split())}
+ granite diorite deepslate concrete sandstone sbricks vbricks soulsand soulsoil basalt smoothbasalt blackstone moss podzol clay calcite tuff drip nylium bedrock terracotta polgranite stripped stripped_top wool birch crimson_top ore_copper ore_quartz ore_deepdia armour_0 armour_1 armour_2 armour_3 armour_4 armour_5 armour_6 armour_9 sword_0 sword_1 sword_2 sword_3 sword_4 sword_5 sword_7 sword_8""".split())}
 GEAR = {0: (.80, .80, .80), 1: (.95, .80, .25), 2: (.25, .85, .80), 3: (.27, .23, .25), 4: (.55, .55, .57), 5: (.80, .45, .33), 6: (.55, .34, .22), 7: (.50, .38, .18), 8: (.52, .52, .52), 9: (.28, .60, .30)}
 
 def atlas():
@@ -62,6 +62,10 @@ def atlas():
         for _ in range(7):
             y, x = r2.integers(2, 12, 2); o[y:y+2, x:x+3, :3] = np.array(c) * r2.uniform(.8, 1.15); o[y+2, x:x+2, :3] = np.array(c) * .7
         put("ore_" + n, np.clip(o, 0, 1))
+    for n, base, c in (("copper", st, (.88, .48, .32)), ("quartz", a[(T["netherrack"] // 16) * 16:(T["netherrack"] // 16) * 16 + 16, (T["netherrack"] % 16) * 16:(T["netherrack"] % 16) * 16 + 16], (.90, .85, .80)), ("deepdia", noisy((.31, .31, .32), .14), (.36, .92, .91))):
+        o = base.copy(); r2 = np.random.default_rng(60)
+        for _ in range(7): y, x = r2.integers(2, 12, 2); o[y:y+2, x:x+3, :3] = np.array(c) * r2.uniform(.8, 1.1)
+        put("ore_" + n, np.clip(o, 0, 1))
     cl = np.zeros((16, 16, 4))
     for x0, h0, w0 in ((7, 13, 3), (3, 8, 2), (11, 9, 2)):
         for dy in range(h0):
@@ -69,6 +73,14 @@ def atlas():
     put("cluster", np.clip(cl, 0, 1))
     for n, c in (("polished", (.54, .54, .55)), ("quartz", (.92, .90, .87))): o = noisy(c, .05); o[0] = o[:, 0] = (*np.minimum(np.array(c) * 1.1, 1), 1); o[-1] = o[:, -1] = (*(np.array(c) * .8), 1); put(n, o)
     dr = np.zeros((16, 16, 4)); dr[9:11, 5] = dr[7, 8] = dr[10, 10] = (.12, .25, .85, 1); put("splash", dr)
+    for n, c, v in (("granite", (.58, .40, .33), .12), ("diorite", (.74, .74, .75), .16), ("deepslate", (.31, .31, .32), .14), ("concrete", (.14, .45, .50), .02), ("sandstone", (.85, .80, .61), .05)): put(n, noisy(c, v))
+    for n, c, v in (("soulsand", (.32, .24, .20), .10), ("soulsoil", (.30, .23, .18), .14), ("basalt", (.31, .31, .33), .14), ("smoothbasalt", (.28, .28, .30), .10), ("blackstone", (.16, .14, .16), .20), ("moss", (.35, .43, .18), .14), ("podzol", (.36, .25, .11), .22),
+                    ("clay", (.63, .65, .70), .03), ("calcite", (.87, .88, .86), .04), ("tuff", (.42, .43, .40), .12), ("drip", (.53, .42, .36), .10), ("nylium", (.51, .12, .12), .25), ("bedrock", (.33, .33, .33), .45), ("terracotta", (.60, .37, .26), .03),
+                    ("polgranite", (.60, .42, .35), .08), ("stripped", (.69, .56, .34), .06), ("stripped_top", (.66, .54, .33), .08), ("wool", (.63, .15, .13), .05), ("crimson_top", (.51, .12, .12), .25)): put(n, noisy(c, v))
+    ss = a[(T["soulsand"] // 16) * 16:(T["soulsand"] // 16) * 16 + 16, (T["soulsand"] % 16) * 16:(T["soulsand"] % 16) * 16 + 16]; ss[4:6, 3:5, :3] = ss[4:6, 8:10, :3] = ss[8:11, 5:8, :3] = (.20, .14, .11)
+    bi = noisy((.85, .85, .83), .03); bi[3, 2:7] = bi[7, 9:14] = bi[12, 4:8] = (.22, .22, .20, 1); put("birch", bi)
+    sb = noisy((.48, .48, .48), .06); sb[(yy % 8 == 7) | ((xx + (yy // 8 % 2) * 8) % 16 == 15)] = (.35, .35, .35, 1); put("sbricks", sb)      # dark joints
+    vb = noisy((.59, .38, .33), .08); vb[(yy % 4 == 3) | ((xx + (yy // 4 % 2) * 4) % 8 == 7)] = (.64, .58, .55, 1); put("vbricks", vb)          # pale joints
     r3 = np.random.default_rng(11); lv = lambda c, s: (*np.clip(np.array(c) * s, 0, 1), 1)
     for k, c in GEAR.items():
         if f"armour_{k}" in T:      # plates with a lit upper edge, a dark seam and two highlights
@@ -104,7 +116,13 @@ BL = [None,
   ("slime", 38, "slime", "slime", 4, 0), ("honey", 39, "honey", "honey", 4, 0), ("copper", 82, "copper", "copper", 0, 0),
   ("amethyst", 85, "amethyst", "amethyst", 0, 0), ("lapis", 83, "lapis", "lapis", 0, 0), ("coal", 86, "coal", "coal", 0, 0), ("raw_iron", 86, "raw_iron", "raw_iron", 0, 0), ("gravel", 44, "gravel", "gravel", 0, 0),
   *[("ore_" + n, i, "ore_" + n, "ore_" + n, 0, 0) for n, i in (("coal", 137), ("iron", 136), ("gold", 134), ("redstone", 130), ("diamond", 131), ("lapis", 133), ("emerald", 132))],
-  ("polished", 79, "polished", "polished", 0, 0), ("quartz", 79, "quartz", "quartz", 0, 0), ("cluster", 116, "cluster", "cluster", 2, 5)]
+  ("polished", 79, "polished", "polished", 0, 0), ("quartz", 79, "quartz", "quartz", 0, 0), ("cluster", 116, "cluster", "cluster", 2, 5),
+  ("granite", 61, "granite", "granite", 0, 0), ("diorite", 61, "diorite", "diorite", 0, 0), ("deepslate", 62, "deepslate", "deepslate", 0, 0), ("pore", 63, "end_stone", "end_stone", 0, 0), ("concrete", 67, "concrete", "concrete", 0, 0),
+  ("sandstone", 68, "sandstone", "sandstone", 0, 0), *[(n, i, t, s, 0, 0) for n, i, t, s in (("soulsand", 11, "soulsand", "soulsand"), ("soulsoil", 12, "soulsoil", "soulsoil"), ("basalt", 13, "basalt", "basalt"), ("smoothbasalt", 14, "smoothbasalt", "smoothbasalt"), ("blackstone", 15, "blackstone", "blackstone"), ("moss", 16, "moss", "moss"), ("podzol", 17, "podzol", "dirt"),
+    ("clay", 18, "clay", "clay"), ("calcite", 19, "calcite", "calcite"), ("tuff", 55, "tuff", "tuff"), ("drip", 56, "drip", "drip"), ("nylium", 57, "nylium", "netherrack"), ("bedrock", 58, "bedrock", "bedrock"), ("terracotta", 140, "terracotta", "terracotta"), ("polgranite", 141, "polgranite", "polgranite"), ("stripped", 143, "stripped_top", "stripped"), ("wool", 147, "wool", "wool"), ("birch", 47, "stripped_top", "birch"),
+    ("ore_copper", 135, "ore_copper", "ore_copper"), ("ore_quartz", 139, "ore_quartz", "ore_quartz"), ("ore_deepdia", 131, "ore_deepdia", "ore_deepdia"))],
+  ("sbricks", 88, "sbricks", "sbricks", 0, 0), ("vbricks", 88, "vbricks", "vbricks", 0, 0),
+  *[(f"{n}_{s}", i, t, t, k, 0) for n, i, t in (("stone", 89, "stone"), ("cobble", 90, "cobble"), ("sbricks", 91, "sbricks"), ("planks", 92, "planks"), ("polished", 93, "polished"), ("quartz", 93, "quartz"), ("deepslate", 65, "deepslate"), ("sandstone", 69, "sandstone")) for s, k in (("slab", 5), ("stairs", 6))]]
 N = {b[0]: k for k, b in enumerate(BL) if b}
 kind = np.array([9] + [b[4] for b in BL[1:]]); opaque = kind == 0
 
@@ -199,6 +217,15 @@ def lab():
     w[44:47, 43, 60] = N["cluster"]; w[100:110, 33, 143] = 0; w[103:106, 33, 144] = N["cluster"]
     w[40:48, 30, 40:48] = N["iron"]; w[40:48, 31:35, 47] = N["iron"]; w[47, 31:34, 43:48] = N["iron"]; w[42:44, 31, 43:45] = N["iron"]; w[46, 31, 41] = N["iron"]; w[43:45, 30, 55:60] = N["iron"]
     for k, n in enumerate(("stone", "bricks", "planks", "log", "cobble", "dirt", "sand", "snow")): w[104+k*3:106+k*3, 50:52, 36:38] = N[n]     # floating: lit and shaded faces
+    kinds = ("stone", "cobble", "sbricks", "planks", "polished", "quartz", "deepslate", "sandstone"); w[100:142, 59, 96:110] = N["grass"]
+    for k, n in enumerate(kinds): w[102+k*5:105+k*5, 60, 106] = N[n + "_stairs"]; w[102+k*5:105+k*5, 60, 104] = N[n + "_slab"]; w[102+k*5:104+k*5, 60:62, 102] = N[n]
+    for k, n in enumerate(("stone", "granite", "diorite", "deepslate", "pore", "cobble", "sandstone", "concrete", "sbricks", "vbricks", "planks", "log", "raw_iron", "lapis", "coal")): w[100+k*2:102+k*2, 62:64, 78] = N[n]
+    for k, n in enumerate(("soulsand", "soulsoil", "basalt", "smoothbasalt", "blackstone", "deepslate", "bedrock", "netherrack", "nylium", "moss", "podzol", "clay", "calcite", "tuff", "drip", "pore")): w[4+k*2:6+k*2, 60:62, 140:142] = N[n]
+    for k, n in enumerate(("terracotta", "concrete", "wool", "stripped", "birch", "log", "polgranite", "polished")): w[4+k*2:6+k*2, 66:68, 140] = N[n]
+    for k, n in enumerate(("redstone", "diamond", "emerald", "lapis", "quartz", "gold", "copper", "iron", "coal", "deepdia")): w[40+k*2:42+k*2, 60:62, 140] = N["ore_" + n]
+    w[38:62, 40:58, 120:138] = 0; w[38:62, 45, 120:137] = w[38:62, 50, 120:137] = N["stone"]; w[37, 45:51, 120:137] = w[62, 45:51, 120:137] = w[37:63, 45:51, 119] = w[37:63, 45:51, 136] = N["stone"]        # dark cave with ores
+    for k, n in enumerate(("redstone", "diamond", "emerald", "lapis", "gold", "copper", "iron", "coal", "deepdia")): w[40+k*2, 47, 119] = N["ore_" + n]
+    w[100:142, 60, 108:110] = N["tallgrass"]
     w[120:158, 45, 20:26] = N["planks"]          # raised deck, for rain at grazing angles
     w[40:44, 31, 52:56] = N["iron"]; w[43:46, 32:34, 55] = N["iron"]; w[42, 32, 53] = N["ice"]; w[41, 32, 52] = N["ice"]
     return w
@@ -320,6 +347,12 @@ def mesh(w, has_sky=True):
     for n, cs in F:
         c = np.array(cs, np.float32); c[:, 0] = lo + c[:, 0] * (hi - lo); c[:, 2] = lo + c[:, 2] * (hi - lo); c[:, 1] *= ht
         emit("solid", idx, c, n, tile[b, 0], idx, (lo, 6/16, hi, 8/16) if n[1] else (lo, 6/16, hi, 1))
+    for kd, boxes in ((5, [((0, 0, 0), (1, .5, 1))]), (6, [((0, 0, 0), (1, .5, 1)), ((0, .5, 0), (1, 1, .5))])):        # slabs and stairs: faces show part of the sprite
+        idx = np.argwhere(k == kd); b = w[tuple(idx.T)]
+        for lo, hi in boxes:
+            for n, cs in F:
+                cs = np.array(cs, np.float32); c = np.array(lo) + cs * (np.array(hi) - np.array(lo)); u, v = cs[3] - cs[0], cs[1] - cs[0]
+                emit("solid", idx, c, n, tile[b, 0], idx, ((c[0] - cs[0]) @ u, (c[0] - cs[0]) @ v, (c[2] - cs[0]) @ u, (c[2] - cs[0]) @ v))
     return {k: np.concatenate(v) if v else np.zeros((0, 4, 30), np.float32) for k, v in out.items()}
 
 LOD_R = 1500

@@ -100,6 +100,7 @@ class Renderer:
         s.brick = s.tex3d(16, 8, 32, 0x8232, 0x8D94, 0x1401, None, False, True)
         s.sprites = [s.tex3d(128, 64, 128, 0x805B, 0x1908, 0x1406, None, False, True) for _ in (0, 1)]
         s.fl = [s.tex3d(128, 64, 128, 0x881A, 0x1908, 0x1406, None, False) for _ in (0, 1)]
+        s.wave = s.tex2d(512, 256, 0x881A, 0x1908, 0x1406); s.stir = s.tex2d(256, 256, 0x8236, 0x8D94, 0x1405, near=True)
         for t in s.fl + s.sprites: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
         s.nrm = s.tex2d(1, 1, 0x8058, 0x1908, 0x1401, np.array([[[128, 128, 255, 255]]], np.uint8)); s.spec = s.tex2d(1, 1, 0x8058, 0x1908, 0x1401, np.zeros((1, 1, 4), np.uint8))
         s.fbo = gen(gl.GenFramebuffers); s.zero()
@@ -142,16 +143,16 @@ class Renderer:
         d = {f"colortex{k}": (0xDE1, s.ct[k][s.cur[k]]) for k in s.ct}
         d.update(dhDepthTex0=(0xDE1, s.dhdepth[0]), dhDepthTex1=(0xDE1, s.dhdepth[1]), depthtex0=(0xDE1, s.depth[0]), depthtex1=(0xDE1, s.depth[1]), depthtex2=(0xDE1, s.depth[1]), shadowtex0=(0xDE1, s.sdepth[0]), shadowtex1=(0xDE1, s.sdepth[1]),
                  shadowcolor0=(0xDE1, s.scol), gtexture=(0xDE1, s.atlas), normals=(0xDE1, s.nrm), specular=(0xDE1, s.spec), noisetex=(0xDE1, s.noise), cloudNoise=(0x806F, s.cloud),
-                 voxelSampler=(0x806F, s.vox), atlasTex=(0xDE1, s.atlas), brickSampler=(0x806F, s.brick), spriteTop=(0x806F, s.sprites[0]), spriteSide=(0x806F, s.sprites[1]), glassSampler=(0xDE1, s.glass), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
+                 voxelSampler=(0x806F, s.vox), atlasTex=(0xDE1, s.atlas), brickSampler=(0x806F, s.brick), spriteTop=(0x806F, s.sprites[0]), spriteSide=(0x806F, s.sprites[1]), glassSampler=(0xDE1, s.glass), waveSampler=(0xDE1, s.wave), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
         return d
     def use(s, p, extra=None):
-        gl.UseProgram(p.id); sm = s.samplers(); unit = 0
+        gl.UseProgram(p.id); sm = s.samplers(); unit = iu = 0
         for n, (loc, ty) in p.uni.items():
             if n in sm:
                 gl.ActiveTexture(0x84C0 + unit); gl.BindTexture(*sm[n]); gl.Uniform1i(loc, unit); unit += 1; continue
-            im = ("voxelImg", "floodImgA", "floodImgB", "topImg", "sideImg", "brickImg", "glassImg")
+            im = ("voxelImg", "floodImgA", "floodImgB", "topImg", "sideImg", "brickImg", "glassImg", "waveImg", "stirImg")
             if n in im:
-                k = im.index(n); t = (s.vox, *s.fl, *s.sprites, s.brick, s.glass)[k]; gl.BindImageTexture(k, t, 0, 1, 0, 0x88BA, (0x8232, 0x881A, 0x881A, 0x805B, 0x805B, 0x8232, 0x8236)[k]); gl.Uniform1i(loc, k); continue
+                k = im.index(n); t = (s.vox, *s.fl, *s.sprites, s.brick, s.glass, s.wave, s.stir)[k]; gl.BindImageTexture(iu, t, 0, 1, 0, 0x88BA, (0x8232, 0x881A, 0x881A, 0x805B, 0x805B, 0x8232, 0x8236, 0x881A, 0x8236)[k]); gl.Uniform1i(loc, iu); iu += 1; continue
             v = (extra or {}).get(n, s.u.get(n))
             if v is None: print("unset uniform", p.name, n); s.u[n] = 0 if ty in (0x1404, 0x1406) else (0,) * 4; continue
             if ty == 0x8B5C: gl.UniformMatrix4fv(loc, 1, 0, np.asarray(v, np.float32).T.tobytes())
@@ -255,9 +256,9 @@ class Renderer:
             shadowProjection=spr, shadowProjectionInverse=np.linalg.inv(spr), cameraPosition=tuple(cam), sunPosition=v3(sunw), moonPosition=v3(-sunw), shadowLightPosition=v3(li),
             fogColor=cfg.get("fog", (.6, .7, 1.)), skyColor=(.5, .7, 1.), viewWidth=s.w, viewHeight=s.h, aspectRatio=s.w / s.h, near=near, far=far, frameTimeCounter=cfg.get("clock", 40.) + s.frame * dt, frameTime=dt,
             rainStrength=cfg.get("rain", 0.), wetness=cfg.get("wet", cfg.get("rain", 0.)), sunAngle=sunA, nightVision=0., blindness=0., darknessFactor=0., darknessLightFactor=0., screenBrightness=.5,
-            snowyBiome=cfg.get("snowy", 0.), frameCounter=s.frame, worldTime=int(t), worldDay=cfg.get("day", 2), moonPhase=cfg.get("phase", 0), isEyeInWater=cfg.get("fluid", 0),
+            snowyBiome=cfg.get("snowy", 0.), wetLens=cfg.get("wetlens", 0.), frameCounter=s.frame, worldTime=int(t), worldDay=cfg.get("day", 2), moonPhase=cfg.get("phase", 0), isEyeInWater=cfg.get("fluid", 0),
             heldBlockLightValue=cfg.get("held", 0), heldBlockLightValue2=0, heldItemId=100, heldItemId2=0, eyeBrightnessSmooth=(0, cfg.get("eye", 240)), entityColor=(0,) * 4, currentRenderedItemId=0, alphaTestRef=.1, blockEntityId=0, renderStage=0,
-            centerDepthSmooth=.99, dhProjectionInverse=np.linalg.inv(dpr), dhRenderDistance=scene.LOD_R)
+            centerDepthSmooth=.99, relativeEyePosition=tuple(cam - np.array(cfg["walker"](s.frame * dt) if "walker" in cfg else cam - (0, 60, 0))), dhProjectionInverse=np.linalg.inv(dpr), dhRenderDistance=scene.LOD_R)
         s.u["previousCameraPosition"] = prev["cameraPosition"] if prev else s.u["cameraPosition"]
         s.u["gbufferPreviousModelView"] = prev["gbufferModelView"] if prev else mv; s.u["gbufferPreviousProjection"] = prev["gbufferProjection"] if prev else pr
         # shadow + voxels
@@ -268,7 +269,7 @@ class Renderer:
         s.target([s.scol], s.sdepth[0], (s.smres,) * 2); gl.ClearBufferfv(0x1801, 0, one); gl.ClearBufferfv(0x1800, 0, one); q = s.begin("shadow")
         s.use(s.p["shadow"], {"renderStage": STAGES.index("TERRAIN_SOLID")}); s.geom("solid", spr, smv, 0); s.copy(s.sdepth, s.smres, s.smres)
         s.use(s.p.get("shadow_water", s.p["shadow"]), {"renderStage": STAGES.index("TERRAIN_TRANSLUCENT")}); s.geom("translucent", spr, smv, 0); s.end(q); gl.MemoryBarrier(0xFFFFFFFF)
-        q = s.begin("shadowcomp"); s.use(s.p["shadowcomp"]); gl.DispatchCompute(16, 8, 16); gl.MemoryBarrier(0xFFFFFFFF); s.end(q); check("compute")
+        q = s.begin("shadowcomp"); s.use(s.p["shadowcomp"]); gl.DispatchCompute(16, 8, 16); gl.MemoryBarrier(0xFFFFFFFF); s.end(q); q = s.begin("shadowcomp1"); s.use(s.p["shadowcomp1"]); gl.DispatchCompute(32, 32, 1); gl.MemoryBarrier(0xFFFFFFFF); s.end(q); check("compute")
         for k in s.ct:
             if s.clear[k] and k not in s.sizes: gl.ClearTexImage(s.ct[k][s.cur[k]], 0, 0x1908, 0x1406, None)
         s.full("prepare")
@@ -333,6 +334,18 @@ SCENES = {
     "shade_n": dict(cam=(115.5, 51.6, 27), look=(0, 3), time=3500, world="lab"), "shade_s": dict(cam=(115.5, 51.6, 47), look=(180, 3), time=3500, world="lab"), "shade_under": dict(cam=(110, 46.6, 31), look=(-20, -32), time=3500, world="lab"), "shade_close": dict(cam=(106.6, 51.2, 33.4), look=(-10, 2), time=3500, world="lab"), "shade_close2": dict(cam=(106.6, 51.2, 40.6), look=(190, 2), time=3500, world="lab"),
     "gear": dict(cam=(120, 47.4, 69), look=(180, 4), time=3500, world="lab", gear=True), "gear_l": dict(cam=(111.5, 47.4, 63.4), look=(180, 6), time=3500, world="lab", gear=True), "gear_m": dict(cam=(117.5, 47.4, 63.4), look=(180, 6), time=3500, world="lab", gear=True),
     "gear_shade": dict(cam=(112, 47.4, 56.6), look=(0, 6), time=3500, world="lab", gear=True), "gear_night": dict(cam=(114, 47.4, 64), look=(180, 6), time=17000, world="lab", gear=True, held=14),
+    "parts": dict(cam=(109, 62.4, 109.6), look=(180, 24), time=3500, world="lab"), "parts_r": dict(cam=(129, 62.4, 109.6), look=(180, 24), time=3500, world="lab"), "parts_close": dict(cam=(113.5, 61.5, 107.8), look=(180, 30), time=3500, world="lab"), "planks_close": dict(cam=(118.5, 61.4, 107.6), look=(170, 34), time=2500, world="lab"),
+    "stones": dict(cam=(105, 63.2, 81.6), look=(180, 2), time=3500, world="lab"), "stones_m": dict(cam=(115, 63.2, 81.6), look=(180, 2), time=3500, world="lab"), "stones_r": dict(cam=(125, 63.2, 81.6), look=(180, 2), time=3500, world="lab"), "stones_side": dict(cam=(117.4, 63.0, 79.9), look=(232, 2), time=3500, world="lab"),
+    # a player walking through grass / wading through the lake: eye position over time
+    "walk_grass": dict(cam=(112, 63.4, 112.6), look=(180, 34), time=3500, world="lab", walker=lambda t: (108.5 + 3.4 * t, 61.62, 109.4)), "wade": dict(cam=(112, 65.6, 93.5), look=(180, 26), time=5000, walker=lambda t: (108 + 3.4 * t, 63.5, 88.5)),
+    "ripples": dict(cam=(112, 67.5, 91.5), look=(180, 58), time=5000, walker=lambda t: (109.5 + 2.2 * t, 63.5, 88.5)),
+    "swim": dict(cam=(112, 66.4, 94), look=(180, 34), time=5000, walker=lambda t: (111 + 1.5 * math.cos(t * 2.2), 62.9, 88.5 + 1.5 * math.sin(t * 2.2))),
+    "audit0": dict(cam=(8, 62.6, 145.2), look=(180, 16), time=3500, world="lab"), "audit1": dict(cam=(16, 62.6, 145.2), look=(180, 16), time=3500, world="lab"), "audit2": dict(cam=(24, 62.6, 145.2), look=(180, 16), time=3500, world="lab"), "audit3": dict(cam=(32, 62.6, 145.2), look=(180, 16), time=3500, world="lab"), "audit_c0": dict(cam=(8, 67.2, 144.2), look=(180, 2), time=3500, world="lab"), "audit_c1": dict(cam=(16, 67.2, 144.2), look=(180, 2), time=3500, world="lab"), "orerow0": dict(cam=(44, 61.2, 144.2), look=(180, 2), time=3500, world="lab"), "orerow1": dict(cam=(53, 61.2, 144.2), look=(180, 2), time=3500, world="lab"), "orerow_close": dict(cam=(43.2, 61.1, 142.6), look=(172, 2), time=3500, world="lab"), "orecave": dict(cam=(48, 47.6, 124.5), look=(180, 4), time=3500, world="lab", eye=0),
+    "under_up": dict(cam=(118, 57.5, 92), look=(96, -34), time=3000, fluid=1, eye=200), "under_down": dict(cam=(118, 61.0, 92), look=(60, 14), time=4500, fluid=1, eye=220), "surfacing": dict(cam=(142, 63.6, 100), look=(110, 4), time=5000, wetlens=.8),
+    "wake": dict(cam=(109.5, 65.2, 88.5), look=(270, 24), time=4000, walker=lambda t: (103.5 + 4.3 * t, 63.5, 88.5)),
+    "under_sun": dict(cam=(118, 56.5, 92), look=(96, -62), time=4500, fluid=1, eye=200),
+    "lawn": dict(cam=(120, 63.2, 101.5), look=(170, 42), time=4000, world="lab", walker=lambda t: (116.4 + 1.6 * t, 61.62, 99.6)), "lawn_low": dict(cam=(112, 61.62, 109.5), look=(200, 10), time=2000, world="lab"), "lawn_top": dict(cam=(127, 62.4, 101), look=(170, 70), time=4000, world="lab"),
+    "lawn_hill": dict(cam=(135.5, 69.2, 162.5), look=(60, 14), time=2500),
     "raindeck": dict(cam=(147, 46.5, 28.2), look=(170, 8), time=6000, rain=1., world="lab"), "raindeck2": dict(cam=(133, 46.5, 28.2), look=(190, 8), time=6000, rain=1., world="lab"), "raindeck_top": dict(cam=(140, 47.6, 28.2), look=(180, 30), time=6000, rain=1., world="lab"),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
@@ -371,7 +384,7 @@ def main():
             t = time.time(); world = scene.lab() if c.get("world") == "lab" else {"world0": scene.ice if c.get("ice") else scene.overworld, "world-1": scene.nether, "world1": scene.end}[dim](); r[d].set_world(world, dim == "world0")
             if dh: r[d].set_lods(world)
             r[d].viewsorted = r[d].mesh["translucent"]; print(dim, f"mesh {time.time()-t:.1f}s")
-        R = r[d]; R.times = {}; R.only = a.frames - 1 if a.last else 0; R.frame = 0; R.zero(); [gl.ClearTexImage(t, 0, 0x1908, 0x1406, None) for t in R.fl]
+        R = r[d]; R.times = {}; R.only = a.frames - 1 if a.last else 0; R.frame = 0; R.zero(); [gl.ClearTexImage(t, 0, 0x1908, 0x1406, None) for t in R.fl + [R.wave]]; gl.ClearTexImage(R.stir, 0, 0x8D94, 0x1405, None)
         for k in range(a.frames):
             cc = dict(c); cc["cam"] = tuple(np.array(c["cam"]) + np.array((1, 0, .5)) * a.move * (k - a.frames)); cc["look"] = (c["look"][0] + a.turn * (k - a.frames), c["look"][1] + a.turn * .4 * (k - a.frames)); cc["fov"] = c.get("fov", 70) + a.zoom * (k - a.frames); R.render(cc)
             if a.flicker and k >= a.frames - 24: seq = [] if k == a.frames - 24 else seq; seq.append(R.read().astype(np.float32).mean(-1))
@@ -379,6 +392,7 @@ def main():
         Image.fromarray(R.read()).save(OUT / f"{n}{a.suffix}.png"); print(f"{n}: hdr mean {np.nanmean(hdr):.3f} max {np.nanmax(hdr):.1f} nan {int(np.isnan(hdr).sum())} exposure {ex:.3f}")
         if a.flicker:
             sd = np.std(seq, 0); print(f"  flicker: mean {sd.mean():.3f}, pixels with std>4: {(sd > 4).mean() * 100:.2f}%, >8: {(sd > 8).mean() * 100:.2f}%"); Image.fromarray(np.clip(sd * 12, 0, 255).astype(np.uint8)).save(OUT / f"{n}{a.suffix}_flicker.png")
+        if "walker" in c: m = R.read(R.wave, 512, 256, raw=True); print(f"  ripples: height {m[..., 0].min():.3f}..{m[..., 0].max():.3f}, cover {m[..., 2].max():.2f}"); Image.fromarray(np.clip(128 + np.concatenate([m[..., 0] * 800, m[..., 2] * 120]), 0, 255).astype(np.uint8)).save(OUT / f"{n}{a.suffix}_map.png")
         if a.times: m = R.read(R.ct[4][R.cur[4]], 1024, 1032, raw=True)[::-1]; print("sun/amb:", *["(%.2f %.2f %.2f)" % tuple(m[1027, i, :3]) for i in range(8)]); print("sky el 2/20/60/90:", *["(%.2f %.2f %.2f)" % tuple(m[y * 2, 200, :3]) for y in (148, 188, 232, 254)])
         if a.times: print("  ".join(f"{k} {v:.2f}" for k, v in R.times.items()), "| total %.2f ms" % sum(R.times.values()))
 if __name__ == "__main__": main()
