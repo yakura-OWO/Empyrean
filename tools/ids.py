@@ -48,7 +48,8 @@ for part, full, walls, names in ((89, 41, "", "stone"), (64, 61, "andesite grani
     (90, 45, "cobblestone mossy_cobblestone cobbled_deepslate", "cobblestone mossy_cobblestone cobbled_deepslate"),
     (91, 88, "stone_brick mossy_stone_brick brick nether_brick red_nether_brick deepslate_brick deepslate_tile mud_brick prismarine end_stone_brick polished_blackstone_brick tuff_brick",
      "stone_brick mossy_stone_brick brick nether_brick red_nether_brick deepslate_brick deepslate_tile mud_brick prismarine prismarine_brick end_stone_brick polished_blackstone_brick tuff_brick purpur dark_prismarine"),
-    (93, 79, "polished_blackstone polished_deepslate polished_tuff", "smooth_stone quartz smooth_quartz polished_blackstone polished_deepslate polished_tuff"),
+    (93, 79, "polished_blackstone polished_deepslate polished_tuff", "quartz smooth_quartz polished_blackstone polished_deepslate polished_tuff"),
+    (151, 150, "", "smooth_stone"),
     (142, 141, "", "polished_andesite polished_granite polished_diorite")):
     add(part, [f"{s}_{k}" for s in names.split() for k in CUT if (s, k) != ("smooth_stone", "stairs")] + [f"{s}_wall" for s in walls.split()])
     add(full, [f"{s}_slab:type=double" for s in names.split()])
@@ -68,8 +69,8 @@ add(147, [f"{d}_wool" for d in DYES]); add(140, ["terracotta"] + [f"{d}_terracot
 add(74, [f"{d}_glazed_terracotta" for d in DYES]); add(67, [f"{d}_concrete" for d in DYES])
 add(75, "sand red_sand suspicious_sand"); add(68, "sandstone red_sandstone smooth_sandstone smooth_red_sandstone cut_sandstone cut_red_sandstone chiseled_sandstone chiseled_red_sandstone")
 add(76, "snow snow_block powder_snow"); add(77, "obsidian")
-add(78, [f"{w}_planks" for w in WOODS] + "bookshelf crafting_table barrel composter lectern loom cartography_table fletching_table smithing_table note_block jukebox bamboo_mosaic".split())
-add(141, "polished_andesite polished_granite polished_diorite"); add(79, "polished_deepslate polished_blackstone polished_tuff quartz_block smooth_quartz smooth_stone")
+add(78, [f"{w}_planks" for w in WOODS] + "bookshelf crafting_table barrel lectern loom cartography_table fletching_table smithing_table bamboo_mosaic".split())
+add(141, "polished_andesite polished_granite polished_diorite"); add(79, "polished_deepslate polished_blackstone polished_tuff quartz_block smooth_quartz"); add(150, "smooth_stone")
 add(99, "end_portal end_gateway")
 add(100, "torch wall_torch lantern campfire:lit=true")
 add(101, "soul_torch soul_wall_torch soul_lantern soul_campfire:lit=true soul_fire")

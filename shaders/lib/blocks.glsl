@@ -78,6 +78,10 @@
 #define ID_CRYSTALLINE_PART 142
 #define ID_STRIPPED 143      // 143..146: stripped logs along y, x, z, on all sides
 #define ID_WOOL 147
+#define ID_HIGHLIGHT 148     // coloured edges that a resource pack adds to a block, set by the vertex shader
+#define ID_BLADE 149         // set by the geometry shader
+#define ID_SMOOTH 150        // smooth stone: keeps its outline, builders count blocks by it
+#define ID_SMOOTH_PART 151
 #define ID_GEAR 200          // item.properties only. 200..209 armour, 210..219 tools, each in the order of GEAR_*
 #define GEAR_IRON 0
 #define GEAR_GOLD 1
@@ -139,8 +143,8 @@ float iceMirror(float nv) { float g = 1.0 - nv; return mix(0.66, 0.98, g * g); }
 // clear ice shows what is behind it head-on and turns into the same mirror at an angle
 float clearIceMirror(float nv) { float g = 1.0 - nv; return mix(0.34, 0.98, g * sqrt(g)); }
 const vec3 goldF0 = vec3(1.0, 0.62, 0.135);
-bool isSlab(int id) { return id == ID_FRAMED || id == ID_CRYSTALLINE; }        // polished stone
-bool isFramed(int id) { return isSlab(id) || id == 102 || id == ID_LAPIS || id == ID_MINERAL; }
+bool isSlab(int id) { return id == ID_FRAMED || id == ID_CRYSTALLINE || id == ID_SMOOTH; }        // polished stone
+bool isFramed(int id) { return (isSlab(id) && id != ID_SMOOTH) || id == 102 || id == ID_LAPIS || id == ID_MINERAL; }
 bool isGem(int id) { return id == ID_GEM || id == ID_EMERALD || id == ID_AMETHYST; }
 bool isVxGem(int id) { return id == VX_GEM || id == VX_EMERALD || id == VX_AMETHYST; }
 // light lost per block of crystal. k: 0 diamond, 1 emerald, 2 amethyst, 3 dense ice, 4 amethyst cluster
@@ -154,12 +158,13 @@ vec3 spriteGrain(vec3 c, vec3 mean, float k) { return mix(vec3(1.0), clamp(c / m
 #define METAL_DIFFUSE 0.26      // brushed metal scatters part of the light instead of mirroring it
 // drawn as one continuous piece of material instead of a repeated sprite
 bool isSeamless(int id) { return id == ID_IRON || id == ID_GOLD || id == ID_COPPER_PLAIN || id == ID_OBSIDIAN || isGem(id); }
-bool isPart(int id) { return (id >= ID_STONE_PART && id <= ID_FRAMED_PART) || (id >= ID_GRANITE_PART && id <= ID_TUFF_PART) || id == ID_SANDSTONE_PART || id == ID_CRYSTALLINE_PART; }
+bool isPart(int id) { return (id >= ID_STONE_PART && id <= ID_FRAMED_PART) || (id >= ID_GRANITE_PART && id <= ID_TUFF_PART) || id == ID_SANDSTONE_PART || id == ID_CRYSTALLINE_PART || id == ID_SMOOTH_PART; }
 int materialOf(int id) {       // cut shapes use the material of their block
     if (id == ID_GRANITE_PART) return ID_GRANITE;
     if (id == ID_BLACKSTONE_PART) return ID_BLACKSTONE;
     if (id == ID_TUFF_PART) return ID_TUFF;
     if (id == ID_CRYSTALLINE_PART) return ID_CRYSTALLINE;
+    if (id == ID_SMOOTH_PART) return ID_SMOOTH;
     if (id >= ID_STRIPPED && id <= ID_STRIPPED + 3) return ID_STRIPPED;
     if (id == ID_SANDSTONE_PART) return ID_SANDSTONE;
     return id == ID_LOG_X || id == ID_LOG_Z || id == ID_BARK ? ID_LOG : id == ID_STONE_PART ? ID_STONE : id == ID_COBBLE_PART ? ID_COBBLE : id == ID_MASONRY_PART ? ID_MASONRY : id == ID_WOOD_PART ? ID_WOOD : id == ID_FRAMED_PART ? ID_FRAMED : id;

@@ -5,14 +5,21 @@
 #define HAS_TANGENT
 #endif
 
-#if defined GB_TERRAIN && defined REALISTIC_MATERIALS && defined LUSH_GRASS && defined COLORED_LIGHT
-#define BLADES
+#ifdef GB_TERRAIN
+#include "/lib/terrainpack.glsl"
 #endif
 
 #ifdef VSH
-#ifdef BLADES
-out float lift;             // how far the top of a grass block is raised
-#include "/lib/grass.glsl"
+#ifdef GB_TERRAIN       // the geometry stage, terrain_gs.glsl, hands these on
+#define uv v_uv
+#define lm v_lm
+#define tint v_tint
+#define nrm v_nrm
+#define scenePos v_scenePos
+#define bid v_bid
+#define sprite v_sprite
+#define tangent v_tangent
+#define oreHost v_oreHost
 #endif
 out vec2 uv;
 out vec2 lm;
@@ -38,6 +45,31 @@ uniform int renderStage;
 uniform int currentRenderedItemId;        // block.properties id of block items
 #endif
 #include "/lib/waving.glsl"
+#ifdef GB_TERRAIN
+flat out vec4 oreHost;
+#endif
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS
+uniform sampler2D gtexture;
+// Reads an ore sprite once per vertex. rgb: colour of the rock, w: 0 plain sprite. Some packs outline every ore in its colour;
+// there the rock has to be found inside: 1 coloured mineral in grey rock, 2 in netherrack, 3 coal
+vec4 oreSprite() {
+    vec2 as = vec2(textureSize(gtexture, 0)); ivec2 lo = ivec2(floor((sprite.xy - sprite.zw) * as + 0.5)), n = ivec2(floor(sprite.zw * as * 2.0 + 0.5));
+#define ORE_TEXEL(x, y) texelFetch(gtexture, lo + (ivec2(x, y) * 2 + 1) * n / 32, 0).rgb
+    vec3 t = ORE_TEXEL(7, 0), l = ORE_TEXEL(0, 7), grey = vec3(0.0), red = vec3(0.0); float ng = 0.0, nr = 0.0, off = 0.0;
+    for (int i = 1; i < 15; i++) off = max(off, max(distance(ORE_TEXEL(i, 0), t), distance(ORE_TEXEL(0, i), l)));
+    if (off < 0.05 && min(n.x, n.y) >= 16) {
+        for (int i = 0; i < 49; i++) {
+            vec3 c = ORE_TEXEL(2 + i % 7 * 2, 2 + i / 7 * 2); float hi = max(c.r, max(c.g, c.b)), y = luma(c);
+            if (hi - min(c.r, min(c.g, c.b)) < 0.08 && y > 0.17) { grey += c; ng++; }
+            else if (c.r > c.g * 1.4 && y < 0.35) { red += c; nr++; }
+        }
+        bool nether = bid == 139 || (bid == 134 && nr > ng);
+        vec3 rock = nether ? red / max(nr, 1.0) : grey / max(ng, 1.0);
+        if ((nether ? nr : ng) > 5.0 && max(distance(rock, t), distance(rock, l)) > 0.12) return vec4(rock, nether ? 2.0 : bid == 137 ? 3.0 : 1.0);
+    }
+    return vec4(0.25 * (ORE_TEXEL(0, 0) + ORE_TEXEL(15, 0) + ORE_TEXEL(0, 15) + ORE_TEXEL(15, 15)), 0.0);
+}
+#endif
 #if defined GB_ENTITY && defined INTERACTION && defined COLORED_LIGHT
 #define STIR
 uniform usampler3D voxelSampler;
@@ -68,12 +100,17 @@ void main() {
 #ifdef GB_TERRAIN
     bid = int(max(mc_Entity.x, 0.0) + 0.5);
     sprite = vec4(mc_midTexCoord.xy, abs(gl_MultiTexCoord0.xy - mc_midTexCoord.xy));
+    oreHost = vec4(0.0);
+#ifdef REALISTIC_MATERIALS
+    oreHost = bid >= ID_ORE && bid <= 139 && bid != 138 ? oreSprite() : vec4(0.0);
+    // thin strips on blocks that are otherwise plain cubes: edges drawn by a resource pack
+    if (bid == 138 || bid == ID_AMETHYST || bid == ID_SAND || bid == ID_GRAVEL || bid == ID_SNOW) {
+        vec2 n = sprite.zw * vec2(textureSize(gtexture, 0)) * 2.0;
+        if (min(n.x, n.y) < 2.6 && max(n.x, n.y) > 1.4 && !(bid == ID_SNOW && n.x > 12.6)) bid = ID_HIGHLIGHT;
+    }
+#endif
     scenePos += wavingOffset(scenePos + cameraPosition, bid, gl_MultiTexCoord0.y < mc_midTexCoord.y, lm.y);
     if (isPlant(bid)) nrm = vec3(0.0, 1.0, 0.0);
-#ifdef BLADES
-    lift = 0.0;
-    if (bid == ID_GRASS && nrm.y > 0.5 && abs(tint.r - tint.g) > 0.02) { lift = grassLift(scenePos); scenePos.y += lift; }
-#endif
 #endif
 #ifdef GB_BLOCK
     bid = max(blockEntityId, 0);
@@ -85,15 +122,34 @@ void main() {
 #ifdef STIR
     stir(scenePos);
 #endif
-#ifdef GB_LINE
-    lm = vec2(0.0, 1.0);        // Iris widens the line quads itself
-#endif
     gl_Position = gl_ProjectionMatrix * vec4(sceneToView(scenePos), 1.0);
+#ifdef GB_LINE
+    // Block outlines, hitboxes. A pack with a line program of its own has to widen them: both ends come twice, the normal is the direction
+    lm = vec2(0.0, 1.0);
+    const float near1 = 1.0 - 1.0 / 256.0;      // in front of the block they surround
+    vec4 a = gl_ProjectionMatrix * vec4(view * near1, 1.0), b = gl_ProjectionMatrix * vec4((gl_ModelViewMatrix * (gl_Vertex + vec4(gl_Normal, 0.0))).xyz * near1, 1.0);
+    vec2 dir = normalize((b.xy / b.w - a.xy / a.w) * viewSize + 1e-6), off = vec2(-dir.y, dir.x) * max(2.5, viewWidth / 1920.0 * 2.5) / viewSize;
+    if (off.x < 0.0) off = -off;
+    gl_Position = a; gl_Position.xy += (gl_VertexID % 2 == 0 ? off : -off) * a.w;
+#endif
     gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w;
 }
 #endif
 
 #ifdef FSH
+#ifdef GB_TERRAIN
+in vec4 g0;
+in vec4 g1;
+in vec2 g2;
+flat in uvec4 g3;
+flat in uvec2 g4;
+vec2 uv, lm; vec4 tint, sprite, tangent, oreHost; vec3 nrm, scenePos; int bid; bool grown;
+void unpackTerrain() {
+    uv = g2; lm = vec2(g0.w, g1.w); tint = vec4(g1.rgb, 1.0); scenePos = g0.xyz; bid = int(g3.x & 255u); grown = (g3.x & 256u) != 0u;
+    nrm = octDecode(unpackUnorm2x16(g3.y)); tangent = vec4(octDecode(unpackUnorm2x16(g3.z)), (g3.x & 512u) != 0u ? -1.0 : 1.0);
+    oreHost = vec4(unpackUnorm4x8(g3.w).rgb, float(g3.x >> 10 & 3u)); sprite = vec4(unpackUnorm2x16(g4.x), unpackUnorm2x16(g4.y));
+}
+#else
 in vec2 uv;
 in vec2 lm;
 in vec4 tint;
@@ -102,6 +158,7 @@ in vec3 scenePos;
 flat in int bid;
 flat in vec4 sprite;
 in vec4 tangent;
+#endif
 uniform sampler2D gtexture;
 uniform sampler2D normals;
 uniform sampler2D specular;
@@ -110,10 +167,7 @@ uniform vec4 entityColor;
 uniform float alphaTestRef;
 #include "/lib/water.glsl"
 #ifdef BLADES
-in float lift;
-#include "/lib/interact.glsl"
 #include "/lib/grass.glsl"
-layout(depth_greater) out float gl_FragDepth;       // keeps early depth rejection for everything else
 #endif
 #if !(defined GB_TERRAIN && defined REALISTIC_MATERIALS && defined COLORED_LIGHT && defined VOXEL_REFLECTIONS)
 #undef EDGE_BLEND
@@ -280,12 +334,47 @@ void gearMaterial(vec3 gN, vec3 tex, inout vec3 alb, inout vec3 N, inout float s
 }
 #endif
 
+void writeSurface(vec3 alb, vec3 N, vec3 gN, float smoothness, float f0, float emission, float sss, float ao) {
+    float flagMat = sss * 0.94;
+#ifdef GB_HAND
+    flagMat = 1.0;                      // hand marker
+#endif
+    vec3 enc = toSrgb(alb);
+    float dth = (ign(gl_FragCoord.xy) - 0.5) / 255.0;
+    outA = vec4(pack8(enc.rg + dth), pack8(vec2(enc.b + dth, emission)), pack8(lm + dth * 0.5), pack8(vec2(flagMat, ao)));
+    outB = vec4(octEncode(N), pack8(vec2(smoothness, f0)), pack8(octEncode(gN)));
+}
+#ifdef BLADES
+void bladeSurface() {
+    float side, k, id;
+    if (!bladeShape(uv, oreHost.r * 91.0, mix(1.0, 1.5, oreHost.g), ditherT(gl_FragCoord.xy), side, k, id)) discard;
+    vec2 q = scenePos.xz + fract(cameraPosition.xz) + mod(floor(cameraPosition.xz), WRAP); float dry = textureLod(noisetex, q * K(1.0 / 13.0), 0.0).r;
+    float near1 = 1.0 - smoothstep(0.25, 0.9, fwidth(uv.x) * BLADES_PER_CARD), id2 = fract(id * 17.3), patch1 = textureLod(noisetex, q * K(1.0 / 2.6), 0.0).r;
+    vec3 up = vec3(0.0, 1.0, 0.0), alb = toLinear(textureLod(gtexture, sprite.xy, spriteLod(sprite.zw)).rgb) * toLinear(tint.rgb);
+    float l = luma(alb), fib = mix(0.5, textureLod(noisetex, vec2(side * 0.11 + id * 5.0, k * 0.035 + id2), 0.0).r, near1);       // fibres run along the blade
+    // no two blades share a tone: young green, older olive, some straw, and tips that dried out
+    vec3 young = mix(alb, vec3(l), -0.12) * vec3(1.18, 1.10, 0.62), old = mix(alb, vec3(l), 0.10) * vec3(1.62, 1.14, 0.60), straw = l * vec3(2.30, 1.72, 0.80);
+    alb = mix(young, old, smoothstep(0.20, 0.85, id * 0.55 + dry * 0.30 + patch1 * 0.25));
+    alb = mix(alb, straw, max(smoothstep(0.94, 0.98, id2 + dry * 0.03) * 0.70, smoothstep(0.70, 1.0, k) * smoothstep(0.55, 0.85, id2) * 0.50));
+    float rib = smoothstep(0.16, 0.02, abs(side)) * near1;
+    alb *= (0.72 + 0.62 * fract(id * 5.1)) * (0.70 + 0.60 * fib) * (1.0 + 0.22 * rib);
+    alb *= mix(0.34, 2.05, smoothstep(0.0, 0.80, uv.y)) * (0.80 + 0.40 * patch1);       // little light reaches the roots, less where the sward is dense
+    // folded along the rib, rising at the root and arching over towards the tip
+    vec3 face = nrm.y < 0.0 ? -nrm : nrm;
+    vec3 N = normalize(up * (0.30 + 0.55 * k) + face * (0.85 - 0.45 * k) + tangent.xyz * ((side < 0.0 ? -0.42 : 0.42) * near1 + (id - 0.5) * 0.7));
+    writeSurface(alb, N, up, 0.10 + 0.14 * fib, 0.025, 0.0, 0.72, mix(0.38, 1.0, smoothstep(0.0, 0.7, uv.y)));
+}
+#endif
+
 void main() {
+#ifdef GB_TERRAIN
+    unpackTerrain();
+#ifdef BLADES
+    if (bid == ID_BLADE) { bladeSurface(); return; }
+#endif
+#endif
 #if defined DISTANT_HORIZONS && defined GB_TERRAIN
     if (lodDissolve(scenePos, gl_FragCoord.xy)) discard;
-#endif
-#ifdef BLADES
-    gl_FragDepth = gl_FragCoord.z;
 #endif
     vec4 c = tint;
     vec2 tuv = uv;
@@ -353,6 +442,7 @@ void main() {
 #if defined GB_TERRAIN || defined GB_BLOCK
     builtinMaterial(bid, c.rgb, smoothness, f0, emission, sss);
     if (bid == 0) smoothness = 0.06 + 0.20 * luma(c.rgb);
+    if (bid == ID_HIGHLIGHT) { smoothness = 0.4; emission = 0.12; }
     if (bid == 105) {           // lava: slow glowing veins under a dark crust
         vec2 q = (scenePos.xz + cameraPosition.xz) / 38.0 + frameTimeCounter * 0.0016;
         float w = textureLod(noisetex, q * 0.6, 0.0).a;
@@ -434,9 +524,6 @@ void main() {
         int id = matId; vec2 sm = sprite.xy, sh = sprite.zw; vec3 tn = tint.rgb;
 #ifdef EDGE_BLEND
         int nid = 0; vec4 spr = vec4(0.0);
-#ifdef BLADES
-        if (lift < 0.03)
-#endif
         if (!crafted && !ore && !fringe && !isPart(bid) && blendBlock(scenePos, gN, q, mT, mB, ditherT(gl_FragCoord.xy), px, nid, spr)) {
             vec2 tb = unpack8(spr.w); float own = max(tint.r, max(tint.g, tint.b));
             float shade = abs(tint.r - tint.g) > 0.02 ? min(own / 0.72, 1.0) : own;        // keep the baked occlusion
@@ -445,41 +532,29 @@ void main() {
 #endif
         vec2 wr = (textureLod(noisetex, q * K(0.9), 0.0).ra - 0.5) * (crafted ? (id == ID_LOG || isMineral(id) ? 1.6 : 0.35) : 2.4);      // bends the pixel grid
         vec2 fq = (uv - sprite.xy) / sprite.zw;
-        if (crafted && (isSlab(id) || isMineral(id))) fq = mix(fq, sign(fq) * 1.5 - fq, step(0.75, abs(fq)));       // no bevelled frame
+        if (id == ID_SMOOTH) wr = vec2(0.0);
+        if (crafted && ((isSlab(id) && id != ID_SMOOTH) || isMineral(id))) fq = mix(fq, sign(fq) * 1.5 - fq, step(0.75, abs(fq)));       // no bevelled frame
         fq = crafted || ore ? fq * 0.5 + 0.5 : q;
-#ifdef BLADES
-        Blade bl = Blade(false, scenePos, 0.0, 0.0, 0.0, vec2(0.0));
-        if (lift > 0.004) {
-            vec3 e = normalize(eyeOffset() - scenePos);
-            vec2 px0 = dFdx(scenePos.xz), py0 = dFdy(scenePos.xz); float lx = dFdx(lift), ly = dFdy(lift), dt = px0.x * py0.y - px0.y * py0.x;
-            vec2 slope = abs(dt) > 1e-12 ? clamp(vec2(lx * py0.y - ly * px0.y, ly * px0.x - lx * py0.x) / dt, -1.0, 1.0) : vec2(0.0);
-            bl = traceGrass(scenePos, -e, lift, slope, fract(cameraPosition.xz) + mod(floor(cameraPosition.xz), WRAP), ditherT(gl_FragCoord.xy), px);
-        }
-        bool covered = bl.hit && lift > 0.16;
-#else
-        const bool covered = false;
-#endif
         vec3 lt = toLinear(tn), mean = toLinear(textureLod(gtexture, sm, spriteLod(sh)).rgb), m = mean, tx; float cav = 1.0, sunIn = 1.0;
         bool ends = crafted && (((bid == ID_LOG || bid == ID_STRIPPED) && top) || ((bid == ID_LOG_X || bid == ID_STRIPPED + 1) && abs(gN.x) > 0.5) || ((bid == ID_LOG_Z || bid == ID_STRIPPED + 2) && abs(gN.z) > 0.5));
-        vec3 host = vec3(0.0); vec3 e = normalize(eyeOffset() - scenePos);
-        if (ore) {      // the rim of an ore sprite shows the rock it sits in
-            vec2 k = sh * 0.94;
-            host = 0.25 * (textureLod(gtexture, sm + k, 0.0).rgb + textureLod(gtexture, sm - k, 0.0).rgb + textureLod(gtexture, sm + vec2(k.x, -k.y), 0.0).rgb + textureLod(gtexture, sm + vec2(-k.x, k.y), 0.0).rgb);
-        }
+        vec3 host = oreHost.rgb, e = normalize(eyeOffset() - scenePos);
+        bool rimmed = ore && oreHost.w > 0.5;
 #ifdef PARALLAX
         float depth = reliefDepth(id) * (1.0 - smoothstep(10.0, 18.0, length(scenePos)));
         if (solidGround && depth > 0.001 && !(id == ID_GRASS && top)) {
             vec2 qx = dFdx(q), qy = dFdy(q), fx = dFdx(fq), fy = dFdy(fq), sc = crafted || ore ? (qx * fx + qy * fy) / max(qx * qx + qy * qy, vec2(1e-12)) : vec2(1.0);
             vec3 L = lightDirW; mat3 F = mat3(mT, mB, gN);
-            vec2 o = reliefShift(id, crafted ? ends : top, q, fq + (crafted ? wr * 0.5 / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)) : vec2(0.0)), sc, vec4(sm, sh), ore ? host : textureLod(gtexture, sm, spriteLod(sh)).rgb, e * F, L * F, depth, ditherT(gl_FragCoord.xy), cav, sunIn);
+            vec2 o = reliefShift(id, crafted ? ends : top, q, fq + (crafted ? wr * 0.5 / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)) : vec2(0.0)), sc, vec4(sm, sh), ore ? oreHost : vec4(textureLod(gtexture, sm, spriteLod(sh)).rgb, 0.0), e * F, L * F, depth, ditherT(gl_FragCoord.xy), cav, sunIn);
             q += o; fq += o * sc; cav = mix(1.0, cav, sat(depth / 0.03));
         }
 #endif
         if (isPart(bid) && crafted) fq = clamp(fq, vec2(0.0), vec2(0.9999));
-        tx = covered ? mean : smoothSprite(sm, sh, fq, wr, px, !crafted ? 0.5 : id == ID_WOOD ? 0.22 : 0.36);
+        vec2 fr = fq;
+        if (rimmed) { fq = clamp(fq + wr * 0.5 / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)), 1.5 * RIM, 1.0 - 1.5 * RIM); wr = vec2(0.0); }      // stay off the outline
+        tx = smoothSprite(sm, sh, fq, wr, px, !crafted ? 0.5 : id == ID_WOOD || id == ID_SMOOTH ? 0.22 : 0.36);
         if (crafted) craftedMaterial(id, tx, mean, q, fq, ends || (id == ID_SANDSTONE && top), px, m, hgt, smoothness);
-        else if (!ore && !covered) terrainMaterial(id, tx, mean, q, top && gN.y > 0.0, px, m, hgt, smoothness);
-        if (isSlab(id) && isPart(bid)) {         // worn edges: steps stay readable
+        else if (!ore) terrainMaterial(id, tx, mean, q, top && gN.y > 0.0, px, m, hgt, smoothness);
+        if (isSlab(id) && id != ID_SMOOTH && isPart(bid)) {         // worn edges: steps stay readable
             vec2 b = (0.5 - abs(fq - 0.5)) * sh * 2.0 * vec2(textureSize(gtexture, 0)) / 16.0;         // blocks to the nearest edge
             float e = min(b.x, b.y), line = smoothstep(max(0.030, px * 2.5), 0.0, e) * (1.0 - smoothstep(0.02, 0.10, px));
             m *= 1.0 + 0.22 * smoothstep(0.35, 0.8, line) - 0.30 * smoothstep(0.35, 0.0, abs(line - 0.3)); hgt -= line * 0.010; smoothness -= 0.20 * line;
@@ -487,7 +562,7 @@ void main() {
         if (!isSlab(id)) f0 = 0.035;
         vec3 oreN = vec3(0.0);
         if (ore) {
-            float om = oreMask(vec4(sm, sh), fq + wr * 0.25 / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)), host);
+            float om = oreMask(vec4(sm, sh), fq + wr * 0.25 / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)), oreHost);
             vec3 rock = oreMaterial(id, tx, toLinear(host), om, q, px, m, hgt, smoothness, f0, emission);
 #ifdef MATERIALS
             float near1 = 1.0 - smoothstep(8.0, 24.0, length(scenePos));
@@ -499,6 +574,18 @@ void main() {
                 float in1 = smoothstep(0.45, 0.62, om) * near1; m = mix(m, back * 0.95 + cr * (id == 130 ? 0.70 : 0.45), in1 * 0.92);
                 oreN = (cn - gN) * in1; smoothness = mix(smoothness, 0.94, in1); emission *= mix(1.0, 0.55 + 1.6 * luma(cr) / max(luma(tx), 0.15), in1);
             }
+#endif
+        }
+        if (rimmed) {       // the outline of the pack: a raised band in its own colours
+            vec2 d = 0.5 - abs(fr - 0.5); float w = max(px * 0.6, 0.002), rim = 1.0 - smoothstep(RIM - w, RIM + w, min(d.x, d.y));
+            vec2 as = vec2(textureSize(gtexture, 0)), el = clamp(fr, 0.002, 0.998);
+            vec2 near = vec2(d.x < d.y ? (el.x < 0.5 ? 0.5 * RIM : 1.0 - 0.5 * RIM) : el.x, d.x < d.y ? el.y : (el.y < 0.5 ? 0.5 * RIM : 1.0 - 0.5 * RIM));
+            vec3 rc = toLinear(texelFetch(gtexture, ivec2(floor((sm + (near * 2.0 - 1.0) * sh) * as)), 0).rgb);
+            m = mix(m, rc, rim); hgt = mix(hgt, 0.045, rim); smoothness = mix(smoothness, 0.55, rim); f0 = rim > 0.5 ? 0.04 : f0; oreN *= 1.0 - rim;
+#ifdef ORE_GLOW
+            emission = mix(emission, 0.07, rim);
+#else
+            emission *= 1.0 - rim;
 #endif
         }
         if (id == 102) emission = 0.16 * smoothstep(0.10, 0.45, tx.r);       // glow without the pixels of the sprite
@@ -513,19 +600,7 @@ void main() {
         N = normalize(N + oreN);
         seamless = true;
 #ifdef BLADES
-        if (lift > 0.004) {
-            float grown = smoothstep(0.02, 0.16, lift), dry = textureLod(noisetex, q * K(1.0 / 13.0), 0.0).r; gN = vec3(0.0, 1.0, 0.0);
-            if (bl.hit) {
-                vec3 g = mean * lt * mix(vec3(1.05, 0.96, 0.72), vec3(1.75, 1.10, 0.66), smoothstep(0.30, 0.80, dry * 0.55 + bl.seed * 0.45));
-                g *= mix(0.07, 1.30, smoothstep(-0.05, 0.85, bl.k)) * (0.72 + 0.50 * bl.seed) * (1.0 - 0.22 * abs(bl.side));
-                alb = mix(alb, g, grown);
-                vec3 sd = normalize(vec3(e.z, 0.0, -e.x) + 1e-4);
-                N = normalize(mix(N, vec3(bl.lean.x, 0.0, bl.lean.y) * 0.9 + vec3(0.0, 0.85, 0.0) + sd * (bl.side * 0.35 + (bl.seed - 0.5) * 0.9) + e * 0.25, grown));
-                ao *= mix(1.0, mix(0.40, 1.0, bl.k), grown); smoothness = mix(smoothness, 0.30 + 0.08 * bl.seed, grown); sss = mix(sss, 0.45, grown); f0 = 0.04;
-            } else { alb *= mix(1.0, 0.10, grown); ao *= mix(1.0, 0.25, grown); N = gN; }
-            vec4 cp = gbufferProjection * (gbufferModelView * vec4(bl.pos, 1.0));
-            gl_FragDepth = max(cp.z / cp.w * 0.5 + 0.5, gl_FragCoord.z);
-        }
+        if (id == ID_GRASS && top && abs(tn.r - tn.g) > 0.02) alb *= mix(vec3(0.46, 0.36, 0.30), vec3(1.0), smoothstep(0.30, 0.95, length(scenePos) / GRASS_DISTANCE));       // shaded by the blades
 #endif
     }
 #endif
@@ -561,9 +636,6 @@ void main() {
     }
 #if defined RAIN_PUDDLES && defined DIM_OW
     float wet = wetness * smoothstep(0.86, 0.97, lm.y) * (1.0 - snowyBiome);
-#ifdef BLADES
-    wet *= 1.0 - smoothstep(0.02, 0.10, lift);
-#endif
     if (wet > 0.01 && bid != ID_LEAVES && !isPlant(bid)) {
         vec3 wp = scenePos + cameraPosition;
         float n = textureLod(noisetex, wp.xz / 46.0, 0.0).r * 0.7 + textureLod(noisetex, wp.xz / 13.0, 0.0).a * 0.3;
@@ -588,13 +660,6 @@ void main() {
     float nv = dot(N, V);
     if (nv < 0.02 && !isPlant(bid)) N = normalize(N + V * (0.02 - nv));
 
-    float flagMat = sss * 0.94;
-#ifdef GB_HAND
-    flagMat = 1.0;                      // hand marker
-#endif
-    vec3 enc = toSrgb(alb);
-    float dth = (ign(gl_FragCoord.xy) - 0.5) / 255.0;
-    outA = vec4(pack8(enc.rg + dth), pack8(vec2(enc.b + dth, emission)), pack8(lm + dth * 0.5), pack8(vec2(flagMat, ao)));
-    outB = vec4(octEncode(N), pack8(vec2(smoothness, f0)), pack8(octEncode(gN)));
+    writeSurface(alb, N, gN, smoothness, f0, emission, sss, ao);
 }
 #endif

@@ -59,7 +59,7 @@ const float shadowDistance = 128.0; // [64.0 96.0 128.0 160.0 192.0 256.0 320.0]
 #define LUSH_GRASS
 #define GRASS_HEIGHT 0.45 // [0.25 0.35 0.45 0.55 0.70 0.85]
 #define GRASS_DISTANCE 32.0 // [16.0 24.0 32.0 40.0 48.0]
-#define GRASS_STEPS 26 // [16 20 26 32 40]
+#define GRASS_DENSITY 8 // [5 8 12 16]
 #define PARALLAX
 #define RELIEF_DEPTH 1.0 // [0.5 0.75 1.0 1.25 1.5 2.0]
 #define SURFACE_BUMP 1.0 // [0.0 0.25 0.5 0.75 1.0 1.5 2.0]

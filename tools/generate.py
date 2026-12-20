@@ -42,6 +42,8 @@ def stubs():
                 lines += [f"#define {x}" for x in defs]
                 lines.append(f'#include "/program/{src}.glsl"')
                 (d / f"{name}.{ext}").write_text("\n".join(lines) + "\n", newline="\n")
+            if name == "gbuffers_terrain":      # plants the grass
+                (d / f"{name}.gsh").write_text(f'#version 430 compatibility\n#define {dim}\n#include "/program/terrain_gs.glsl"\n', newline="\n")
 
 def fade(t): return t * t * t * (t * (t * 6 - 15) + 10)
 
