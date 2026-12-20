@@ -24,16 +24,20 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 
 ### Grass and interaction
 - **Lush grass**: real blades grow on grass blocks; players and animals stand in them
-- **Lush leaves**: real sprigs, needles and cherry blossoms grow out of leaf blocks, so trees nearby lose their square outline
-- **It moves aside**: grass is pressed down where players walk and rises again within seconds; animals and boats leave traces too
+- **Lush leaves**: real sprigs, needles and cherry blossoms grow out of leaf blocks, with branches inside the crown, so trees nearby lose their square outline
+- **It moves aside**: grass and flowers lean over where players walk and rise again within seconds; animals and boats leave traces too
 - **Ripples**: walking and swimming draw a V-shaped wake, diving in makes a bigger splash
+
+![Trees with real leaves, cherry blossoms, branches inside the crown, a meadow](docs/plants.jpg)
 
 ### Water
 - Refraction, reflections, caustics, foam along the shore, light shafts under water
 - From below, the surface shimmers and shows sky and clouds; water runs off the lens after surfacing
 
+![A lake, the wake of a swimmer, the surface from below, a waterfall](docs/water.jpg)
+
 ### Materials
-- **Realistic materials**: stone, soil, sand, wood, bricks, sandstone, concrete, terracotta, glazed terracotta, knitted wool, sponge, honeycomb and more each have their own structure, including stairs, slabs and walls
+- **Realistic materials**: stone, soil, sand, wood, bricks, sandstone, concrete, terracotta, glazed terracotta, marble for quartz, knitted wool, sponge, honeycomb and more each have their own structure, including stairs, slabs and walls
 - **Deep relief**: joints of bricks and boards, stones and bark have real depth when seen from close by
 - **Blended edges**: neighbouring ground such as sand and grass grow into each other
 - **Ores**: minerals stand out of the rock and glow faintly in the dark; gems are translucent. Coloured outlines that redstone or x-ray style resource packs draw around ores are kept as a raised frame
@@ -41,10 +45,16 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 - **Armour and weapons**: keep their textures and gain reflections
 - LabPBR resource packs are supported, puddles form in the rain
 
+![Wood, bricks, marble, glazed terracotta, sponge, honeycomb, rock and knitted wool](docs/materials.jpg)
+
+![Crystals, ores, mirrors and the coloured shadows of stained glass](docs/minerals.jpg)
+
 ### Light and sky
 - Soft shadows, coloured shadows of stained glass, light through plants, screen-space global illumination, coloured block light that spreads
 - Atmospheric scattering, volumetric clouds and cirrus, moon phases, Milky Way, aurora, rainbows
 - Volumetric fog and pulsing lava in the Nether; a black hole with gravitational lensing and nebulae in the End
+
+![Sunset, aurora, rainbow, moonlight, the Nether and the black hole in the End](docs/sky.jpg)
 
 ### Camera
 - TAA, bloom, auto exposure, AgX / ACES / Filmic, optional depth of field and motion blur
@@ -56,6 +66,7 @@ The settings menu is available in English and Traditional Chinese, with five pre
 | Setting | Notes |
 |---|---|
 | Grass and Leaves → Lush Grass | The most expensive one. Shorten its distance, lower its density or turn it off (off in Low, less dense in Medium) |
+| Grass and Leaves → Lush Leaves | Costs time when you stand close to or inside a tree. Shorten its distance or turn it off |
 | Surfaces → Deep Relief | Only costs much when you stand close to brick walls or stone |
 | Sun & Shadows → Entity Shadows | Heavy on the CPU with many mobs around |
 
