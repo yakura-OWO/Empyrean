@@ -189,6 +189,15 @@ vec3 cheapReflection(vec3 dir, vec2 lm) {       // surfaces behind a pane
     return skyReflect(dir);
 #endif
 }
+#ifdef TRACE_VOXELS
+// blocks of water along a ray that starts at a water surface, 64 if unknown
+float waterRun(vec3 p, vec3 d) {
+    if (!inVoxel(sceneToVoxel(p))) return 64.0;
+    float n = 0.0;
+    for (int i = 0; i < 12; i++) { vec3 v = sceneToVoxel(p + d * (float(i) + 0.35)); if (!inVoxel(v) || texelFetch(voxelSampler, ivec3(v), 0).r != uint(ID_WATER)) break; n++; }
+    return n;
+}
+#endif
 void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);
     float d0 = depth0(px), d1 = depth1(px);
@@ -275,9 +284,14 @@ void main() {
             col = acc / w;
         }
         vec3 s1 = viewToScene(screenToView(vec3(uv1, dr)));
-        float path = dr >= SKY_D ? 64.0 : distance(s1, s0);
+        float path = dr >= SKY_D ? 64.0 : distance(s1, s0), falls = 0.0;
+        vec3 side = abs(N.y) > 0.5 ? vec3(0.0) : normalize(round(vec3(N.x, 0.0, N.z) * 1.2) + 1e-5);
+#ifdef TRACE_VOXELS
+        if (!under && (abs(N.y) < 0.5 || dr >= SKY_D)) path = min(path, waterRun(s0 - side * 0.02, rd) + 0.4);      // a falling column is thin, whatever stands behind it
+        if (abs(N.y) < 0.5 && dist < 96.0) { uint o = texelFetch(voxelSampler, ivec3(clamp(sceneToVoxel(s0 + side * 0.4), vec3(0.0), vec3(VOXEL_DIM) - 1.0)), 0).r; falls = o == 0u || o == uint(ID_PARTIAL) ? 1.0 : 0.0; }      // open side: water that falls. Behind glass it stands still
+#endif
         vec3 L = lightDirW, lc = skyData(0);
-        vec3 sh = shadowHard(s0 + vec3(0.0, 0.08, 0.0)) * cloudShadow(s0 + cameraPosition, L);
+        vec3 sh = shadowHard(s0 + (abs(N.y) > 0.5 ? vec3(0.0, 0.08, 0.0) : side * 0.06)) * cloudShadow(s0 + cameraPosition, L);
         sh = mix(sh, vec3(smoothstep(0.80, 0.96, lm.y)), shadowFade(s0));
         float skyl = skyCurve(lm.y);
         if (!under) {
@@ -288,6 +302,22 @@ void main() {
             // sunlight shining through the thin crests that lean towards the viewer
             float thin = abs(N.y) > 0.5 ? sat(dot(N.xz, V.xz) * 2.6) * pow4(sat(mu * 0.5 + 0.5)) * smoothstep(0.05, 0.3, length(V.xz)) : 0.0;
             col += vec3(0.010, 0.050, 0.044) * lc * sh * thin * (1.0 - exp(-path * 0.8)) / (1.0 + dist * 0.01);
+#ifdef TRACE_VOXELS
+            float white = 0.0, t = frameTimeCounter; vec3 w0 = s0 + cameraPosition;
+            if (falls > 0.0) {          // strands of white water rushing down
+                float u = dot(w0, vec3(side.z, 0.0, -side.x));
+                float a = textureLod(noisetex, vec2(u * 0.42 + side.x * 0.37, (w0.y + t * 3.4) * 0.050), 0.0).r, b = textureLod(noisetex, vec2(u * 1.10, (w0.y + t * 4.8) * 0.095) + 0.31, 0.0).a, c = textureLod(noisetex, vec2(u * 2.7, (w0.y + t * 5.8) * 0.24) + 0.67, 0.0).r;
+                white = 0.16 + 0.74 * smoothstep(0.40, 0.66, a * 0.45 + b * 0.33 + c * 0.22);
+            } else if (N.y > 0.5 && dist < 40.0) {          // it hits the surface: churned water around the foot
+                float d0 = 9.0; vec3 v = sceneToVoxel(s0 + vec3(0.0, 0.6, 0.0));
+                for (int i = 0; i < 9; i++) { ivec3 q = ivec3(floor(v)) + ivec3(i % 3 - 1, 0, i / 3 - 1); if (texelFetch(voxelSampler, clamp(q, ivec3(0), VOXEL_DIM - 1), 0).r == uint(ID_WATER)) d0 = min(d0, length(max(abs(v.xz - vec2(q.xz) - 0.5) - 0.5, 0.0))); }
+                if (d0 < 1.0) { float a = textureLod(noisetex, w0.xz * 0.55 + vec2(0.05, -0.07) * t, 0.0).g, b = textureLod(noisetex, w0.xz * 1.3 - vec2(0.09, 0.06) * t, 0.0).g; white = smoothstep(1.0, 0.0, d0) * smoothstep(0.30, 0.62, a * 0.55 + b * 0.45) * 0.85; }
+            }
+            if (white > 0.0) {
+                vec3 fl = (lc * sh * (0.35 + 0.65 * sat(dot(abs(N.y) > 0.5 ? vec3(0.0, 1.0, 0.0) : side, L))) * 0.8 + skyData(4) * skyl) / PI + minAmbient() + blockLightHue(s0, abs(N.y) > 0.5 ? vec3(0.0, 1.0, 0.0) : side) * blockCurve(lm.x) * 2.5;
+                col = mix(col, fl * vec3(0.82, 0.90, 0.94), white); falls = max(falls, 1e-3) * white;
+            } else falls = 0.0;
+#endif
 #if defined WATER_FOAM && defined TRACE_VOXELS
             if (N.y > 0.5) {        // surf line that follows the shore in smooth curves
                 float sd = shoreDistance(s0);
@@ -312,7 +342,7 @@ void main() {
         if (under) {
             float s2 = 1.333 * 1.333 * (1.0 - nv * nv);
             F = s2 >= 1.0 ? 1.0 : 0.02 + 0.98 * pow5(1.0 - sqrt(1.0 - s2));
-        } else F = 0.02 + 0.98 * pow5(1.0 - nv);
+        } else F = (0.02 + 0.98 * pow5(1.0 - nv)) * (1.0 - 0.75 * falls);
         vec3 R = reflect(-V, N);
         if (!under && abs(N.y) > 0.5) R.y = abs(R.y);
         R = normalize(R);
