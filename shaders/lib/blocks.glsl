@@ -95,6 +95,9 @@
 #define ID_WOOL_PART 166     // carpet
 #define ID_SPRIG 167         // set by the geometry shader
 #define ID_BLOSSOM 168       // cherry leaves
+#define ID_MARBLE 169        // the quartz family
+#define ID_MARBLE_PART 170
+#define ID_MARBLE_CUT 171    // chiselled, pillars, bricks
 #define ID_GLOWSTONE 122     // 122..125: light sources that are told apart by their surface
 #define ID_SCULK 123
 #define ID_CRYING 124
@@ -160,7 +163,7 @@ float iceMirror(float nv) { float g = 1.0 - nv; return mix(0.66, 0.98, g * g); }
 // clear ice shows what is behind it head-on and turns into the same mirror at an angle
 float clearIceMirror(float nv) { float g = 1.0 - nv; return mix(0.34, 0.98, g * sqrt(g)); }
 const vec3 goldF0 = vec3(1.0, 0.62, 0.135);
-bool isSlab(int id) { return id == ID_FRAMED || id == ID_CRYSTALLINE || id == ID_SMOOTH; }        // polished stone
+bool isSlab(int id) { return id == ID_FRAMED || id == ID_MARBLE || id == ID_CRYSTALLINE || id == ID_SMOOTH; }        // polished stone
 bool isFramed(int id) { return (isSlab(id) && id != ID_SMOOTH) || id == 102 || id == ID_LAPIS || id == ID_MINERAL; }
 bool isGem(int id) { return id == ID_GEM || id == ID_EMERALD || id == ID_AMETHYST; }
 bool isVxGem(int id) { return id == VX_GEM || id == VX_EMERALD || id == VX_AMETHYST; }
@@ -175,7 +178,7 @@ vec3 spriteGrain(vec3 c, vec3 mean, float k) { return mix(vec3(1.0), clamp(c / m
 #define METAL_DIFFUSE 0.26      // brushed metal scatters part of the light instead of mirroring it
 // drawn as one continuous piece of material instead of a repeated sprite
 bool isSeamless(int id) { return id == ID_IRON || id == ID_GOLD || id == ID_COPPER_PLAIN || id == ID_OBSIDIAN || isGem(id); }
-bool isPart(int id) { return (id >= ID_STONE_PART && id <= ID_FRAMED_PART) || (id >= ID_GRANITE_PART && id <= ID_TUFF_PART) || id == ID_SANDSTONE_PART || id == ID_CRYSTALLINE_PART || id == ID_SMOOTH_PART || id == ID_WOOL_PART; }
+bool isPart(int id) { return (id >= ID_STONE_PART && id <= ID_FRAMED_PART) || (id >= ID_GRANITE_PART && id <= ID_TUFF_PART) || id == ID_SANDSTONE_PART || id == ID_CRYSTALLINE_PART || id == ID_SMOOTH_PART || id == ID_WOOL_PART || id == ID_MARBLE_PART; }
 bool isLeaves(int id) { return id == ID_LEAVES || id == ID_NEEDLES || id == ID_BLOSSOM; }
 // light sources with a surface of their own, see craftedMaterial
 bool isGlowing(int id) { return id == 104 || id == 106 || (id >= 108 && id <= 111) || (id >= ID_GLOWSTONE && id <= ID_LANTERN); }
@@ -186,6 +189,7 @@ int materialOf(int id) {       // cut shapes use the material of their block
     if (id == ID_CRYSTALLINE_PART) return ID_CRYSTALLINE;
     if (id == ID_SMOOTH_PART) return ID_SMOOTH;
     if (id == ID_WOOL_PART) return ID_WOOL;
+    if (id == ID_MARBLE_PART) return ID_MARBLE;
     if (id >= ID_BONE && id < ID_WOOL_PART) return id < ID_HAY ? ID_BONE : ID_HAY;
     if (id >= ID_STRIPPED && id <= ID_STRIPPED + 3) return ID_STRIPPED;
     if (id == ID_SANDSTONE_PART) return ID_SANDSTONE;

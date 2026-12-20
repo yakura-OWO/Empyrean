@@ -18,7 +18,7 @@ bool isMineral(int id) { return id == ID_LAPIS || id == ID_MINERAL || id == 102 
 // seen at an angle; the long side alone would treat them as if they were far away.
 float footprint(vec2 q) { float a = length(dFdx(q)), b = length(dFdy(q)); return pow(max(min(a, b), 1e-5), 0.72) * pow(max(max(a, b), 1e-5), 0.28); }
 // keeps every line of its sprite: smooth, without warping it
-bool isDrawn(int id) { return (id >= ID_GLAZED && id <= ID_HAY) || isGlowing(id); }
+bool isDrawn(int id) { return (id >= ID_GLAZED && id <= ID_HAY) || id == ID_MARBLE_CUT || isGlowing(id); }
 bool isCrafted(int id) { return id == ID_LOG || id == ID_WOOD || id == ID_MASONRY || id == ID_PLASTER || id == ID_SANDSTONE || isSlab(id) || id == ID_TERRACOTTA || id == ID_STRIPPED || id == ID_WOOL || isDrawn(id) || isMineral(id); }
 float spriteLod(vec2 halfSize) { vec2 n = halfSize * vec2(textureSize(gtexture, 0)) * 2.0; return log2(max(min(n.x, n.y), 1.0)); }     // one texel covers the sprite
 
@@ -260,6 +260,17 @@ vec3 knit(vec2 q) {
     float v = q.y * KNIT * 1.25 - abs(x) * 1.7, k = fract(v) * 2.0 - 1.0;
     return vec3(sqrt(sat(1.0 - a * a * 0.94)) * (0.62 + 0.38 * sqrt(sat(1.0 - k * k * k * k))), a, v);
 }
+// Polished marble: pale, clouded stone crossed by veins that run on from block to block. vein: 0..1
+vec3 marble(vec3 base, vec2 q, vec4 M, vec4 F, float px, out float vein) {
+    vec4 W = textureLod(noisetex, q * K(1.0 / 11.0), 0.0);
+    // long slanting cracks, bent by the noise: distance to the next one, in blocks
+    float t = dot(q, vec2(K(0.20), K(0.30))) + (W.r - 0.5) * 1.0 + (M.r - 0.5) * 0.15 + (F.r - 0.5) * 0.014, u = dot(q, vec2(K(0.44), K(-0.23))) + (W.a - 0.5) * 1.2 + (M.a - 0.5) * 0.16 + (F.a - 0.5) * 0.014;
+    float a = abs(fract(t) - 0.5) * 2.4, b = abs(fract(u) - 0.5) * 1.8, wide = 0.012 + 0.10 * W.g * W.g * (0.4 + M.g);
+    float v1 = smoothstep(max(wide, px * 1.4), 0.0, a) * (0.45 + 0.55 * smoothstep(0.25, 0.55, M.a)), halo = smoothstep(0.42, 0.0, a) * W.g, v2 = smoothstep(max(0.022, px * 1.4), 0.0, b) * smoothstep(0.40, 0.65, M.r * 0.5 + W.r * 0.5);
+    vein = max(v1, v2 * 0.55);
+    vec3 c = base * (0.90 + 0.12 * M.r + 0.06 * W.r) * mix(vec3(1.0), vec3(0.80, 0.82, 0.86), halo * 0.75);
+    return mix(c, base * mix(vec3(0.30, 0.31, 0.34), vec3(0.52, 0.42, 0.28), smoothstep(0.55, 0.75, W.b * 0.2 + M.g * 0.8)), vein * 0.80);
+}
 // Wood and masonry keep their own layout and gain fibres, pores and relief. q.x runs along the sprite's u axis
 void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, bool ends, float px, inout vec3 alb, out float h, inout float smoothness) {
     float fine = 1.0 - smoothstep(0.004, 0.022, px), mid = 1.0 - smoothstep(0.020, 0.110, px);
@@ -313,6 +324,8 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, boo
     } else if (id == ID_SMOOTH) {           // smooth stone: cast slabs, see solid.glsl for the outline
         alb = tex * (0.90 + 0.14 * M.r + 0.08 * F.a);
         h = F.r * 0.0008; smoothness = 0.60;
+    } else if (id == ID_MARBLE) {
+        float v; alb = marble(mix(mean, tex, 0.20), q, M, F, px, v); h = F.r * 0.0003 - v * 0.0006; smoothness = 0.91 - 0.10 * v;
     } else if (id == ID_FRAMED) {           // polished stone: speckles and soft veins under a flat, glossy face
         float vein = smoothstep(0.05, 0.0, abs(M.a - 0.5 + (F.r - 0.5) * 0.12)) * smoothstep(0.40, 0.65, L) * mid;
         alb = mix(mean, tex, 0.65) * (0.86 + 0.20 * M.r + 0.10 * F.a) * (1.0 + (F.g - 0.5) * 0.22) * (1.0 + 0.16 * vein);
@@ -354,6 +367,9 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, boo
             float seam = spriteSeam(rect, f, 0.17 + px * n) * vis, crz = smoothstep(0.016, 0.0, abs(M.a - 0.5 + (F.r - 0.5) * 0.06)) * fine * smoothstep(0.40, 0.60, L);
             alb = tex * (0.90 + 0.12 * M.r + 0.08 * F.a) * mix(1.0, 0.42, seam) * (1.0 - 0.22 * crz);
             h = lv * 0.030 - seam * 0.012; smoothness = 0.88 - 0.40 * seam - 0.10 * crz;
+        } else if (id == ID_MARBLE_CUT) {
+            float seam = spriteSeam(rect, f, 0.14 + px * n) * vis, v;
+            alb = marble(mix(mean, tex, 0.75), q, M, F, px, v) * mix(1.0, 0.80, seam); h = lv * 0.034 - seam * 0.005; smoothness = 0.86 - 0.08 * v - 0.28 * seam;
         } else if (id == ID_CARVED) {       // cut with a chisel: worn edges, fine veins
             float seam = spriteSeam(rect, f, 0.14 + px * n) * vis, vein = smoothstep(0.045, 0.0, abs(M.a - 0.5 + (F.r - 0.5) * 0.12)) * mid;
             alb = tex * (0.86 + 0.16 * M.r + 0.12 * F.r) * mix(1.0, 0.80, seam) * (1.0 - 0.08 * vein);
@@ -428,7 +444,7 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, boo
 // ---- Relief: the surface is sunk below the face of the block and looked up along the line of sight ----
 // Depth in blocks between the highest and the lowest point
 float reliefDepth(int id) {
-    if (isDrawn(id) || id == ID_WOOL) return RELIEF_DEPTH * (id == ID_SPONGE || id == ID_GLOWSTONE || id == ID_WART || id == 108 || id == 106 ? 0.050 : id == ID_WOOL ? 0.018 : id == ID_HAY ? 0.026 : id == ID_COMB || id == ID_GOURD || id == ID_LANTERN || id == ID_EMBOSS ? 0.040 : id == ID_GLAZED || id == ID_CARVED || id == 104 ? 0.030 : 0.0);
+    if (isDrawn(id) || id == ID_WOOL) return RELIEF_DEPTH * (id == ID_SPONGE || id == ID_GLOWSTONE || id == ID_WART || id == 108 || id == 106 ? 0.050 : id == ID_WOOL ? 0.018 : id == ID_HAY ? 0.026 : id == ID_COMB || id == ID_GOURD || id == ID_LANTERN || id == ID_EMBOSS ? 0.040 : id == ID_GLAZED || id == ID_CARVED || id == ID_MARBLE_CUT || id == 104 ? 0.030 : 0.0);
     return RELIEF_DEPTH * (id == ID_COBBLE || id == ID_BASALT ? 0.085 : id == ID_LOG ? 0.070 : id == ID_STONE || id == ID_NETHER || id == ID_NYLIUM || id == ID_SLATE || id == ID_DRIP || id == ID_BEDROCK || id == ID_MOSS || isOre(id) ? 0.065 : id == ID_DIRT || id == ID_GRASS || id == ID_LITTER || id == ID_MASONRY || id == ID_SOULSAND || id == ID_SOULSOIL || id == ID_BLACKSTONE ? 0.050
          : id == ID_PORE ? 0.045 : id == ID_WOOD || id == ID_GRAVEL || id == ID_TUFF ? 0.035 : id == ID_SANDSTONE ? 0.030 : id == ID_MINERAL || id == 102 || id == 138 ? 0.050 : 0.0);
 }

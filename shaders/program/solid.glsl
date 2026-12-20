@@ -607,7 +607,7 @@ void main() {
         if (id == ID_SMOOTH) wr = vec2(0.0);
         if (crafted && ((isSlab(id) && id != ID_SMOOTH) || isMineral(id))) fq = mix(fq, sign(fq) * 1.5 - fq, step(0.75, abs(fq)));       // no bevelled frame
         fq = crafted || ore ? fq * 0.5 + 0.5 : q;
-        if (isDrawn(id)) { if (id != ID_GLAZED && id != ID_CARVED && id != 104) fq += wr * (id == ID_GOURD || id == ID_LANTERN || id == ID_HAY || id == ID_BONE || id == ID_EMBOSS ? 1.0 : 4.0) / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)); wr = vec2(0.0); }
+        if (isDrawn(id)) { if (id != ID_GLAZED && id != ID_CARVED && id != ID_MARBLE_CUT && id != 104) fq += wr * (id == ID_GOURD || id == ID_LANTERN || id == ID_HAY || id == ID_BONE || id == ID_EMBOSS ? 1.0 : 4.0) / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)); wr = vec2(0.0); }
         vec3 lt = toLinear(tn), mean = toLinear(textureLod(gtexture, sm, spriteLod(sh)).rgb), m = mean, tx; float cav = 1.0, sunIn = 1.0;
         bool ends = crafted && (((bid == ID_LOG || bid == ID_STRIPPED || bid == ID_BONE || bid == ID_HAY) && top) || ((bid == ID_LOG_X || bid == ID_STRIPPED + 1 || bid == ID_BONE + 1 || bid == ID_HAY + 1) && abs(gN.x) > 0.5) || ((bid == ID_LOG_Z || bid == ID_STRIPPED + 2 || bid == ID_BONE + 2 || bid == ID_HAY + 2) && abs(gN.z) > 0.5));
         vec3 host = oreHost.rgb, e = normalize(eyeOffset() - scenePos);
@@ -624,7 +624,7 @@ void main() {
         if (isPart(bid) && crafted) fq = clamp(fq, vec2(0.0), vec2(0.9999));
         vec2 fr = fq;
         if (rimmed) { fq = clamp(fq + wr * 0.5 / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)), 1.5 * RIM, 1.0 - 1.5 * RIM); wr = vec2(0.0); }      // stay off the outline
-        tx = smoothSprite(sm, sh, fq, wr, px, !crafted ? 0.5 : id == ID_WOOD || id == ID_SMOOTH ? 0.22 : id == ID_GLAZED || id == ID_CARVED ? 0.14 : 0.36);
+        tx = smoothSprite(sm, sh, fq, wr, px, !crafted ? 0.5 : id == ID_WOOD || id == ID_SMOOTH ? 0.22 : id == ID_GLAZED || id == ID_CARVED || id == ID_MARBLE_CUT ? 0.14 : 0.36);
         float edge1 = 0.0;
         if (id == ID_SMOOTH) {          // one clean band in the mean colour of the sprite's border: its uneven pixels looked like a chain once they had depth
             vec2 qx = dFdx(q), qy = dFdy(q), fx = dFdx(fq), fy = dFdy(fq), sc = max(abs(qx * fx + qy * fy) / max(qx * qx + qy * qy, vec2(1e-12)), vec2(1e-3)), d = (0.5 - abs(fq - 0.5)) / sc, as = vec2(textureSize(gtexture, 0)), in1 = min(sc * 1.6 / 16.0, vec2(0.45));
@@ -640,7 +640,7 @@ void main() {
             m *= 1.0 + 0.22 * smoothstep(0.35, 0.8, line) - 0.30 * smoothstep(0.35, 0.0, abs(line - 0.3)); hgt -= line * 0.010; smoothness -= 0.20 * line;
         }
         hgt -= edge1 * 0.006; smoothness -= edge1 * 0.20;
-        if (!isSlab(id)) f0 = id == ID_GLAZED || id == ID_CARVED ? 0.07 : 0.035;
+        if (!isSlab(id)) f0 = id == ID_GLAZED || id == ID_CARVED || id == ID_MARBLE_CUT ? 0.07 : 0.035;
         vec3 oreN = vec3(0.0);
         if (ore) {
             float om = oreMask(vec4(sm, sh), fq + wr * 0.25 / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)), oreHost);

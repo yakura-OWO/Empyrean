@@ -48,7 +48,8 @@ for part, full, walls, names in ((89, 41, "", "stone"), (64, 61, "andesite grani
     (90, 45, "cobblestone mossy_cobblestone cobbled_deepslate", "cobblestone mossy_cobblestone cobbled_deepslate"),
     (91, 88, "stone_brick mossy_stone_brick brick nether_brick red_nether_brick deepslate_brick deepslate_tile mud_brick prismarine end_stone_brick polished_blackstone_brick tuff_brick",
      "stone_brick mossy_stone_brick brick nether_brick red_nether_brick deepslate_brick deepslate_tile mud_brick prismarine prismarine_brick end_stone_brick polished_blackstone_brick tuff_brick purpur dark_prismarine"),
-    (93, 79, "polished_blackstone polished_deepslate polished_tuff", "quartz smooth_quartz polished_blackstone polished_deepslate polished_tuff"),
+    (93, 79, "polished_blackstone polished_deepslate polished_tuff", "polished_blackstone polished_deepslate polished_tuff"),
+    (170, 169, "", "quartz smooth_quartz"),
     (151, 150, "", "smooth_stone"),
     (142, 141, "", "polished_andesite polished_granite polished_diorite")):
     add(part, [f"{s}_{k}" for s in names.split() for k in CUT if (s, k) != ("smooth_stone", "stairs")] + [f"{s}_wall" for s in walls.split()])
@@ -63,16 +64,16 @@ add(71, "gold_block")
 add(72, [f"{c}{s}" for c in COPPER for s in ("cut_copper", "chiseled_copper", "copper_grate", "cut_copper_stairs", "cut_copper_slab", "copper_door", "copper_trapdoor")])
 add(82, [("waxed_" if c.startswith("waxed_") else "") + (c.replace("waxed_", "") + "copper" if c not in ("", "waxed_") else "copper_block") for c in COPPER])
 add(73, "diamond_block"); add(84, "emerald_block"); add(85, "amethyst_block budding_amethyst"); add(83, "lapis_block")
-add(154, "polished_basalt chiseled_quartz_block quartz_pillar purpur_pillar lodestone")
+add(154, "polished_basalt purpur_pillar lodestone"); add(169, "quartz_block smooth_quartz"); add(171, "chiseled_quartz_block quartz_pillar quartz_bricks")
 add(155, "pumpkin carved_pumpkin melon"); add(156, "sponge wet_sponge"); add(157, "honeycomb_block"); add(158, "nether_wart_block warped_wart_block"); add(159, "dried_kelp_block bee_nest")
 for k, axis in enumerate("yxz"): add(160 + k, f"bone_block:axis={axis}"); add(163 + k, f"hay_block:axis={axis}")
-add(88, "purpur_block dark_prismarine quartz_bricks prismarine prismarine_bricks polished_blackstone_bricks deepslate_tiles deepslate_bricks bricks end_stone_bricks stone_bricks mossy_stone_bricks cracked_stone_bricks chiseled_stone_bricks nether_bricks red_nether_bricks mud_bricks tuff_bricks cracked_deepslate_bricks cracked_deepslate_tiles cracked_polished_blackstone_bricks")
+add(88, "purpur_block dark_prismarine prismarine prismarine_bricks polished_blackstone_bricks deepslate_tiles deepslate_bricks bricks end_stone_bricks stone_bricks mossy_stone_bricks cracked_stone_bricks chiseled_stone_bricks nether_bricks red_nether_bricks mud_bricks tuff_bricks cracked_deepslate_bricks cracked_deepslate_tiles cracked_polished_blackstone_bricks")
 add(147, [f"{d}_wool" for d in DYES]); add(140, ["terracotta"] + [f"{d}_terracotta" for d in DYES])
 add(153, [f"{d}_glazed_terracotta" for d in DYES]); add(67, [f"{d}_concrete" for d in DYES])
 add(75, "sand red_sand suspicious_sand"); add(68, "sandstone red_sandstone smooth_sandstone smooth_red_sandstone cut_sandstone cut_red_sandstone chiseled_sandstone chiseled_red_sandstone")
 add(76, "snow snow_block powder_snow"); add(77, "obsidian")
 add(78, [f"{w}_planks" for w in WOODS] + "bookshelf crafting_table barrel lectern loom cartography_table fletching_table smithing_table bamboo_mosaic jukebox beehive".split())
-add(141, "polished_andesite polished_granite polished_diorite"); add(79, "polished_deepslate polished_blackstone polished_tuff quartz_block smooth_quartz"); add(150, "smooth_stone")
+add(141, "polished_andesite polished_granite polished_diorite"); add(79, "polished_deepslate polished_blackstone polished_tuff"); add(150, "smooth_stone")
 add(99, "end_portal end_gateway")
 add(100, "torch wall_torch lantern campfire:lit=true")
 add(101, "soul_torch soul_wall_torch soul_lantern soul_campfire:lit=true soul_fire")
