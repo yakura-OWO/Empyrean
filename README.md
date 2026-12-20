@@ -1,78 +1,87 @@
-# Empyrean 蒼穹
+# Empyrean
 
-繁體中文｜[English](README.en.md)
+English | [繁體中文](README.zh-TW.md)
 
-從零撰寫的 Minecraft Java 版光影包（Iris 專用）。不需要材質包，就能讓地面、方塊、礦石和草地變得寫實；裝了材質包則沿用它的顏色。
+A Minecraft Java Edition shader pack written from scratch, for Iris only. It makes ground, blocks, ores and grass look realistic without a resource pack; if you use one, its colours are kept.
 
-![離線預覽器算出的畫面，非遊戲內截圖](docs/gallery.jpg)
+![Rendered by the offline previewer, not an in-game screenshot](docs/gallery.jpg)
 
-<sub>圖為離線預覽器算出的畫面，使用程序產生的貼圖，不是遊戲內截圖。</sub>
+<sub>Images come from the offline previewer with procedurally generated textures. They are not in-game screenshots.</sub>
 
-## 需求
+## Requirements
 
-- Iris 1.7 以上（不支援 OptiFine）
-- 支援 OpenGL 4.3 的顯示卡，Windows 或 Linux（macOS 只到 4.1，無法使用）
-- 可搭配 Distant Horizons 顯示遠景地形（選用，建議原版渲染距離 10～16）；不支援 Voxy
+- Iris 1.7 or newer (OptiFine is not supported)
+- A graphics card with OpenGL 4.3 on Windows or Linux (macOS stops at 4.1 and cannot run it)
+- Works with Distant Horizons for far terrain (optional, a vanilla render distance of 10 to 16 is recommended); Voxy is not supported
 
-## 安裝
+## Installation
 
-1. 取得 `Empyrean.zip`：執行 `python tools/package.py`，檔案會在 `build/`。
-2. 放進 `.minecraft/shaderpacks`。
-3. 在「視訊設定 → 光影包」選取。
+1. Get `Empyrean.zip`: run `python tools/package.py`, the file is written to `build/`.
+2. Put it into `.minecraft/shaderpacks`.
+3. Select it under Video Settings → Shader Packs.
 
-## 內容
+## Features
 
-### 草地與互動
-- **立體草地**：草方塊長出一根根的草葉，人和動物會站在草裡
-- **會被推開**：玩家經過時草會壓倒，幾秒內彈回來；動物和船也會留下痕跡
-- **水面波紋**：走路、游泳會拖出 V 字形尾波，跳水濺起更大的波
+### Grass and interaction
+- **Lush grass**: real blades grow on grass blocks; players and animals stand in them
+- **It moves aside**: grass is pressed down where players walk and rises again within seconds; animals and boats leave traces too
+- **Ripples**: walking and swimming draw a V-shaped wake, diving in makes a bigger splash
 
-### 水
-- 折射、反射、焦散、岸邊浪花、水下光束
-- 從水下往上看有波光、天空和雲，出水時鏡頭上會有水流下來
+### Water
+- Refraction, reflections, caustics, foam along the shore, light shafts under water
+- From below, the surface shimmers and shows sky and clouds; water runs off the lens after surfacing
 
-### 材質
-- **寫實材質**：石材、泥土、沙、木頭、磚、砂岩、混凝土、陶土、羊毛等各有自己的紋理，樓梯、半磚和牆也適用
-- **立體凹凸**：磚縫、木板縫、石頭和樹皮近看有深度
-- **邊緣交融**：沙與草地這類相鄰的地面會互相滲入
-- **礦石**：礦物突出岩面並在暗處微微發光，寶石類半透明
-- **金屬、寶石、冰與玻璃**：反射周圍方塊，畫面外也照得到；鑽石、綠寶石、紫水晶和冰看得穿
-- **盔甲與武器**：保留原貼圖，加上反光
-- 支援 LabPBR 材質包，雨天積水
+### Materials
+- **Realistic materials**: stone, soil, sand, wood, bricks, sandstone, concrete, terracotta, wool and more each have their own structure, including stairs, slabs and walls
+- **Deep relief**: joints of bricks and boards, stones and bark have real depth when seen from close by
+- **Blended edges**: neighbouring ground such as sand and grass grow into each other
+- **Ores**: minerals stand out of the rock and glow faintly in the dark; gems are translucent. Coloured outlines that redstone or x-ray style resource packs draw around ores are kept as a raised frame
+- **Metal, gems, ice and glass**: reflect the blocks around them, even off screen; you can see through diamond, emerald, amethyst and ice
+- **Armour and weapons**: keep their textures and gain reflections
+- LabPBR resource packs are supported, puddles form in the rain
 
-### 光照與天空
-- 柔和陰影、彩色玻璃投影、植物透光、螢幕空間全域光照、會擴散的彩色方塊光
-- 大氣散射、體積雲與卷雲、月相、銀河、極光、彩虹
-- 地獄體積霧與岩漿脈動；終界有重力透鏡黑洞與星雲
+### Light and sky
+- Soft shadows, coloured shadows of stained glass, light through plants, screen-space global illumination, coloured block light that spreads
+- Atmospheric scattering, volumetric clouds and cirrus, moon phases, Milky Way, aurora, rainbows
+- Volumetric fog and pulsing lava in the Nether; a black hole with gravitational lensing and nebulae in the End
 
-### 鏡頭
-- TAA、泛光、自動曝光、AgX / ACES / Filmic，可選景深與動態模糊
+### Camera
+- TAA, bloom, auto exposure, AgX / ACES / Filmic, optional depth of field and motion blur
 
-## 效能
+## Performance
 
-設定選單有繁體中文與英文，畫質預設分低、中、高、極致、電影五檔。覺得卡的話，先調這幾項：
+The settings menu is available in English and Traditional Chinese, with five presets: Low, Medium, High, Ultra and Cinema. If it runs slowly, try these first:
 
-| 設定 | 說明 |
+| Setting | Notes |
 |---|---|
-| 草地 → 立體草地 | 最吃效能。可以縮短顯示距離、降低品質或關閉（「低」預設關閉） |
-| 表面材質 → 立體凹凸 | 貼近磚牆、石頭時才有明顯負擔 |
-| 太陽與陰影 → 生物陰影 | 生物多時很吃 CPU |
+| Grass → Lush Grass | The most expensive one. Shorten its distance, lower its density or turn it off (off in Low, less dense in Medium) |
+| Surfaces → Deep Relief | Only costs much when you stand close to brick walls or stone |
+| Sun & Shadows → Entity Shadows | Heavy on the CPU with many mobs around |
 
-離線預覽器在 RTX 4070、1440p 量到的 GPU 時間約為：一般白天 6.8 ms、湖面 7.5 ms、站在草原上 7.5 ms。這只算光影本身，不等於遊戲 FPS。
+GPU time measured in the offline previewer on an RTX 4070 at 1440p: about 7.5 ms for a normal day, 8.4 ms at a lake and 7.7 ms on a meadow. This covers the shaders only and is not the same as in-game FPS.
 
-## 開發
+## Development
 
 ```
-python tools/generate.py                        # 重新產生各維度入口檔與噪聲貼圖
-python tools/ids.py                             # 重新產生 block.properties / item.properties
-python tools/preview/render.py --check          # 編譯全部程式
-python tools/preview/render.py --matrix         # 每個選項都切換編譯
-python tools/preview/render.py noon night       # 離線渲染場景到 build/preview
-python tools/package.py                         # 打包 zip
+python tools/generate.py                        # regenerate the per-dimension stubs and noise textures
+python tools/ids.py                             # regenerate block.properties / item.properties
+python tools/preview/render.py --check          # compile every program
+python tools/preview/render.py --matrix         # compile with every option toggled
+python tools/preview/render.py noon night       # render scenes offline to build/preview
+python tools/package.py                         # build the zip
+python tools/testmap.py                         # build the in-game test map
 ```
 
-需要 Python 3、numpy、Pillow。預覽器僅支援 Windows，使用程序產生的測試世界與貼圖，不含遊戲素材。
+Needs Python 3, numpy and Pillow. The previewer runs on Windows only and uses a generated test world and textures, no game assets.
 
-## 參考
+### Test map
 
-AgX 多項式近似來自 Benjamin Wrensch，ACES 擬合來自 Stephen Hill，環境 BRDF 近似來自 Brian Karis。
+`tools/testmap.py` writes `build/EmpyreanTest.zip`, a data pack for Minecraft 1.21.4 that builds a test map inside the game: walls of every material, stairs and slabs, lawns, pools, coloured glass, a dark cave with ores and lights, redstone, armour and tools. Best used in a new creative superflat world.
+
+1. Put the zip into the `datapacks` folder of the world and run `/reload`.
+2. Run `/function empyrean:start` and click the button. **It replaces everything within 112 blocks east and 150 blocks south of you and cannot be undone.**
+3. `/function empyrean:tour` shows a menu that takes you to each part, `/function empyrean:clear` removes the map.
+
+## Credits
+
+AgX polynomial approximation by Benjamin Wrensch, ACES fit by Stephen Hill, environment BRDF approximation by Brian Karis.
