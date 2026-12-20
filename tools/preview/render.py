@@ -223,6 +223,11 @@ class Renderer:
             for k, v in scene.mesh(w).items(): v[..., 13] = 240; s.dyn("hand_" + k, v)
         h = rotx(math.radians(24)) @ roty(math.radians(35)) @ np.diag([.5, .5, .5, 1]); h[:3, 3] = (.62, -.52, -1.05); p = np.diag([1, 1, .125, 1]) @ pr; cam, s.cam = s.cam, np.array((1.5, 1.5, 1.5))
         s.use(s.p["gbuffers_hand" if layer == "solid" else "gbuffers_hand_water"], {"currentRenderedItemId": scene.BL[scene.N[block]][1]}); s.geom("hand_" + layer, p, h, 0); s.cam = cam
+    def gear(s, cfg, pr, mv):
+        """Armour stands and swords, drawn like Iris does: one draw per item with its id as a uniform"""
+        for i, k in enumerate(scene.GEAR):
+            for d, q in scene.gear(k, 108 + i * 2.6, 46, 60).items():
+                n = f"gear_{d}"; n in s.mesh or s.dyn(n, q); s.use(s.p["gbuffers_entities"], {"currentRenderedItemId": d}); s.geom(n, pr, mv, 0)
     def begin(s, n): 
         if s.frame != s.only if s.only else (s.frame < 24 or s.frame % 2): return None
         q = gen(gl.GenQueries); gl.BeginQuery(0x88BF, q); return (n, q)
@@ -274,6 +279,7 @@ class Renderer:
         s.target(g, s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.ClearBufferfv(0x1801, 0, one)
         q = s.begin("gbuffers_terrain"); gl.Enable(0xB44); s.use(s.p["gbuffers_terrain"]); s.geom("solid", pr, mv, 0); s.end(q)
         if cfg.get("rain") and s.dim == "world0" and not cfg.get("snowy"): s.rain(cam, s.u["frameTimeCounter"]); s.use(s.p["gbuffers_textured_lit"]); gl.Disable(0xB44); s.geom("splash", pr, mv, 0); gl.Enable(0xB44)
+        if cfg.get("gear"): gl.Disable(0xB44); s.gear(cfg, pr, mv); gl.Enable(0xB44)
         if cfg.get("hand"): s.hand(cfg["hand"], pr, "solid")
         s.copy(s.depth, s.w, s.h)
         for n in ("deferred", "deferred1", "deferred2", "deferred3", "deferred4", "deferred5"):
@@ -325,6 +331,8 @@ SCENES = {
     "wallrow": dict(cam=(35, 42.2, 78), look=(180, -2), time=3800, world="lab"), "wallrow_l": dict(cam=(26, 42, 67.5), look=(185, -2), time=3800, world="lab"), "wallrow_r": dict(cam=(43.5, 42.6, 66.5), look=(176, -2), time=3800, world="lab"), "floor": dict(cam=(31, 32.8, 118), look=(200, 8), time=3000, world="lab"), "cluster": dict(cam=(105.2, 33.9, 147.2), look=(180, 6), time=3800, world="lab"),
     "gems": dict(cam=(85, 32.8, 83.4), look=(180, 4), time=3500, world="lab"),
     "shade_n": dict(cam=(115.5, 51.6, 27), look=(0, 3), time=3500, world="lab"), "shade_s": dict(cam=(115.5, 51.6, 47), look=(180, 3), time=3500, world="lab"), "shade_under": dict(cam=(110, 46.6, 31), look=(-20, -32), time=3500, world="lab"), "shade_close": dict(cam=(106.6, 51.2, 33.4), look=(-10, 2), time=3500, world="lab"), "shade_close2": dict(cam=(106.6, 51.2, 40.6), look=(190, 2), time=3500, world="lab"),
+    "gear": dict(cam=(120, 47.4, 69), look=(180, 4), time=3500, world="lab", gear=True), "gear_l": dict(cam=(111.5, 47.4, 63.4), look=(180, 6), time=3500, world="lab", gear=True), "gear_m": dict(cam=(117.5, 47.4, 63.4), look=(180, 6), time=3500, world="lab", gear=True),
+    "gear_shade": dict(cam=(112, 47.4, 56.6), look=(0, 6), time=3500, world="lab", gear=True), "gear_night": dict(cam=(114, 47.4, 64), look=(180, 6), time=17000, world="lab", gear=True, held=14),
     "raindeck": dict(cam=(147, 46.5, 28.2), look=(170, 8), time=6000, rain=1., world="lab"), "raindeck2": dict(cam=(133, 46.5, 28.2), look=(190, 8), time=6000, rain=1., world="lab"), "raindeck_top": dict(cam=(140, 47.6, 28.2), look=(180, 30), time=6000, rain=1., world="lab"),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }

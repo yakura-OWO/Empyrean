@@ -2,7 +2,9 @@
 import numpy as np
 
 T = {n: k for k, n in enumerate("""grass_top grass_side dirt stone sand log log_top leaves planks glass water cobble torch glowstone tallgrass flower
- iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass slime honey copper splash gravel ore_coal ore_iron ore_gold ore_redstone ore_diamond ore_lapis ore_emerald cluster polished quartz amethyst lapis coal raw_iron""".split())}
+ iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass slime honey copper splash gravel ore_coal ore_iron ore_gold ore_redstone ore_diamond ore_lapis ore_emerald cluster polished quartz amethyst lapis coal raw_iron
+ armour_0 armour_1 armour_2 armour_3 armour_4 armour_5 armour_6 armour_9 sword_0 sword_1 sword_2 sword_3 sword_4 sword_5 sword_7 sword_8""".split())}
+GEAR = {0: (.80, .80, .80), 1: (.95, .80, .25), 2: (.25, .85, .80), 3: (.27, .23, .25), 4: (.55, .55, .57), 5: (.80, .45, .33), 6: (.55, .34, .22), 7: (.50, .38, .18), 8: (.52, .52, .52), 9: (.28, .60, .30)}
 
 def atlas():
     rng = np.random.default_rng(3)
@@ -67,6 +69,22 @@ def atlas():
     put("cluster", np.clip(cl, 0, 1))
     for n, c in (("polished", (.54, .54, .55)), ("quartz", (.92, .90, .87))): o = noisy(c, .05); o[0] = o[:, 0] = (*np.minimum(np.array(c) * 1.1, 1), 1); o[-1] = o[:, -1] = (*(np.array(c) * .8), 1); put(n, o)
     dr = np.zeros((16, 16, 4)); dr[9:11, 5] = dr[7, 8] = dr[10, 10] = (.12, .25, .85, 1); put("splash", dr)
+    r3 = np.random.default_rng(11); lv = lambda c, s: (*np.clip(np.array(c) * s, 0, 1), 1)
+    for k, c in GEAR.items():
+        if f"armour_{k}" in T:      # plates with a lit upper edge, a dark seam and two highlights
+            o = np.zeros((16, 16, 4))
+            for y in range(16):
+                for x in range(16): o[y, x] = lv(c, (1.12, 1.0, .92, .84, .62)[y % 5] * (1 - .05 * r3.integers(0, 3)) * (.75 if x in (0, 15) else 1))
+            o[1, 3:5] = o[6, 10:12] = lv(c, 1.30); put(f"armour_{k}", o)
+        if f"sword_{k}" in T:
+            o = np.zeros((16, 16, 4))
+            for i in range(11):
+                x, y = 5 + i, 10 - i
+                for dx, dy, s in ((0, 0, 1.2), (-1, 0, .95), (0, 1, .70)):
+                    if 0 <= x + dx < 16 and 0 <= y + dy < 16: o[y + dy, x + dx] = lv(c, s)
+            for i in range(4): o[15 - i, i] = (.41, .31, .12, 1); o[min(15, 16 - i), i] = (.29, .21, .08, 1)
+            for i in range(5): o[8 + i, 2 + i] = lv(c, .6)
+            put(f"sword_{k}", o)
     ob = noisy((.06, .04, .10), .4); ob[rng.random((16, 16)) > .82] = (.24, .14, .36, 1); put("obsidian", ob)
     return (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
 
@@ -229,6 +247,24 @@ F = [((1,0,0), [(1,1,1),(1,0,1),(1,0,0),(1,1,0)]), ((-1,0,0), [(0,1,0),(0,0,0),(
      ((0,-1,0), [(0,0,1),(0,0,0),(1,0,0),(1,0,1)]), ((0,0,1), [(0,1,1),(0,0,1),(1,0,1),(1,1,1)]), ((0,0,-1), [(1,1,0),(1,0,0),(0,0,0),(0,1,0)])]
 UV = np.array([(0, 0), (0, 1), (1, 1), (1, 0)], np.float32)
 GREEN = np.array((.47, .74, .33), np.float32)
+
+def gear(k, x, y, z):
+    """Armour on a stand and the sword of the same material: {shader id: quads}, see ID_GEAR"""
+    def quad(c, n, tile, r, t):
+        q = np.zeros((4, 30), np.float32); ty, tx = divmod(T[tile], 16); uv = np.array(r[:2]) + UV * (np.array(r[2:]) - np.array(r[:2]))
+        q[:, :3] = np.array((x, y, z)) + c; q[:, 3:6] = n; q[:, 6:10] = 1; q[:, 10] = (tx + uv[:, 0] / 16) / 16; q[:, 11] = (ty + uv[:, 1] / 16) / 16; q[:, 13] = 240
+        q[:, 18:20] = q[:, 10:12].mean(0); q[:, 22:25] = t; q[:, 25] = 1; return q
+    out = {}
+    if f"armour_{k}" in T:
+        o = []
+        for (a, b) in (((-4, 24, -4), (4, 32, 4)), ((-5, 12, -3), (5, 24, 3)), ((-9, 14, -2.5), (-5, 24, 2.5)), ((5, 14, -2.5), (9, 24, 2.5)), ((-4.5, 0, -2.5), (0, 12, 2.5)), ((0, 0, -2.4), (4.5, 12, 2.6))):
+            a, b = np.array(a) / 16., np.array(b) / 16.
+            for n, cs in F:
+                c = a + np.array(cs) * (b - a); t = c[3] - c[0]; h = np.linalg.norm(c[1] - c[0]) * 16; o.append(quad(c, n, f"armour_{k}", (0, 0, np.linalg.norm(t) * 16, h), t / np.linalg.norm(t)))
+        out[200 + k] = np.array(o)
+    if f"sword_{k}" in T:
+        c = np.array([(.95, 1.5, .5), (.95, .5, .5), (1.95, .5, .5), (1.95, 1.5, .5)]); out[210 + k] = np.array([quad(c, (0, 0, 1), f"sword_{k}", (0, 0, 16, 16), (1, 0, 0))])
+    return out
 
 def mesh(w, has_sky=True):
     """returns {layer: float32[n,4,29]}; pos3 nrm3 col4 uv2 lm2 ent4 mid2->4 tan4 midb4"""
