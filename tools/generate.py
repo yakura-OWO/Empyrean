@@ -91,7 +91,13 @@ def textures():
     img = np.stack([norm(fbm(perlin, m, 4, 6, 2, rng)), norm(fbm(worley, m, 8, 4, 2, rng)),
                     rng.random((m, m)), norm(fbm(perlin, m, 8, 5, 2, rng))], -1)
     Image.fromarray((img * 255 + 0.5).astype(np.uint8), "RGBA").save(t / "noise.png", optimize=True)
-    for f in ("clouds.bin", "noise.png"):
+    # smaller versions of the noise, 128 to 4 pixels, each with a border of one wrapped pixel: distant surfaces read these, see nz() in terrain.glsl
+    lod = np.zeros((134, 196, 4), np.uint8)
+    for k in range(1, 7):
+        n = m >> k; a = np.pad(img.reshape(n, m // n, n, m // n, 4).mean((1, 3)), ((1, 1), (1, 1), (0, 0)), "wrap"); x, y = (0, 0) if k == 1 else (130, 128 - 2 * n + 2 * (k - 2))
+        lod[y:y + n + 2, x:x + n + 2] = (a * 255 + 0.5).astype(np.uint8)
+    Image.fromarray(lod, "RGBA").save(t / "noiselod.png", optimize=True)
+    for f in ("clouds.bin", "noise.png", "noiselod.png"):
         (t / (f + ".mcmeta")).write_text(json.dumps({"texture": {"blur": True, "clamp": False}}) + "\n")
 
 if __name__ == "__main__":
