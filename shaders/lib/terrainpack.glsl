@@ -8,6 +8,7 @@
 #endif
 #ifdef LUSH_LEAVES
 #define SPRIGS
+#define CROWN_NEAR min(LEAF_DISTANCE * 0.5, 18.0)        // closer than this leaf blocks are hollow: only sprigs and branches
 #endif
 #endif
 uvec4 packFlat(int id, uint grown, vec3 n, vec4 t, vec4 ore) {

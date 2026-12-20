@@ -396,14 +396,15 @@ void bladeSurface() {
 
 #ifdef SPRIGS
 void sprigSurface() {
-    vec2 slope; float tone, rib; int kind = int(oreHost.b * 2.0 + 0.5);
+    vec2 slope; float tone, rib; int kind = int(oreHost.b * 4.0 + 0.5);
     if (!sprigShape(uv, kind, floor(oreHost.r * 255.0 + 0.5), slope, tone, rib)) discard;
     float near1 = 1.0 - smoothstep(0.03, 0.12, fwidth(uv.x)); vec3 T = tangent.xyz, alb = toLinear(tint.rgb);
-    if (kind == 2) alb = mix(alb, alb * vec3(0.85, 0.38, 0.46), sat(-rib) * 0.8) * (0.72 + 0.56 * tone);
+    if (tone < 0.0) { float g = textureLod(noisetex, uv * vec2(0.23, 0.9) + oreHost.r, 0.0).r; alb = vec3(0.115, 0.072, 0.042) * (0.5 + 1.0 * g) * (1.0 - 0.35 * rib * rib); }
+    else if (kind == 2) alb = mix(alb, alb * vec3(0.85, 0.38, 0.46), sat(-rib) * 0.8) * (0.72 + 0.56 * tone);
     else alb *= (0.66 + 0.60 * tone) * (1.0 + 0.35 * rib * near1);
-    alb *= mix(0.55, 1.15, oreHost.g);          // little light reaches the inside of the crown
+    alb *= mix(0.30, 1.15, oreHost.g);          // little light reaches the inside of the crown
     vec3 N = normalize(nrm + (T * slope.x + cross(nrm, T) * slope.y) * 0.55 * mix(0.4, 1.0, near1));
-    writeSurface(alb, N, nrm, 0.10 + 0.08 * tone, 0.016, 0.0, 0.80, mix(0.62, 1.0, oreHost.g));
+    writeSurface(alb, N, nrm, 0.10 + 0.08 * max(tone, 0.0), 0.016, 0.0, tone < 0.0 ? 0.0 : 0.80, mix(0.40, 1.0, oreHost.g));
 }
 #endif
 
@@ -462,6 +463,7 @@ void main() {
     // the inside of the crown: dark, a plain backdrop for the sprigs of terrain_gs.glsl
     float crown = isLeaves(bid) ? 1.0 - smoothstep(0.55, 0.95, length(scenePos) / LEAF_DISTANCE) : 0.0;
     if (crown > 0.0) {
+        if (smoothstep(CROWN_NEAR * 0.8, CROWN_NEAR, length(scenePos)) <= ditherT(gl_FragCoord.xy)) discard;         // nothing solid inside
         vec4 in1 = textureLod(gtexture, sprite.xy, spriteLod(sprite.zw));
         c = vec4(mix(c.rgb, in1.rgb / max(in1.a, 0.3) * mix(0.08, 0.34, textureLod(noisetex, (uv - sprite.xy) / sprite.zw * 0.22 + floor(scenePos.xz + cameraPosition.xz) * 0.37, 0.0).g), crown), crown > ditherT(gl_FragCoord.xy) ? 1.0 : c.a);
     }

@@ -1,13 +1,32 @@
 #ifndef LEAVES_GLSL
 #define LEAVES_GLSL
 // Lush leaves. The geometry shader scatters small cards over the open faces of leaf blocks; each is cut into a sprig here.
-// p: position on the card, -1..1. Returns false outside of the leaves. n: slope on the card, deep: 0 front, 1 back
+// p: position on the card, -1..1. Returns false outside of the leaves. n: slope on the card, tone: random, -1 for wood
+#define SPRIG_BRANCH 3      // ends inside the block
+#define SPRIG_LINK 4        // goes on in the next block
+// Bark from the line a..b that gets thinner towards its end. Returns the slope across it, 9 outside
+float twig(vec2 p, vec2 a, vec2 b, float w0, float w1) { vec2 l = b - a; float t = sat(dot(p - a, l) / dot(l, l)), s = (l.x * (p.y - a.y) - l.y * (p.x - a.x)) / length(l), w = mix(w0, w1, t); return length(p - a - l * t) < w ? s / w : 9.0; }
+// Card along the branch: x from its root, -1, to its end, 1. The bend is zero at both ends, so that the pieces meet
+bool branchShape(vec2 p, bool link, float seed, out vec2 n, out float tone, out float rib) {
+    float a = hash12(vec2(seed, 1.3)), bend = (a - 0.5) * 0.36, t = p.x * 0.5 + 0.5, w = link ? 0.085 : mix(0.085, 0.022, t), s = (p.y - bend * (1.0 - p.x * p.x)) / w;
+    n = vec2(0.0); tone = -1.0; rib = 0.0;
+    if (abs(s) > 1.0) {
+        if (link) return false;
+        s = 9.0;
+        for (int i = 0; i < 3 && s > 1.5; i++) { float c = hash12(vec2(seed, float(i) + 20.0)), x = -0.35 + 0.42 * float(i) + 0.2 * c; vec2 o = vec2(x, bend * (1.0 - x * x)); s = twig(p, o, o + vec2(0.22 + 0.14 * c, ((i & 1) == 0 ? 1.0 : -1.0) * (0.20 + 0.12 * c)), 0.034, 0.012); }
+        if (s > 1.5) return false;
+    }
+    n = vec2(0.0, s * 0.9); rib = s; return true;
+}
 bool sprigShape(vec2 p, int kind, float seed, out vec2 n, out float tone, out float rib) {
     n = vec2(0.0); tone = 0.5; rib = 0.0;
     if (dot(p, p) > 1.0) return false;
+    if (kind >= SPRIG_BRANCH) return branchShape(p, kind == SPRIG_LINK, seed, n, tone, rib);
     float turn = hash12(vec2(seed, 3.7)) * TAU; vec2 dir = vec2(cos(turn), sin(turn));
     for (int i = 8; i >= 0; i--) {          // the first hit lies on top
-        float a = hash12(vec2(seed, float(i) + 0.5)), b = fract(a * 91.7 + 0.13), ca = dir.x, sa = dir.y; dir = vec2(-0.7373688 * ca - 0.6754903 * sa, 0.6754903 * ca - 0.7373688 * sa);        // golden angle
+        float ca = dir.x, sa = dir.y; dir = vec2(-0.7373688 * ca - 0.6754903 * sa, 0.6754903 * ca - 0.7373688 * sa);        // golden angle
+        if (kind != 2 && (dot(p, vec2(ca, sa)) < -0.30 || abs(ca * p.y - sa * p.x) > 0.62)) continue;         // far from this leaf
+        float a = hash12(vec2(seed, float(i) + 0.5)), b = fract(a * 91.7 + 0.13);
         if (kind == 2) {        // blossom: five petals around a darker heart
             vec2 d = p - vec2(ca, sa) * (i == 8 ? 0.08 : 0.36 + 0.34 * b); float r = length(d) / (0.24 + 0.07 * a), th = atan(d.y, d.x) + b * 6.0, pt = abs(cos(th * 2.5));
             if (r > 0.62 + 0.38 * sqrt(pt)) continue;
@@ -27,6 +46,8 @@ bool sprigShape(vec2 p, int kind, float seed, out vec2 n, out float tone, out fl
             tone = a; vec2 t = vec2(u * 0.35, sign(v) * 0.34 * smoothstep(0.0, 0.04, av)) + (vec2(a, b) - 0.5) * 0.7; n = vec2(ca * t.x - sa * t.y, sa * t.x + ca * t.y); return true;
         }
     }
+    float s = twig(p, vec2(-cos(turn), -sin(turn)) * 0.34, vec2(0.0), 0.018, 0.014);         // the stalk that carries them
+    if (s < 1.5) { tone = -1.0; rib = s; return true; }
     return false;
 }
 #endif
