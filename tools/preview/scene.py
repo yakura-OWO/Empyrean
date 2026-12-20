@@ -146,16 +146,16 @@ BL = [None,
   ("slime", 38, "slime", "slime", 4, 0), ("honey", 39, "honey", "honey", 4, 0), ("copper", 82, "copper", "copper", 0, 0),
   ("amethyst", 85, "amethyst", "amethyst", 0, 0), ("lapis", 83, "lapis", "lapis", 0, 0), ("coal", 86, "coal", "coal", 0, 0), ("raw_iron", 86, "raw_iron", "raw_iron", 0, 0), ("gravel", 44, "gravel", "gravel", 0, 0),
   *[("ore_" + n, i, "ore_" + n, "ore_" + n, 0, 0) for n, i in (("coal", 137), ("iron", 136), ("gold", 134), ("redstone", 130), ("diamond", 131), ("lapis", 133), ("emerald", 132))],
-  ("polished", 79, "polished", "polished", 0, 0), ("quartz", 79, "quartz", "quartz", 0, 0), ("cluster", 116, "cluster", "cluster", 2, 5),
+  ("polished", 79, "polished", "polished", 0, 0), ("quartz", 169, "quartz", "quartz", 0, 0), ("cluster", 116, "cluster", "cluster", 2, 5),
   ("granite", 61, "granite", "granite", 0, 0), ("diorite", 61, "diorite", "diorite", 0, 0), ("deepslate", 62, "deepslate", "deepslate", 0, 0), ("pore", 63, "end_stone", "end_stone", 0, 0), ("concrete", 67, "concrete", "concrete", 0, 0),
   ("sandstone", 68, "sandstone", "sandstone", 0, 0), *[(n, i, t, s, 0, 0) for n, i, t, s in (("soulsand", 11, "soulsand", "soulsand"), ("soulsoil", 12, "soulsoil", "soulsoil"), ("basalt", 13, "basalt", "basalt"), ("smoothbasalt", 14, "smoothbasalt", "smoothbasalt"), ("blackstone", 15, "blackstone", "blackstone"), ("moss", 16, "moss", "moss"), ("podzol", 17, "podzol", "dirt"),
     ("clay", 18, "clay", "clay"), ("calcite", 19, "calcite", "calcite"), ("tuff", 55, "tuff", "tuff"), ("drip", 56, "drip", "drip"), ("nylium", 57, "nylium", "netherrack"), ("bedrock", 58, "bedrock", "bedrock"), ("terracotta", 140, "terracotta", "terracotta"), ("polgranite", 141, "polgranite", "polgranite"), ("stripped", 143, "stripped_top", "stripped"), ("wool", 147, "wool", "wool"), ("birch", 47, "stripped_top", "birch"),
     ("ore_copper", 135, "ore_copper", "ore_copper"), ("ore_quartz", 139, "ore_quartz", "ore_quartz"), ("ore_deepdia", 131, "ore_deepdia", "ore_deepdia"), ("ore_nethergold", 134, "ore_nethergold", "ore_nethergold"), ("ore_deepcoal", 137, "ore_deepcoal", "ore_deepcoal"), ("infested", 41, "infested", "infested"), ("outlined", 85, "amethyst", "amethyst"), ("smooth", 150, "smooth", "smooth"), ("smooth_slab", 151, "smooth", "smooth"), ("pane", 24, "pane", "pane"), ("cpane", 36, "glass", "glass"), ("falls", 10, "water", "water"))],
-  *[(n, i, t, s, 1 if n in ("needles", "cherry") else 0, l) for n, i, t, s, l in (("glazed_a", 153, "glazed_a", "glazed_a", 0), ("glazed_b", 153, "glazed_b", "glazed_b", 0), ("chiseled", 154, "chiseled", "chiseled", 0), ("pillar", 154, "chiseled", "pillar", 0), ("melon", 155, "melon", "melon", 0), ("pumpkin", 155, "pumpkin", "pumpkin", 0), ("hay", 163, "hay_top", "hay", 0), ("sponge", 156, "sponge", "sponge", 0),
+  *[(n, i, t, s, 1 if n in ("needles", "cherry") else 2 if n.startswith("tall_") else 0, l) for n, i, t, s, l in (("glazed_a", 153, "glazed_a", "glazed_a", 0), ("glazed_b", 153, "glazed_b", "glazed_b", 0), ("chiseled", 171, "chiseled", "chiseled", 0), ("pillar", 171, "chiseled", "pillar", 0), ("melon", 155, "melon", "melon", 0), ("pumpkin", 155, "pumpkin", "pumpkin", 0), ("hay", 163, "hay_top", "hay", 0), ("sponge", 156, "sponge", "sponge", 0),
     ("comb", 157, "comb", "comb", 0), ("wart", 158, "wart", "wart", 0), ("kelp", 159, "kelp", "kelp", 0), ("bone", 160, "bone_top", "bone", 0), ("glow2", 122, "glowstone", "glowstone", 15), ("sealamp", 104, "sealamp", "sealamp", 15), ("froglight", 109, "froglight", "froglight", 15), ("magma", 106, "magma", "magma", 3), ("sculk", 123, "sculk", "sculk", 0), ("crying", 124, "crying", "crying", 10),
-    ("needles", 152, "needles", "needles", 0), ("cherry", 168, "cherry", "cherry", 0), ("dwool", 147, "dwool", "dwool", 0))],
+    ("needles", 152, "needles", "needles", 0), ("cherry", 168, "cherry", "cherry", 0), ("tall_lo", 52, "tallgrass", "tallgrass", 0), ("tall_up", 53, "flower", "flower", 0), ("dwool", 147, "dwool", "dwool", 0))],
   ("sbricks", 88, "sbricks", "sbricks", 0, 0), ("vbricks", 88, "vbricks", "vbricks", 0, 0),
-  *[(f"{n}_{s}", i, t, t, k, 0) for n, i, t in (("stone", 89, "stone"), ("cobble", 90, "cobble"), ("sbricks", 91, "sbricks"), ("planks", 92, "planks"), ("polished", 93, "polished"), ("quartz", 93, "quartz"), ("deepslate", 65, "deepslate"), ("sandstone", 69, "sandstone")) for s, k in (("slab", 5), ("stairs", 6))]]
+  *[(f"{n}_{s}", i, t, t, k, 0) for n, i, t in (("stone", 89, "stone"), ("cobble", 90, "cobble"), ("sbricks", 91, "sbricks"), ("planks", 92, "planks"), ("polished", 93, "polished"), ("quartz", 170, "quartz"), ("deepslate", 65, "deepslate"), ("sandstone", 69, "sandstone")) for s, k in (("slab", 5), ("stairs", 6))]]
 N = {b[0]: k for k, b in enumerate(BL) if b}
 kind = np.array([9] + [b[4] for b in BL[1:]]); kind[N["smooth_slab"]] = 5; kind[N["pane"]] = kind[N["cpane"]] = 8; kind[N["falls"]] = 4; opaque = kind == 0
 
@@ -279,6 +279,8 @@ def lab():
 def grove():
     """Three trees on a lawn"""
     w = np.zeros((64, 64, 64), np.uint8); w[:, 0:21] = N["stone"]; w[:, 21] = N["grass"]
+    w[4:13, 22:27, 46] = N["quartz"]; w[13:15, 22:27, 46] = N["pillar"]; w[15:17, 22:25, 46] = N["chiseled"]; w[4:17, 21, 47:56] = N["quartz"]; w[6:9, 22, 49] = N["quartz_stairs"]; w[10:13, 22, 49] = N["quartz_slab"]        # a marble hall
+    for k in range(8): w[26+k, 22, 44] = N["flower"]; w[26+k, 22, 45] = N["tall_lo"]; w[26+k, 23, 45] = N["tall_up"]; w[26+k, 22, 46] = N["tallgrass"]        # flowers to walk through
     for x0, l in ((20, "leaves"), (31, "needles"), (42, "cherry")):
         w[x0, 22:27, 30] = N["log"]
         for x in range(-4, 5):
