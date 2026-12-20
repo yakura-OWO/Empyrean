@@ -36,7 +36,7 @@ void main() {
     bool hand = d < 0.56, ice = code == 77.0;
     if (!ice && (code < GEM_F0 || code > GEM_F0 + 3.5 || !(hand || abs(unpack8(A.w).x - GEM_SSS * 0.94) < 0.004))) return;
     vec3 scene = viewToScene(screenToView(vec3(texcoord, d))), rd = normalize(scene - eyeOffset()), n = octDecode(unpack8(B.w));
-    if (!inVoxel(sceneToVoxel(scene))) return;
+    if (!inVoxel(sceneToVoxel(scene - n * 0.05))) return;       // a point in the block: its face may lie right on the border of the grid
     int kind = ice ? 3 : code > GEM_F0 + 2.5 ? 4 : int(code - GEM_F0), own = kind == 0 ? VX_GEM : kind == 1 ? VX_EMERALD : kind == 2 ? VX_AMETHYST : kind == 4 ? ID_CLUSTER : ID_ICE;
     vec2 lm = unpack8(A.z);
     if (dot(n, rd) > 0.0) n = -n;

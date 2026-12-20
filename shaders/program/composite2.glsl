@@ -57,11 +57,11 @@ void main() {
     vec3 res = cur;
     if (all(greaterThan(puv, vec2(0.0))) && all(lessThan(puv, vec2(1.0))) && frameCounter > 1) {
         vec3 h = toY(tm(sanitize(historyCR(puv))));
-        vec3 e = sd * 1.35 + 1e-4, dlt = h - m1;
+        float spd = length(vel * viewSize);
+        vec3 e = sd * mix(2.2, 1.35, sat(spd * 0.25)) + 1e-4, dlt = h - m1;       // more patience while the view rests: fine detail would flicker
         vec3 a = abs(dlt / e);
         float k = max(a.x, max(a.y, a.z));
         if (k > 1.0) h = m1 + dlt / k;
-        float spd = length(vel * viewSize);
         float w = mix(0.06, 0.14, sat(spd * 0.06));
         if (dmin < 0.56) w = 0.35;
         res = itm(max(fromY(mix(h, toY(tm(cur)), w)), 0.0));

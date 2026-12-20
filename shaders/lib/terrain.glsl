@@ -380,10 +380,9 @@ float reliefHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec4 host) {
 // height: 0..1 at the visible point, shade: share of the sun that reaches it
 vec2 reliefShift(int id, bool ends, vec2 q, vec2 fq, vec2 scale, vec4 rect, vec4 mean, vec3 V, vec3 L, float depth, float dither, out float height, out float shade) {
     vec2 ray = -V.xy / max(V.z, 0.22) * depth;
-    int n = int(mix(14.0, 7.0, sat(V.z)));
-    float dt = 1.0 / float(n), t = 0.0, h = reliefHeight(id, ends, q, fq, rect, mean), t0 = 0.0, h0 = h;
-    for (int i = 0; i < n && 1.0 - t > h; i++) {
-        t0 = t; h0 = h; t += dt;
+    float steps = mix(14.0, 7.0, sat(V.z)), dt = 1.0 / steps, t = 0.0, h = reliefHeight(id, ends, q, fq, rect, mean), t0 = 0.0, h0 = h;
+    for (int i = 0; i < 14 && 1.0 - t > h; i++) {         // no whole number of steps: it would jump while the view turns
+        t0 = t; h0 = h; t = min(t + dt, 1.0);
         vec2 o = ray * t; h = reliefHeight(id, ends, q + o, fq + o * scale, rect, mean);
     }
     float a = (1.0 - t0) - h0, b = h - (1.0 - t);          // crossing between the last two samples
@@ -407,7 +406,6 @@ bool blendBlock(vec3 scene, vec3 N, vec2 q, vec3 T, vec3 B, float dither, float 
     if (k <= 0.0) return false;
     vec2 a = textureLod(noisetex, q * K(1.0 / 4.3), 0.0).ra, b = textureLod(noisetex, q * K(1.0 / 1.3) + 0.31, 0.0).ar, c = textureLod(noisetex, q * K(1.7), 0.0).ra;
     vec2 w = ((a - 0.5) * 0.75 + (b - 0.5) * 0.55 + (c - 0.5) * 0.14) * k;
-    w += (vec2(dither, fract(dither * 7.13)) - 0.5) * 0.05;
     vec3 v = sceneToVoxel(scene) - N * 0.1, v2 = v + T * clamp(w.x, -0.48, 0.48) + B * clamp(w.y, -0.48, 0.48);
     ivec3 p = ivec3(floor(v)), p2 = ivec3(floor(v2));
     if (p == p2 || !inVoxel(v)) return false;

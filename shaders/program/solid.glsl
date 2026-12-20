@@ -602,7 +602,8 @@ void main() {
         // bump from screen-space derivatives of the height
         vec3 sx = dFdx(scenePos), sy = dFdy(scenePos), r1 = cross(sy, gN), r2 = cross(gN, sx);
         float det = dot(sx, r1);
-        vec3 g = sign(det) * (clamp(dFdx(hgt), -px, px) * r1 + clamp(dFdy(hgt), -px, px) * r2);
+        float lim = 0.65 * px;        // steep steps are drawn by the relief, their slope only sparkles
+        vec3 g = sign(det) * (clamp(dFdx(hgt), -lim, lim) * r1 + clamp(dFdy(hgt), -lim, lim) * r2);
         vec3 bn = normalize(abs(det) * gN - g * SURFACE_BUMP);
         N = !solidGround ? gN : dot(bn, gN) > 0.2 ? bn : normalize(bn + gN);
         N = normalize(N + oreN);
