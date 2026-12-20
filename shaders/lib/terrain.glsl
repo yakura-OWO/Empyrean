@@ -272,14 +272,15 @@ vec3 knit(vec2 q) {
 }
 // Polished marble: pale, clouded stone crossed by veins that run on from block to block. vein: 0..1
 vec3 marble(vec3 base, vec2 q, vec4 M, vec4 F, float px, out float vein) {
-    vec4 W = textureLod(noisetex, q * K(1.0 / 11.0), 0.0);
+    vec4 W = nz(q * K(1.0 / 7.0), 0.15);
     // long slanting cracks, bent by the noise: distance to the next one, in blocks
-    float t = dot(q, vec2(K(0.20), K(0.30))) + (W.r - 0.5) * 1.0 + (M.r - 0.5) * 0.15 + (F.r - 0.5) * 0.014, u = dot(q, vec2(K(0.44), K(-0.23))) + (W.a - 0.5) * 1.2 + (M.a - 0.5) * 0.16 + (F.a - 0.5) * 0.014;
-    float a = abs(fract(t) - 0.5) * 2.4, b = abs(fract(u) - 0.5) * 1.8, wide = 0.012 + 0.10 * W.g * W.g * (0.4 + M.g);
-    float v1 = smoothstep(max(wide, px * 1.4), 0.0, a) * (0.45 + 0.55 * smoothstep(0.25, 0.55, M.a)), halo = smoothstep(0.42, 0.0, a) * W.g, v2 = smoothstep(max(0.022, px * 1.4), 0.0, b) * smoothstep(0.40, 0.65, M.r * 0.5 + W.r * 0.5);
-    vein = max(v1, v2 * 0.55);
-    vec3 c = base * (0.90 + 0.12 * M.r + 0.06 * W.r) * mix(vec3(1.0), vec3(0.80, 0.82, 0.86), halo * 0.75);
-    return mix(c, base * mix(vec3(0.30, 0.31, 0.34), vec3(0.52, 0.42, 0.28), smoothstep(0.55, 0.75, W.b * 0.2 + M.g * 0.8)), vein * 0.80);
+    float t = dot(q, vec2(K(0.34), K(0.50))) + (W.r - 0.5) * 1.3 + (M.r - 0.5) * 0.20 + (F.r - 0.5) * 0.020, u = dot(q, vec2(K(0.70), K(-0.38))) + (W.a - 0.5) * 1.5 + (M.a - 0.5) * 0.22 + (F.a - 0.5) * 0.020;
+    float a = abs(fract(t) - 0.5) * 1.5, b = abs(fract(u) - 0.5) * 1.2, c1 = abs(M.g - 0.46 + (F.g - 0.5) * 0.10), wide = 0.024 + 0.13 * W.g * W.g * (0.4 + M.g);
+    float v1 = smoothstep(max(wide, px * 1.6), 0.0, a) * (0.65 + 0.35 * smoothstep(0.25, 0.55, M.a)), halo = smoothstep(0.34, 0.0, a), v2 = smoothstep(max(0.026, px * 1.6), 0.0, b) * smoothstep(0.28, 0.50, M.r * 0.5 + W.r * 0.5);
+    float v3 = smoothstep(0.030, 0.0, c1) * smoothstep(0.45, 0.62, W.a) * (1.0 - smoothstep(0.01, 0.05, px));
+    vein = max(max(v1, v2 * 0.75), v3 * 0.35);
+    vec3 c = base * (0.90 + 0.12 * M.r + 0.06 * W.r) * mix(vec3(1.0), vec3(0.70, 0.73, 0.79), halo * (0.45 + 0.55 * W.g));
+    return mix(c, base * mix(vec3(0.16, 0.17, 0.20), vec3(0.44, 0.32, 0.18), smoothstep(0.55, 0.75, W.b * 0.2 + M.g * 0.8)), vein * 0.88);
 }
 // Wood and masonry keep their own layout and gain fibres, pores and relief. q.x runs along the sprite's u axis
 void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, bool ends, float px, inout vec3 alb, out float h, inout float smoothness) {
