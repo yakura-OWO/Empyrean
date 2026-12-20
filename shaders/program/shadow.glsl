@@ -86,6 +86,8 @@ void main() {
     c.xy /= shadowDistort(c.xy);
     c.z *= SHADOW_Z;
     gl_Position = vec4(c, 1.0);
+    // the narrow top and bottom of glass panes would draw coloured lines on the ground
+    if (terrain && bid >= ID_STAINED && bid <= ID_GLASS && abs(gl_Normal.y) > 0.5 && min(abs(at_midBlock.x), abs(at_midBlock.z)) < 8.0) gl_Position = vec4(-2.0, -2.0, -2.0, 1.0);
 #ifdef DIM_NETHER
     gl_Position = vec4(-2.0, -2.0, -2.0, 1.0);      // only the voxelisation matters here
 #endif

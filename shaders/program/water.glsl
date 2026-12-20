@@ -166,7 +166,7 @@ void main() {
         } else tuv = connectedUV(uv, scenePos, N, bid, true, vec2(0.0));
     }
     vec4 c = textureGrad(gtexture, tuv, gx, gy) * tint;
-    if (rim) c.a *= 0.8;
+    if (rim) c = bid == ID_GLASS ? vec4(0.72, 0.86, 0.88, 0.10) : vec4(c.rgb, 0.38);       // as faint as the pane itself: its own sprite is a nearly opaque bar
 #else
     vec4 c = texture(gtexture, uv) * tint;
 #endif
