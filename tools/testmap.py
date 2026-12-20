@@ -20,7 +20,7 @@ def fill(f, a, b, block, mode=""):
 def put(f, x, y, z, block): F[f].append(f"setblock ~{x} ~{y} ~{z} {block}")
 def call(f, x, y, z, fn, **kw): F[f].append(f"execute positioned ~{x} ~{y} ~{z} run function empyrean:{fn} " + "{" + ",".join(f'{k}:"{v}"' for k, v in kw.items()) + "}")
 ZH = {"Stone": "石材", "Soil": "土壤", "Nether": "地獄", "Polished": "磨製", "Bricks": "磚塊", "Sandstone": "砂岩", "Planks": "木板", "Logs": "原木", "Metal": "金屬", "Minerals": "礦物塊", "Ores": "礦石", "Deep ores": "深層礦石", "Terracotta": "陶土", "Concrete": "混凝土", "Wool": "羊毛",
-    "Glazed": "釉陶", "Others": "其他", "Stairs, slabs, walls": "樓梯半磚牆", "Stairs, slabs, walls 2": "樓梯半磚牆 2", "Lawn": "草地", "Lawn: animals": "草地：動物", "Lawn: hill": "草地：坡", "Lawn: borders": "草地：交界", "Basins": "淺水池", "Basin: smooth stone": "平滑石頭水池", "Deep pool": "深水池",
+    "Glazed": "釉陶", "Others": "其他", "Stairs, slabs, walls": "樓梯半磚牆", "Stairs, slabs, walls 2": "樓梯半磚牆 2", "Lawn": "草地", "Lawn: animals": "草地：動物", "Lawn: hill": "草地：坡", "Lawn: borders": "草地：交界", "Waterfall": "瀑布", "Basins": "淺水池", "Basin: smooth stone": "平滑石頭水池", "Deep pool": "深水池",
     "Deep pool: window": "水池側窗", "Under water": "水下", "Glass": "玻璃", "Coloured light": "彩色透光", "Mirrors": "反射", "Dark cave: ores": "暗洞礦石", "Light sources": "光源", "Redstone": "紅石", "Armour and tools": "盔甲武器", "Enchanted": "附魔裝備"}
 def sign(f, x, y, z, text, rot=0): call(f, x, y, z, "sign", t=text, r=rot)
 def stop(title, x, y, z, yaw=180, pitch=15): STOPS.append((f"{ZH[title]} {title}", x, y, z, yaw, pitch))
@@ -98,12 +98,13 @@ def water():
     # deep pool to swim in, a window to look in from the side, boats, a waterfall, an ice sheet
     a = 62; fill(f, (a, 0, z), (a + 30, 7, z + 25), "sandstone"); fill(f, (a + 1, 1, z + 1), (a + 29, 7, z + 24), "water"); fill(f, (a + 1, 1, z + 1), (a + 29, 1, z + 24), "sand"); fill(f, (a + 8, 1, z + 25), (a + 22, 5, z + 25), "glass")
     for k, b in enumerate(("stone", "gold_block", "diamond_block", "sea_lantern", "white_concrete")): fill(f, (a + 4 + k * 5, 2, z + 14), (a + 5 + k * 5, 3 + k % 3, z + 15), b)
-    fill(f, (a + 1, 8, z), (a + 5, 12, z), "stone"); put(f, a + 3, 12, z + 1, "water"); fill(f, (a + 24, 7, z + 1), (a + 29, 7, z + 8), "ice")
+    fill(f, (a + 1, 8, z), (a + 9, 17, z), "stone"); fill(f, (a + 1, 8, z + 1), (a + 1, 17, z + 1), "stone"); fill(f, (a + 9, 8, z + 1), (a + 9, 17, z + 1), "stone"); fill(f, (a + 2, 16, z + 1), (a + 8, 16, z + 1), "water")        # a curtain, seven wide
+    fill(f, (a + 24, 7, z + 1), (a + 29, 7, z + 8), "ice")
     for k in range(4): put(f, a + 10 + k * 3, 2, z + 20, "seagrass"); put(f, a + 11 + k * 3, 2, z + 18, "sea_pickle[pickles=4,waterlogged=true]")
     for k, m in enumerate(("oak_boat", "birch_chest_boat")): F[f].append(f"summon {m} ~{a + 10 + k * 5} ~8 ~{z + 6} {{Tags:[\"empyrean\"]}}")
     for m in ("cod", "tropical_fish", "squid", "dolphin"): F[f].append(f"summon {m} ~{a + 15} ~5 ~{z + 10} {{PersistenceRequired:1b,FromBucket:1b,Tags:[\"empyrean\"]}}")
     for k in range(8): fill(f, (a - 1, k, z + 24 - k), (a - 1, k, z + 24 - k), "sandstone_stairs[facing=north]")
-    stop("Deep pool", a + 15, 9, z + 23, 180, 15); stop("Deep pool: window", a + 15, 1, z + 30, 180, 0); stop("Under water", a + 15, 3, z + 20, 180, -35)
+    stop("Waterfall", a + 5, 9, z + 9, 180, -12); stop("Deep pool", a + 15, 9, z + 23, 180, 15); stop("Deep pool: window", a + 15, 1, z + 30, 180, 0); stop("Under water", a + 15, 3, z + 20, 180, -35)
 
 def glass():
     f = "glass"; F[f] = []; z = 110
