@@ -3,7 +3,7 @@ import numpy as np
 
 T = {n: k for k, n in enumerate("""grass_top grass_side dirt stone sand log log_top leaves planks glass water cobble torch glowstone tallgrass flower
  iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass slime honey copper splash gravel ore_coal ore_iron ore_gold ore_redstone ore_diamond ore_lapis ore_emerald cluster polished quartz amethyst lapis coal raw_iron
- granite diorite deepslate concrete sandstone sbricks vbricks soulsand soulsoil basalt smoothbasalt blackstone moss podzol clay calcite tuff drip nylium bedrock terracotta polgranite stripped stripped_top wool birch crimson_top ore_copper ore_quartz ore_deepdia ore_nethergold ore_deepcoal infested hl smooth pane pane_top armour_0 armour_1 armour_2 armour_3 armour_4 armour_5 armour_6 armour_9 sword_0 sword_1 sword_2 sword_3 sword_4 sword_5 sword_7 sword_8""".split())}
+ granite diorite deepslate concrete sandstone sbricks vbricks soulsand soulsoil basalt smoothbasalt blackstone moss podzol clay calcite tuff drip nylium bedrock terracotta polgranite stripped stripped_top wool birch crimson_top ore_copper ore_quartz ore_deepdia ore_nethergold ore_deepcoal infested hl smooth pane pane_top cpane_top armour_0 armour_1 armour_2 armour_3 armour_4 armour_5 armour_6 armour_9 sword_0 sword_1 sword_2 sword_3 sword_4 sword_5 sword_7 sword_8 glazed_a glazed_b chiseled pillar melon pumpkin hay hay_top sponge comb wart kelp bone bone_top sealamp froglight magma sculk crying needles cherry dwool""".split())}
 GEAR = {0: (.80, .80, .80), 1: (.95, .80, .25), 2: (.25, .85, .80), 3: (.27, .23, .25), 4: (.55, .55, .57), 5: (.80, .45, .33), 6: (.55, .34, .22), 7: (.50, .38, .18), 8: (.52, .52, .52), 9: (.28, .60, .30)}
 
 # tiles of the atlas that can be taken from a resource pack, see --pack
@@ -77,7 +77,7 @@ def draw_atlas():
         put("ore_" + n, np.clip(o, 0, 1))
     sm = noisy((.63, .63, .63), .03); rs = np.random.default_rng(8).uniform(.40, .56, 64); sm[0, :, :3] = rs[:16, None]; sm[-1, :, :3] = rs[16:32, None]; sm[:, 0, :3] = rs[32:48, None]; sm[:, -1, :3] = rs[48:, None]; put("smooth", sm)
     pa = np.zeros((16, 16, 4)); pa[..., :3] = (.90, .88, .20); pa[..., 3] = .45; pa[0] = pa[-1] = pa[:, 0] = pa[:, -1] = (.90, .88, .20, .8); put("pane", pa)
-    pt = np.zeros((16, 16, 4)); pt[:, 7:9] = (.90, .88, .20, .8); put("pane_top", pt)
+    pt = np.zeros((16, 16, 4)); pt[:, 7:9] = (.90, .88, .20, .8); put("pane_top", pt); pt = pt.copy(); pt[:, 7:9] = (.82, .94, .95, 1); pt[7:9] = 0; put("cpane_top", pt)
     put("infested", st.copy()); put("hl", np.ones((16, 16, 4)) * (.75, .45, 1, 1))
     for n, base, c in (("nethergold", a[(T["netherrack"] // 16) * 16:(T["netherrack"] // 16) * 16 + 16, (T["netherrack"] % 16) * 16:(T["netherrack"] % 16) * 16 + 16], (.98, .80, .25)), ("deepcoal", noisy((.31, .31, .32), .14), (.08, .08, .08)), ("copper", st, (.88, .48, .32)), ("quartz", a[(T["netherrack"] // 16) * 16:(T["netherrack"] // 16) * 16 + 16, (T["netherrack"] % 16) * 16:(T["netherrack"] % 16) * 16 + 16], (.90, .85, .80)), ("deepdia", noisy((.31, .31, .32), .14), (.36, .92, .91))):
         o = base.copy(); r2 = np.random.default_rng(60)
@@ -114,6 +114,19 @@ def draw_atlas():
             for i in range(4): o[15 - i, i] = (.41, .31, .12, 1); o[min(15, 16 - i), i] = (.29, .21, .08, 1)
             for i in range(5): o[8 + i, 2 + i] = lv(c, .6)
             put(f"sword_{k}", o)
+    # drawings with an outline, a motif and two or three colours, like the glazed terracotta
+    c1, c2, c3 = np.array((.18, .35, .62)), np.array((.93, .90, .80)), np.array((.85, .55, .15)); g1 = noisy(c1, .05); d = abs(xx - 7.5) + abs(yy - 7.5)
+    g1[(d > 8) & (d < 11), :3] = c2; g1[(d < 5), :3] = c3; g1[(d < 2), :3] = c2; g1[(xx + yy) % 15 == 0, :3] = c2 * .9; put("glazed_a", g1)
+    g1 = noisy((.16, .50, .50), .05); ar = (xx >= yy) & (xx - yy < 4); g1[ar, :3] = (.95, .80, .30); g1[(xx > 8) & (yy > 9), :3] = (.75, .22, .18); g1[12:14, 11:14, :3] = (.95, .92, .85); g1[2:4, 1:6, :3] = (.95, .92, .85); put("glazed_b", g1)
+    q0 = (.92, .90, .87); ch = noisy(q0, .02); r = np.maximum(abs(xx - 7.5), abs(yy - 7.5)).astype(int); ch[(r == 7) | (r == 4), :3] *= .80; ch[(r == 6), :3] *= 1.04; ch[(r == 2), :3] *= .85; put("chiseled", np.clip(ch, 0, 1))
+    pl = noisy(q0, .02); pl[:, [2, 3, 7, 8, 12, 13], :3] *= .84; pl[:, [4, 9, 14], :3] *= 1.05; put("pillar", np.clip(pl, 0, 1))
+    me = noisy((.45, .60, .15), .08); me[:, [1, 2, 6, 9, 10, 14], :3] *= .72; put("melon", me); pu = noisy((.86, .50, .12), .05); pu[:, [0, 4, 8, 12], :3] *= .74; pu[:, [2, 6, 10, 14], :3] *= 1.1; put("pumpkin", np.clip(pu, 0, 1))
+    hy = noisy((.72, .58, .12), .14); hy[[3, 4, 11, 12], :, :3] = (.60, .22, .06); put("hay", hy); put("hay_top", noisy((.70, .56, .14), .16)); put("sponge", noisy((.77, .76, .30), .16)); put("comb", noisy((.90, .58, .12), .10)); put("wart", noisy((.45, .02, .02), .22))
+    ke = noisy((.20, .23, .15), .12); ke[::4, :, :3] *= .6; ke[1::4, :, :3] *= 1.25; put("kelp", ke); bn = noisy((.88, .86, .77), .04); bn[:, [3, 9, 13], :3] *= .88; put("bone", bn); bt = noisy((.82, .79, .68), .06); bt[r > 5, :3] *= 1.08; put("bone_top", np.clip(bt, 0, 1))
+    se = noisy((.70, .80, .78), .08); se[(yy % 5 == 0) | ((xx + yy // 5 * 2) % 5 == 0), :3] = (.45, .60, .60); se[(xx % 5 == 2) & (yy % 5 == 2), :3] = (.95, 1, .97); put("sealamp", se); put("froglight", noisy((.96, .90, .72), .04))
+    ma = noisy((.35, .12, .05), .25); ma[rng.random((16, 16)) > .72] = (.95, .50, .12, 1); put("magma", ma); sk = noisy((.03, .09, .11), .4); sk[rng.random((16, 16)) > .95] = (.10, .65, .70, 1); put("sculk", sk); cr = noisy((.10, .04, .18), .4); cr[rng.random((16, 16)) > .92] = (.55, .15, .95, 1); put("crying", cr)
+    for n, c in (("needles", (.50, .50, .50)), ("cherry", (.90, .68, .78))): lf = noisy(c, .25); lf[..., 3] = rng.random((16, 16)) > .24; put(n, lf)
+    put("dwool", noisy((.91, .92, .92), .04))
     ob = noisy((.06, .04, .10), .4); ob[rng.random((16, 16)) > .82] = (.24, .14, .36, 1); put("obsidian", ob)
     return (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
 
@@ -137,11 +150,14 @@ BL = [None,
   ("granite", 61, "granite", "granite", 0, 0), ("diorite", 61, "diorite", "diorite", 0, 0), ("deepslate", 62, "deepslate", "deepslate", 0, 0), ("pore", 63, "end_stone", "end_stone", 0, 0), ("concrete", 67, "concrete", "concrete", 0, 0),
   ("sandstone", 68, "sandstone", "sandstone", 0, 0), *[(n, i, t, s, 0, 0) for n, i, t, s in (("soulsand", 11, "soulsand", "soulsand"), ("soulsoil", 12, "soulsoil", "soulsoil"), ("basalt", 13, "basalt", "basalt"), ("smoothbasalt", 14, "smoothbasalt", "smoothbasalt"), ("blackstone", 15, "blackstone", "blackstone"), ("moss", 16, "moss", "moss"), ("podzol", 17, "podzol", "dirt"),
     ("clay", 18, "clay", "clay"), ("calcite", 19, "calcite", "calcite"), ("tuff", 55, "tuff", "tuff"), ("drip", 56, "drip", "drip"), ("nylium", 57, "nylium", "netherrack"), ("bedrock", 58, "bedrock", "bedrock"), ("terracotta", 140, "terracotta", "terracotta"), ("polgranite", 141, "polgranite", "polgranite"), ("stripped", 143, "stripped_top", "stripped"), ("wool", 147, "wool", "wool"), ("birch", 47, "stripped_top", "birch"),
-    ("ore_copper", 135, "ore_copper", "ore_copper"), ("ore_quartz", 139, "ore_quartz", "ore_quartz"), ("ore_deepdia", 131, "ore_deepdia", "ore_deepdia"), ("ore_nethergold", 134, "ore_nethergold", "ore_nethergold"), ("ore_deepcoal", 137, "ore_deepcoal", "ore_deepcoal"), ("infested", 41, "infested", "infested"), ("outlined", 85, "amethyst", "amethyst"), ("smooth", 150, "smooth", "smooth"), ("smooth_slab", 151, "smooth", "smooth"), ("pane", 24, "pane", "pane"), ("falls", 10, "water", "water"))],
+    ("ore_copper", 135, "ore_copper", "ore_copper"), ("ore_quartz", 139, "ore_quartz", "ore_quartz"), ("ore_deepdia", 131, "ore_deepdia", "ore_deepdia"), ("ore_nethergold", 134, "ore_nethergold", "ore_nethergold"), ("ore_deepcoal", 137, "ore_deepcoal", "ore_deepcoal"), ("infested", 41, "infested", "infested"), ("outlined", 85, "amethyst", "amethyst"), ("smooth", 150, "smooth", "smooth"), ("smooth_slab", 151, "smooth", "smooth"), ("pane", 24, "pane", "pane"), ("cpane", 36, "glass", "glass"), ("falls", 10, "water", "water"))],
+  *[(n, i, t, s, 1 if n in ("needles", "cherry") else 0, l) for n, i, t, s, l in (("glazed_a", 153, "glazed_a", "glazed_a", 0), ("glazed_b", 153, "glazed_b", "glazed_b", 0), ("chiseled", 154, "chiseled", "chiseled", 0), ("pillar", 154, "chiseled", "pillar", 0), ("melon", 155, "melon", "melon", 0), ("pumpkin", 155, "pumpkin", "pumpkin", 0), ("hay", 163, "hay_top", "hay", 0), ("sponge", 156, "sponge", "sponge", 0),
+    ("comb", 157, "comb", "comb", 0), ("wart", 158, "wart", "wart", 0), ("kelp", 159, "kelp", "kelp", 0), ("bone", 160, "bone_top", "bone", 0), ("glow2", 122, "glowstone", "glowstone", 15), ("sealamp", 104, "sealamp", "sealamp", 15), ("froglight", 109, "froglight", "froglight", 15), ("magma", 106, "magma", "magma", 3), ("sculk", 123, "sculk", "sculk", 0), ("crying", 124, "crying", "crying", 10),
+    ("needles", 152, "needles", "needles", 0), ("cherry", 168, "cherry", "cherry", 0), ("dwool", 147, "dwool", "dwool", 0))],
   ("sbricks", 88, "sbricks", "sbricks", 0, 0), ("vbricks", 88, "vbricks", "vbricks", 0, 0),
   *[(f"{n}_{s}", i, t, t, k, 0) for n, i, t in (("stone", 89, "stone"), ("cobble", 90, "cobble"), ("sbricks", 91, "sbricks"), ("planks", 92, "planks"), ("polished", 93, "polished"), ("quartz", 93, "quartz"), ("deepslate", 65, "deepslate"), ("sandstone", 69, "sandstone")) for s, k in (("slab", 5), ("stairs", 6))]]
 N = {b[0]: k for k, b in enumerate(BL) if b}
-kind = np.array([9] + [b[4] for b in BL[1:]]); kind[N["smooth_slab"]] = 5; kind[N["pane"]] = 8; kind[N["falls"]] = 4; opaque = kind == 0
+kind = np.array([9] + [b[4] for b in BL[1:]]); kind[N["smooth_slab"]] = 5; kind[N["pane"]] = kind[N["cpane"]] = 8; kind[N["falls"]] = 4; opaque = kind == 0
 
 def fractal(n, f0, octv, seed):
     rng = np.random.default_rng(seed); out = np.zeros((n, n)); x = np.arange(n) / n
@@ -250,11 +266,25 @@ def lab():
         w[x0:x0+12, 50:60, 4:20] = N[n]; w[x0+1:x0+11, 59, 5:19] = N["water"]
         for k, d in enumerate((2, 4, 8)): w[x0+1:x0+11, 60-d:59, 5+4*(k+1)-1:19] = N["water"]
     w[56:58, 46:49, 126:128] = N["amethyst"]; w[58, 46:49, 126] = N["cluster"]; w[57, 46:49, 125] = N["cluster"]; w[54, 46, 130] = N["torch"]         # clusters behind a block that can be seen through
-    w[46:60, 59, 4:20] = N["smooth"]; w[48:57, 60:62, 8] = N["pane"]; w[48:51, 60, 12] = N["smooth_slab"]         # panes and slabs on smooth stone
+    w[46:60, 59, 4:20] = N["smooth"]; w[48:57, 60:62, 8] = N["pane"]; w[49:56, 60:62, 15] = N["cpane"]; w[48:51, 60, 12] = N["smooth_slab"]         # panes and slabs on smooth stone
     w[64:75, 59, 4:20] = N["smooth"]; w[65:74, 59, 5:19] = N["water"]; w[64:75, 58, 4:20] = N["smooth"]; w[66:73, 60:68, 4] = N["stone"]; w[67:72, 60:67, 5] = N["falls"]; w[73, 60:66, 12] = N["falls"]       # a curtain and a single column of falling water
     w[100:142, 60, 108:110] = N["tallgrass"]
+    for k, n in enumerate(("glazed_a", "glazed_b", "chiseled", "pillar", "melon", "pumpkin", "hay", "sponge", "comb", "wart", "kelp", "bone", "wool", "dwool")): w[90+k*2:92+k*2, 70:72, 140] = N[n]
+    for k, n in enumerate(("glow2", "sealamp", "froglight", "magma", "sculk", "crying")): w[124+k*2:126+k*2, 70:72, 140] = N[n]
+    for k, n in enumerate(("leaves", "needles", "cherry")): w[140+k*3:143+k*3, 69:72, 139:142] = N[n]
     w[120:158, 45, 20:26] = N["planks"]          # raised deck, for rain at grazing angles
     w[40:44, 31, 52:56] = N["iron"]; w[43:46, 32:34, 55] = N["iron"]; w[42, 32, 53] = N["ice"]; w[41, 32, 52] = N["ice"]
+    return w
+
+def grove():
+    """Three trees on a lawn"""
+    w = np.zeros((64, 64, 64), np.uint8); w[:, 0:21] = N["stone"]; w[:, 21] = N["grass"]
+    for x0, l in ((20, "leaves"), (31, "needles"), (42, "cherry")):
+        w[x0, 22:27, 30] = N["log"]
+        for x in range(-4, 5):
+            for y in range(-2, 4):
+                for z in range(-4, 5):
+                    if (x / 4.2) ** 2 + (y / (2.6 if y < 0 else 3.4)) ** 2 + (z / 4.2) ** 2 < 1.0 and w[x0+x, 28+y, 30+z] == 0: w[x0+x, 28+y, 30+z] = N[l]
     return w
 
 def nether():
@@ -356,7 +386,7 @@ def mesh(w, has_sky=True):
         if n[1] == -1: tl[b == N["grass"]] = T["dirt"]
         tint = np.ones((len(idx), 3), np.float32)
         if n[1] == 1: tint[b == N["grass"]] = GREEN
-        tint[b == N["leaves"]] = GREEN * .85
+        tint[(b == N["leaves"]) | (b == N["needles"])] = GREEN * .85
         emit("solid", idx, cs, n, tl, idx + n, tint=tint)
         tr = (k == 4) & ~opaque[nb] & (nb != w)
         idx = np.argwhere(tr); b = w[tuple(idx.T)]
@@ -385,16 +415,16 @@ def mesh(w, has_sky=True):
         for n, cs in (F[2], F[4]):
             cs = np.array(cs, np.float32); c = np.array(lo) / 16 + cs * (np.array(hi) - np.array(lo)) / 16 + np.array(n) * .0016; u, v = cs[3] - cs[0], cs[1] - cs[0]
             emit("solid", idx, c, n, np.full(len(idx), T["hl"]), idx + n, ((c[0] - cs[0]) @ u, (c[0] - cs[0]) @ v, (c[2] - cs[0]) @ u, (c[2] - cs[0]) @ v))
-    idx = np.argwhere(k == 8); q = 1 / 16.      # panes along x: big faces, and edges cut from the middle of another sprite
-    for n, cs in F:
+    q = 1 / 16.      # panes along x: big faces, and edges cut from the middle of another sprite
+    for idx, body, edge, (n, cs) in [(np.argwhere(w == N[b]), bd, e, f) for b, bd, e in (("pane", "pane", "pane_top"), ("cpane", "glass", "cpane_top")) for f in F]:
         if n[2]:
-            c = np.array(cs, np.float32); c[:, 2] = 9 * q if n[2] > 0 else 7 * q; emit("translucent", idx, c, n, np.full(len(idx), T["pane"]), idx)
+            c = np.array(cs, np.float32); c[:, 2] = 9 * q if n[2] > 0 else 7 * q; emit("translucent", idx, c, n, np.full(len(idx), T[body]), idx)
         elif n[1]:
             for x0, x1 in ((0, 7), (7, 9), (9, 16)):
                 c = np.array([(x0, n[1] > 0, 7), (x1, n[1] > 0, 7), (x1, n[1] > 0, 9), (x0, n[1] > 0, 9)], np.float32) * (q, 1, q); c = c if n[1] < 0 else c[::-1]
-                m = len(idx); before = len(out["translucent"]); emit("translucent", idx, c, n, np.full(m, T["pane_top"]), idx)
+                m = len(idx); before = len(out["translucent"]); emit("translucent", idx, c, n, np.full(m, T[edge]), idx)
                 if len(out["translucent"]) > before:
-                    v = out["translucent"][-1]; ty, tx = divmod(T["pane_top"], 16); uu = np.stack([c[:, 2], c[:, 0]], -1); v[..., 10] = (tx + uu[:, 0]) / 16; v[..., 11] = (ty + uu[:, 1]) / 16; v[..., 18:20] = v[:, :, 10:12].mean(1, keepdims=True)
+                    v = out["translucent"][-1]; ty, tx = divmod(T[edge], 16); uu = np.stack([c[:, 2], c[:, 0]], -1); v[..., 10] = (tx + uu[:, 0]) / 16; v[..., 11] = (ty + uu[:, 1]) / 16; v[..., 18:20] = v[:, :, 10:12].mean(1, keepdims=True)
     for kd, boxes in ((5, [((0, 0, 0), (1, .5, 1))]), (6, [((0, 0, 0), (1, .5, 1)), ((0, .5, 0), (1, 1, .5))])):        # slabs and stairs: faces show part of the sprite
         idx = np.argwhere(k == kd); b = w[tuple(idx.T)]
         for lo, hi in boxes:

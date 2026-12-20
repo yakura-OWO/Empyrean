@@ -361,9 +361,12 @@ SCENES = {
     "orerow2": dict(cam=(63.5, 61.2, 144.4), look=(180, 2), time=3500, world="lab"), "oresingle": dict(cam=(46, 67.6, 143.2), look=(190, 14), time=3500, world="lab"),
     "patch": dict(cam=(151.2, 48.6, 63.4), look=(160, 30), time=4000, world="lab", walker=lambda t: (151.2, 48.6, 62.6)), "patch_side": dict(cam=(147.5, 48.0, 65.0), look=(215, 10), time=3000, world="lab"),
     "pool_dirt": dict(cam=(10, 64.5, 23.5), look=(180, 34), time=4000, world="lab", outline=(8, 59, 19)), "pool_smooth": dict(cam=(24, 63.2, 22.5), look=(180, 30), time=4000, world="lab", outline=(25, 59, 19)), "pool_white": dict(cam=(38, 66, 24), look=(180, 38), time=4000, world="lab"), "outline": dict(cam=(112.4, 62.4, 106.9), look=(180, 24), time=3500, world="lab", outline=(112, 60, 104)),
-    "behind_gem": dict(cam=(54.2, 47.9, 130.2), look=(214, 6), time=4000, world="lab", eye=0), "panes_edge": dict(cam=(51.4, 63.2, 10.2), look=(168, 48), time=4000, world="lab"), "panes_far": dict(cam=(54, 62.6, 13.5), look=(150, 18), time=4000, world="lab"),
+    "behind_gem": dict(cam=(54.2, 47.9, 130.2), look=(214, 6), time=4000, world="lab", eye=0), "panes_clear": dict(cam=(52.5, 63.4, 18.8), look=(176, 38), time=4000, world="lab"), "panes_edge": dict(cam=(51.4, 63.2, 10.2), look=(168, 48), time=4000, world="lab"), "panes_far": dict(cam=(54, 62.6, 13.5), look=(150, 18), time=4000, world="lab"),
     "falls": dict(cam=(69.5, 62.2, 14.5), look=(180, 0), time=4000, world="lab"), "falls_up": dict(cam=(73.4, 61.6, 14.1), look=(188, -42), time=4000, world="lab"), "falls_behind": dict(cam=(71.3, 61.6, 8.4), look=(160, -12), time=9000, world="lab"),
     "raindeck": dict(cam=(147, 46.5, 28.2), look=(170, 8), time=6000, rain=1., world="lab"), "raindeck2": dict(cam=(133, 46.5, 28.2), look=(190, 8), time=6000, rain=1., world="lab"), "raindeck_top": dict(cam=(140, 47.6, 28.2), look=(180, 30), time=6000, rain=1., world="lab"),
+    **{f"drawn{k}": dict(cam=(93 + k * 6, 71.4, 144.2), look=(180, 4), time=3500, world="lab") for k in range(4)}, "lamps": dict(cam=(130, 71.4, 144.2), look=(180, 4), time=3500, world="lab"), "lamps_night": dict(cam=(130, 71.4, 144.2), look=(180, 4), time=17000, world="lab"),
+    "trees": dict(cam=(31.5, 25.2, 46.5), look=(180, -6), time=3500, world="grove"), "tree_cherry": dict(cam=(45.0, 23.8, 38.5), look=(160, -32), time=3500, world="grove"), "tree_oak": dict(cam=(22.5, 23.8, 38.0), look=(170, -30), time=9500, world="grove"), "tree_spruce": dict(cam=(33.5, 24.5, 38.5), look=(168, -18), time=3500, world="grove"), "tree_night": dict(cam=(45.0, 23.8, 38.5), look=(160, -32), time=17000, world="grove", held=14),
+    "leaves_near": dict(cam=(144.5, 71.2, 145.6), look=(180, 6), time=3500, world="lab"), "leaves_low": dict(cam=(141.5, 69.8, 143.4), look=(190, -8), time=3500, world="lab"), "wool_near": dict(cam=(116.2, 71.1, 142.4), look=(184, 4), time=3500, world="lab"), "drawn_side": dict(cam=(95.6, 72.6, 142.0), look=(140, 26), time=3000, world="lab"),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
 for _n, _s in (("dh_noon", dict(cam=(112, 118, 112), look=(-60, 12), time=4500)), ("dh_lake", dict(cam=(112, 65.2, 80), look=(160, 2), time=3500)), ("dh_dusk", dict(cam=(112, 96, 112), look=(88, 4), time=12000)),
@@ -399,7 +402,7 @@ def main():
         c = SCENES[n]; dim = c.get("dim", "world0"); dh = c.get("dh", False); d = (dim, dh, c.get("world", c.get("ice")))
         if d not in r:
             r[d] = Renderer(w, h, dim, dict(opts, DISTANT_HORIZONS=dh)); r[d].out = r[d].tex2d(w, h, 0x8058, 0x1908, 0x1401)
-            t = time.time(); world = scene.lab() if c.get("world") == "lab" else {"world0": scene.ice if c.get("ice") else scene.overworld, "world-1": scene.nether, "world1": scene.end}[dim](); r[d].set_world(world, dim == "world0")
+            t = time.time(); world = getattr(scene, c["world"])() if "world" in c else {"world0": scene.ice if c.get("ice") else scene.overworld, "world-1": scene.nether, "world1": scene.end}[dim](); r[d].set_world(world, dim == "world0")
             if dh: r[d].set_lods(world)
             r[d].viewsorted = r[d].mesh["translucent"]; print(dim, f"mesh {time.time()-t:.1f}s")
         R = r[d]; R.times = {}; R.only = a.frames - 1 if a.last else 0; R.frame = 0; R.zero(); [gl.ClearTexImage(t, 0, 0x1908, 0x1406, None) for t in R.fl + [R.wave]]; gl.ClearTexImage(R.stir, 0, 0x8D94, 0x1405, None)
@@ -409,7 +412,7 @@ def main():
         hdr = R.read(R.ct[0][R.cur[0]] if False else R.ct[5][R.cur[5]], raw=True)[..., :3]; ex = R.read(R.ct[9][R.cur[9]], raw=True)[5, 5, 3]
         Image.fromarray(R.read()).save(OUT / f"{n}{a.suffix}.png"); print(f"{n}: hdr mean {np.nanmean(hdr):.3f} max {np.nanmax(hdr):.1f} nan {int(np.isnan(hdr).sum())} exposure {ex:.3f}")
         if a.flicker:
-            sd = np.std(seq, 0); print(f"  flicker: mean {sd.mean():.3f}, pixels with std>4: {(sd > 4).mean() * 100:.2f}%, >8: {(sd > 8).mean() * 100:.2f}%"); Image.fromarray(np.clip(sd * 12, 0, 255).astype(np.uint8)).save(OUT / f"{n}{a.suffix}_flicker.png")
+            sd = np.std(seq, 0); j = np.sqrt(np.mean(np.diff(seq, 2, 0) ** 2, 0)); print(f"  flicker: mean {sd.mean():.3f}, pixels with std>4: {(sd > 4).mean() * 100:.2f}%, >8: {(sd > 8).mean() * 100:.2f}%, jumps >4: {(j > 4).mean() * 100:.2f}%, >10: {(j > 10).mean() * 100:.2f}%"); Image.fromarray(np.clip(j * 12, 0, 255).astype(np.uint8)).save(OUT / f"{n}{a.suffix}_flicker.png")
         if "walker" in c: m = R.read(R.wave, 512, 256, raw=True); print(f"  ripples: height {m[..., 0].min():.3f}..{m[..., 0].max():.3f}, cover {m[..., 2].max():.2f}"); Image.fromarray(np.clip(128 + np.concatenate([m[..., 0] * 800, m[..., 2] * 120]), 0, 255).astype(np.uint8)).save(OUT / f"{n}{a.suffix}_map.png")
         if a.times: m = R.read(R.ct[4][R.cur[4]], 1024, 1032, raw=True)[::-1]; print("sun/amb:", *["(%.2f %.2f %.2f)" % tuple(m[1027, i, :3]) for i in range(8)]); print("sky el 2/20/60/90:", *["(%.2f %.2f %.2f)" % tuple(m[y * 2, 200, :3]) for y in (148, 188, 232, 254)])
         if a.times: print("  ".join(f"{k} {v:.2f}" for k, v in R.times.items()), "| total %.2f ms" % sum(R.times.values()))
