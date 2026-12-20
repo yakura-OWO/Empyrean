@@ -224,6 +224,28 @@ void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, flo
 }
 #endif
 
+#if (defined GB_HAND || defined GB_ENTITY) && defined REALISTIC_MATERIALS && defined MATERIALS
+#define GEAR
+// Armour and tools keep their texture, pixel for pixel; only a reflecting coat is added, stronger on its bright pixels
+void gearMaterial(vec3 gN, vec3 tex, inout vec3 alb, inout vec3 N, inout float smoothness, inout float f0, inout float sss) {
+    int kind = (bid - ID_GEAR) % 10; bool tool = bid >= ID_GEAR + 10;
+    float l = luma(tex); sss = 0.0;
+    if (kind == GEAR_WOOD || tool && tex.r > tex.b * 1.6 && max(tex.r, tex.g) < 0.60) { smoothness = 0.35; f0 = 0.035; return; }        // handles, also on metal tools
+    if (kind == GEAR_STONE) { smoothness = 0.25; f0 = 0.035; return; }
+    if (kind == GEAR_LEATHER) { smoothness = 0.48; f0 = 0.04; return; }
+    smoothness = kind == GEAR_NETHERITE ? 0.72 : kind == GEAR_DIAMOND ? 0.86 : 0.80;
+    // below the marker of ice, 77/255
+    f0 = kind == GEAR_SCUTE ? 0.06 : kind == GEAR_NETHERITE ? 0.06 + 0.14 * l : kind == GEAR_DIAMOND ? 0.08 + 0.14 * l : 0.10 + 0.16 * l;
+    alb = max(mix(vec3(luma(alb)), alb, 1.0 + 1.6 * f0), 0.0);     // the reflected sky is pale: keeps gold yellow under it
+    // every pixel leans a little by the shading painted around it, so the plates catch the light one after another
+    vec2 as = vec2(textureSize(gtexture, 0)); ivec2 lo = ivec2(floor((sprite.xy - sprite.zw) * as + 0.5)), hi = max(ivec2(floor((sprite.xy + sprite.zw) * as + 0.5)) - 1, lo), c = clamp(ivec2(floor(uv * as)), lo, hi);
+    vec4 a = texelFetch(gtexture, min(c + ivec2(1, 0), hi), 0), b = texelFetch(gtexture, min(c + ivec2(0, 1), hi), 0);
+    vec2 tilt = (l - vec2(a.a < 0.1 ? l : luma(a.rgb), b.a < 0.1 ? l : luma(b.rgb))) * 0.30 * (1.0 - smoothstep(0.03, 0.12, footprint(uv * as / 16.0)));
+    vec3 T = normalize(tangent.xyz - gN * dot(gN, tangent.xyz) + 1e-5), B = cross(T, gN) * (tangent.w < 0.0 ? -1.0 : 1.0);
+    N = normalize(gN + (T * tilt.x + B * tilt.y) * SURFACE_BUMP);
+}
+#endif
+
 void main() {
 #if defined DISTANT_HORIZONS && defined GB_TERRAIN
     if (lodDissolve(scenePos, gl_FragCoord.xy)) discard;
@@ -347,6 +369,16 @@ void main() {
         vec3 mp = mT * l.x + mB * l.y;
 #endif
         seamlessMaterial(bid, toLinear(textureLod(gtexture, sprite.xy, 4.0).rgb), toLinear(c.rgb / max(tint.rgb, 0.05)), mp, gN, e / dist, dist, mat2x3(mT, mB), alb, N, smoothness);
+    }
+#endif
+#ifdef GEAR
+    if (bid >= ID_GEAR
+#ifdef LABPBR
+        && sp.r + sp.g + sp.b <= 0.001
+#endif
+    ) {
+        if (dot(gN, eyeOffset() - scenePos) < 0.0) gN = -gN;         // armour is drawn from both sides
+        N = gN; gearMaterial(gN, c.rgb / max(tint.rgb, 0.05), alb, N, smoothness, f0, sss);
     }
 #endif
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS

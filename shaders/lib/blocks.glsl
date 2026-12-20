@@ -52,6 +52,17 @@
 #define ID_CLUSTER 116       // amethyst clusters and buds
 #define ID_ORE 130           // 130..139: redstone diamond emerald lapis gold copper iron coal debris quartz
 #define ID_EMISSIVE 100      // >= 100 emits light
+#define ID_GEAR 200          // item.properties only. 200..209 armour, 210..219 tools, each in the order of GEAR_*
+#define GEAR_IRON 0
+#define GEAR_GOLD 1
+#define GEAR_DIAMOND 2
+#define GEAR_NETHERITE 3
+#define GEAR_TEXTURED 4      // metal in the colours of its texture: chain mail, mace
+#define GEAR_COPPER 5
+#define GEAR_LEATHER 6
+#define GEAR_WOOD 7
+#define GEAR_STONE 8
+#define GEAR_SCUTE 9         // turtle shell, armadillo, trident
 // opaque cubes inside the voxel grid (below ID_WATER): what a second bounce should look like
 #define VX_PLAIN 1
 #define VX_METAL 2
