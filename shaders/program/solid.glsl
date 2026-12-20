@@ -394,6 +394,13 @@ void bladeSurface() {
 }
 #endif
 
+// Chunks that give way to LODs. Last of all: pixels next to a discarded one lose their derivatives, and relief built from those
+// drew a dark ring around the chunks
+#if defined DISTANT_HORIZONS && defined GB_TERRAIN
+#define DISSOLVE if (lodDissolve(scenePos, gl_FragCoord.xy)) discard;
+#else
+#define DISSOLVE
+#endif
 #ifdef SPRIGS
 void sprigSurface() {
     vec2 slope; float tone, rib; int kind = int(oreHost.b * 4.0 + 0.5);
@@ -412,14 +419,11 @@ void main() {
 #ifdef GB_TERRAIN
     unpackTerrain();
 #ifdef BLADES
-    if (bid == ID_BLADE) { bladeSurface(); return; }
+    if (bid == ID_BLADE) { bladeSurface(); DISSOLVE return; }
 #endif
 #ifdef SPRIGS
-    if (bid == ID_SPRIG) { sprigSurface(); return; }
+    if (bid == ID_SPRIG) { sprigSurface(); DISSOLVE return; }
 #endif
-#endif
-#if defined DISTANT_HORIZONS && defined GB_TERRAIN
-    if (lodDissolve(scenePos, gl_FragCoord.xy)) discard;
 #endif
     vec4 c = tint;
     vec2 tuv = uv;
@@ -751,6 +755,7 @@ void main() {
     float nv = dot(N, V);
     if (nv < 0.02 && !isPlant(bid)) N = normalize(N + V * (0.02 - nv));
 
+    DISSOLVE
     writeSurface(alb, N, gN, smoothness, f0, emission, sss, ao);
 }
 #endif
