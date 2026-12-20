@@ -361,6 +361,8 @@ SCENES = {
     "orerow2": dict(cam=(63.5, 61.2, 144.4), look=(180, 2), time=3500, world="lab"), "oresingle": dict(cam=(46, 67.6, 143.2), look=(190, 14), time=3500, world="lab"),
     "patch": dict(cam=(151.2, 48.6, 63.4), look=(160, 30), time=4000, world="lab", walker=lambda t: (151.2, 48.6, 62.6)), "patch_side": dict(cam=(147.5, 48.0, 65.0), look=(215, 10), time=3000, world="lab"),
     "pool_dirt": dict(cam=(10, 64.5, 23.5), look=(180, 34), time=4000, world="lab", outline=(8, 59, 19)), "pool_smooth": dict(cam=(24, 63.2, 22.5), look=(180, 30), time=4000, world="lab", outline=(25, 59, 19)), "pool_white": dict(cam=(38, 66, 24), look=(180, 38), time=4000, world="lab"), "outline": dict(cam=(112.4, 62.4, 106.9), look=(180, 24), time=3500, world="lab", outline=(112, 60, 104)),
+    "behind_gem": dict(cam=(54.2, 47.9, 130.2), look=(214, 6), time=4000, world="lab", eye=0), "panes_edge": dict(cam=(51.4, 63.2, 10.2), look=(168, 48), time=4000, world="lab"), "panes_far": dict(cam=(54, 62.6, 13.5), look=(150, 18), time=4000, world="lab"),
+    "falls": dict(cam=(69.5, 62.2, 14.5), look=(180, 0), time=4000, world="lab"), "falls_up": dict(cam=(73.4, 61.6, 14.1), look=(188, -42), time=4000, world="lab"), "falls_behind": dict(cam=(71.3, 61.6, 8.4), look=(160, -12), time=9000, world="lab"),
     "raindeck": dict(cam=(147, 46.5, 28.2), look=(170, 8), time=6000, rain=1., world="lab"), "raindeck2": dict(cam=(133, 46.5, 28.2), look=(190, 8), time=6000, rain=1., world="lab"), "raindeck_top": dict(cam=(140, 47.6, 28.2), look=(180, 30), time=6000, rain=1., world="lab"),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
