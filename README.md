@@ -24,6 +24,7 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 
 ### Grass and interaction
 - **Lush grass**: real blades grow on grass blocks; players and animals stand in them
+- **Lush leaves**: real sprigs, needles and cherry blossoms grow out of leaf blocks, so trees nearby lose their square outline
 - **It moves aside**: grass is pressed down where players walk and rises again within seconds; animals and boats leave traces too
 - **Ripples**: walking and swimming draw a V-shaped wake, diving in makes a bigger splash
 
@@ -32,7 +33,7 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 - From below, the surface shimmers and shows sky and clouds; water runs off the lens after surfacing
 
 ### Materials
-- **Realistic materials**: stone, soil, sand, wood, bricks, sandstone, concrete, terracotta, wool and more each have their own structure, including stairs, slabs and walls
+- **Realistic materials**: stone, soil, sand, wood, bricks, sandstone, concrete, terracotta, glazed terracotta, knitted wool, sponge, honeycomb and more each have their own structure, including stairs, slabs and walls
 - **Deep relief**: joints of bricks and boards, stones and bark have real depth when seen from close by
 - **Blended edges**: neighbouring ground such as sand and grass grow into each other
 - **Ores**: minerals stand out of the rock and glow faintly in the dark; gems are translucent. Coloured outlines that redstone or x-ray style resource packs draw around ores are kept as a raised frame
@@ -54,7 +55,7 @@ The settings menu is available in English and Traditional Chinese, with five pre
 
 | Setting | Notes |
 |---|---|
-| Grass → Lush Grass | The most expensive one. Shorten its distance, lower its density or turn it off (off in Low, less dense in Medium) |
+| Grass and Leaves → Lush Grass | The most expensive one. Shorten its distance, lower its density or turn it off (off in Low, less dense in Medium) |
 | Surfaces → Deep Relief | Only costs much when you stand close to brick walls or stone |
 | Sun & Shadows → Entity Shadows | Heavy on the CPU with many mobs around |
 
