@@ -82,6 +82,21 @@
 #define ID_BLADE 149         // set by the geometry shader
 #define ID_SMOOTH 150        // smooth stone: keeps its outline, builders count blocks by it
 #define ID_SMOOTH_PART 151
+#define ID_NEEDLES 152       // spruce leaves
+#define ID_GLAZED 153        // 153..166 keep the drawing of their sprite and get its relief
+#define ID_CARVED 154        // chiselled quartz, pillars, lodestone
+#define ID_GOURD 155         // pumpkin, melon
+#define ID_SPONGE 156
+#define ID_COMB 157
+#define ID_WART 158
+#define ID_EMBOSS 159        // dried kelp, bee nest
+#define ID_BONE 160          // 160..162, 163..165: along y, x, z
+#define ID_HAY 163
+#define ID_WOOL_PART 166     // carpet
+#define ID_GLOWSTONE 122     // 122..125: light sources that are told apart by their surface
+#define ID_SCULK 123
+#define ID_CRYING 124
+#define ID_LANTERN 125       // jack o'lantern
 #define ID_GEAR 200          // item.properties only. 200..209 armour, 210..219 tools, each in the order of GEAR_*
 #define GEAR_IRON 0
 #define GEAR_GOLD 1
@@ -115,7 +130,7 @@ vec3 emitColor(int id) {        // light emitted into the voxel grid
     if (id == 100) return vec3(1.0, 0.54, 0.22);          // torch, lantern, campfire
     if (id == 101) return vec3(0.16, 0.78, 1.0);          // soul fire family
     if (id == 102) return vec3(1.0, 0.10, 0.05) * 0.6;    // redstone
-    if (id == 103) return vec3(1.0, 0.72, 0.36);          // glowstone, lamps
+    if (id == 103 || id == ID_GLOWSTONE) return vec3(1.0, 0.72, 0.36);          // glowstone, lamps
     if (id == 104) return vec3(0.58, 0.90, 1.0);          // sea lantern, conduit
     if (id == 105) return vec3(1.0, 0.36, 0.08);          // lava
     if (id == 106) return vec3(1.0, 0.28, 0.06) * 0.4;    // magma
@@ -126,13 +141,13 @@ vec3 emitColor(int id) {        // light emitted into the voxel grid
     if (id == 111) return vec3(0.92, 0.52, 1.0);          // pearlescent froglight
     if (id == 112) return vec3(0.95, 0.82, 1.0);          // end rod
     if (id == 113) return vec3(0.62, 0.92, 1.0);          // beacon
-    if (id == 114) return vec3(0.58, 0.16, 1.0) * 0.8;    // nether portal, crying obsidian
+    if (id == 114 || id == ID_CRYING) return vec3(0.58, 0.16, 1.0) * 0.8;    // nether portal, crying obsidian
     if (id == 115) return vec3(0.48, 1.0, 0.72) * 0.35;   // glow lichen
     if (id == 116) return vec3(0.72, 0.40, 1.0) * 0.4;    // amethyst
-    if (id == 117) return vec3(0.05, 0.80, 0.90) * 0.4;   // sculk
+    if (id == 117 || id == ID_SCULK) return vec3(0.05, 0.80, 0.90) * 0.4;   // sculk
     if (id == 118) return vec3(1.0, 0.62, 0.20) * 0.8;    // glow berries, candles
     if (id == 119) return vec3(0.35, 1.0, 0.42);          // copper torch / lantern
-    if (id == 120) return vec3(1.0, 0.50, 0.20);          // lit furnaces, jack o'lantern
+    if (id == 120 || id == ID_LANTERN) return vec3(1.0, 0.50, 0.20);          // lit furnaces, jack o'lantern
     if (id == 121) return vec3(0.60, 1.0, 0.45) * 0.6;    // sea pickle, firefly bush
     if (id == 130) return vec3(1.0, 0.10, 0.06) * 0.25;   // redstone ore
     return id >= ID_EMISSIVE ? vec3(1.0, 0.66, 0.36) * 0.15 : vec3(0.0);
@@ -158,13 +173,18 @@ vec3 spriteGrain(vec3 c, vec3 mean, float k) { return mix(vec3(1.0), clamp(c / m
 #define METAL_DIFFUSE 0.26      // brushed metal scatters part of the light instead of mirroring it
 // drawn as one continuous piece of material instead of a repeated sprite
 bool isSeamless(int id) { return id == ID_IRON || id == ID_GOLD || id == ID_COPPER_PLAIN || id == ID_OBSIDIAN || isGem(id); }
-bool isPart(int id) { return (id >= ID_STONE_PART && id <= ID_FRAMED_PART) || (id >= ID_GRANITE_PART && id <= ID_TUFF_PART) || id == ID_SANDSTONE_PART || id == ID_CRYSTALLINE_PART || id == ID_SMOOTH_PART; }
+bool isPart(int id) { return (id >= ID_STONE_PART && id <= ID_FRAMED_PART) || (id >= ID_GRANITE_PART && id <= ID_TUFF_PART) || id == ID_SANDSTONE_PART || id == ID_CRYSTALLINE_PART || id == ID_SMOOTH_PART || id == ID_WOOL_PART; }
+bool isLeaves(int id) { return id == ID_LEAVES || id == ID_NEEDLES; }
+// light sources with a surface of their own, see craftedMaterial
+bool isGlowing(int id) { return id == 104 || id == 106 || (id >= 108 && id <= 111) || (id >= ID_GLOWSTONE && id <= ID_LANTERN); }
 int materialOf(int id) {       // cut shapes use the material of their block
     if (id == ID_GRANITE_PART) return ID_GRANITE;
     if (id == ID_BLACKSTONE_PART) return ID_BLACKSTONE;
     if (id == ID_TUFF_PART) return ID_TUFF;
     if (id == ID_CRYSTALLINE_PART) return ID_CRYSTALLINE;
     if (id == ID_SMOOTH_PART) return ID_SMOOTH;
+    if (id == ID_WOOL_PART) return ID_WOOL;
+    if (id >= ID_BONE && id < ID_WOOL_PART) return id < ID_HAY ? ID_BONE : ID_HAY;
     if (id >= ID_STRIPPED && id <= ID_STRIPPED + 3) return ID_STRIPPED;
     if (id == ID_SANDSTONE_PART) return ID_SANDSTONE;
     return id == ID_LOG_X || id == ID_LOG_Z || id == ID_BARK ? ID_LOG : id == ID_STONE_PART ? ID_STONE : id == ID_COBBLE_PART ? ID_COBBLE : id == ID_MASONRY_PART ? ID_MASONRY : id == ID_WOOD_PART ? ID_WOOD : id == ID_FRAMED_PART ? ID_FRAMED : id;
@@ -190,7 +210,7 @@ void builtinMaterial(int bid, vec3 alb, inout float smoothness, inout float f0, 
     int id = materialOf(bid);
     float l = luma(alb), mx = max(alb.r, max(alb.g, alb.b)), mn = min(alb.r, min(alb.g, alb.b));
     float satu = mx > 0.0 ? (mx - mn) / mx : 0.0;
-    if (id == ID_LEAVES)        { sss = 0.75; smoothness = 0.36; f0 = 0.035; }
+    if (isLeaves(id))           { sss = 0.75; smoothness = 0.36; f0 = 0.035; }
     else if (isPlant(id))       { sss = 1.0;  smoothness = 0.10; f0 = 0.02; }
     else if (id == ID_IRON || id == ID_METAL_PART || id == ID_METAL_THIN) { smoothness = 0.80 + 0.14 * l; f0 = 1.0; }
     else if (id == ID_GOLD)     { smoothness = 0.80 + 0.14 * l; f0 = 1.0; }
@@ -211,10 +231,10 @@ void builtinMaterial(int bid, vec3 alb, inout float smoothness, inout float f0, 
         else if (id == 105)             emission = 0.55 + 0.45 * l;
         else if (id == 107)             emission = 0.9;
         else if (id == 106)             emission = smoothstep(0.30, 0.85, alb.r) * smoothstep(0.2, 0.6, satu) * 0.6;
-        else if (id == 100 || id == 101 || id == 118 || id == 119 || id == 120)
+        else if (id == 100 || id == 101 || id == 118 || id == 119 || id == 120 || id == ID_LANTERN)
                                         emission = smoothstep(0.52, 0.86, mx) * smoothstep(0.30, 0.62, l + 0.1);
         else if (id == 102)             emission = smoothstep(0.45, 0.9, alb.r) * smoothstep(0.3, 0.7, satu) * 0.16;
-        else if (id == 114 || id == 117) emission = smoothstep(0.35, 0.75, mx) * satu * 0.7;
+        else if (id == 114 || id == 117 || id == ID_CRYING || id == ID_SCULK) emission = smoothstep(0.35, 0.75, mx) * satu * 0.7;
         else if (id == 115 || id == 116 || id == 121) emission = smoothstep(0.35, 0.9, l) * 0.25;
         else                            emission = 0.35 + 0.65 * smoothstep(0.35, 0.95, l);
     }

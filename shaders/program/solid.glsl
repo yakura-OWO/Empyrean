@@ -266,6 +266,31 @@ Prism prisms(vec2 p, float size, float seed) {
     return r;
 }
 #endif
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS
+// Single leaves in front of a block of foliage. f: position on the sprite, cell: which block. Returns the visible leaf
+struct Leaf { bool hit; vec2 n; float tone, rib, deep; vec2 at; };
+Leaf foliage(vec2 p, bool needles, float grow) {
+    Leaf r = Leaf(false, vec2(0.0), 0.5, 0.0, 1.0, vec2(0.0));
+    for (int l = 0; l < 2 && !r.hit; l++) {         // the second layer only shows through gaps of the first
+        float s = needles ? 4.0 : 5.0, top = -1.0; vec2 o = vec2(0.37, 0.71) * float(l), P = p * s + o, b = floor(P);
+        for (int i = 0; i < 9; i++) {
+            vec2 c = b + vec2(i % 3 - 1, i / 3 - 1), w = mod(c, s * WRAP) + float(l) * 57.0; float h1 = hash12(w + 1.7), h2 = hash12(w + 23.1), h3 = hash12(w + 51.9);
+            vec2 ctr = c + 0.5 + (vec2(h1, h2) - 0.5) * 0.75, d = P - ctr; float a = (h3 - 0.5) * 4.6, ca = cos(a), sa = sin(a);
+            d = vec2(ca * d.x + sa * d.y, ca * d.y - sa * d.x) / (0.82 + 0.36 * h2); float z = fract(h1 * 7.3 + h3);
+            float u = d.y / (needles ? 1.05 : 0.78), av = abs(d.x);
+            if (abs(u) > 1.0 || z < top) continue;
+            float wd = (needles ? 0.30 * sqrt(1.0 - u * u) * (1.0 - 0.45 * u) : 0.40 * (1.0 - u * u) * (1.0 - 0.38 * u)) * grow, comb = needles ? abs(fract(u * 10.0 - av * 9.0 + sin(u * 9.0 + h1 * 40.0) * 0.35) - 0.5) * 2.0 : 0.0;
+            if (av > wd || (needles && comb > 0.70 && av > 0.03)) continue;
+            top = z; r.hit = true; r.tone = h2; r.deep = float(l); r.at = (ctr - o) / s;
+            float mid1 = smoothstep(0.045, 0.012, av), side = needles ? 1.0 - comb : smoothstep(0.16, 0.04, abs(fract(u * 4.0 - av * 2.2) - 0.5)) * 0.45;
+            r.rib = needles ? side * 0.6 : max(mid1, side);
+            vec2 t = vec2(sign(d.x) * (needles ? 0.25 : 0.34) * smoothstep(0.0, 0.06, av), u * 0.30) + (vec2(h1, h3) - 0.5) * 0.9;
+            r.n = vec2(ca * t.x - sa * t.y, sa * t.x + ca * t.y);
+        }
+    }
+    return r;
+}
+#endif
 #ifdef MATERIALS
 // Continuous material under a toned down sprite. mean: average colour of the sprite, tex: this texel
 void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, float dist, mat2x3 tb, inout vec3 alb, inout vec3 N, inout float smoothness) {
@@ -414,6 +439,23 @@ void main() {
     // a discard would also end the helper pixels beyond the edge, and with them the derivatives used further down
     int matId = materialOf(bid);
     bool solidGround = (isGround(matId) || isCrafted(matId) || isOre(matId)) && !(bid == ID_GRASS && abs(tint.r - tint.g) > 0.02 && abs(nrm.y) < 0.5);
+    Leaf leaf = Leaf(false, vec2(0.0), 0.5, 0.0, 1.0, vec2(0.0)); float leafy = 0.0; vec3 lT = vec3(1.0, 0.0, 0.0), lB = vec3(0.0, 1.0, 0.0);
+    if (isLeaves(bid) && sprite.z > 0.0) {
+        leafy = 1.0 - smoothstep(0.010, 0.026, length(scenePos) * 1.4 / viewHeight);
+        vec3 n = normalize(nrm); lT = normalize(tangent.xyz - n * dot(n, tangent.xyz)); lB = cross(lT, n); vec3 w = scenePos + fract(cameraPosition) + mod(floor(cameraPosition), WRAP);
+            vec2 q = vec2(dot(w, lT), dot(w, lB)), f = (uv - sprite.xy) / sprite.zw * 0.5 + 0.5; float sv = dFdx(q.y) * dFdx(f.y) + dFdy(q.y) * dFdy(f.y) < 0.0 ? -1.0 : 1.0;
+        if (leafy > 0.0) {
+            vec2 g = vec2(f.x, sv < 0.0 ? 1.0 - f.y : f.y), cell = floor(q - g + 0.5);          // the pattern sways with the block
+            leaf = foliage(cell + g, bid == ID_NEEDLES, c.a < cut ? leafy : 1.0);
+            if (leaf.hit) {
+                vec2 as = vec2(textureSize(gtexture, 0)), a = fract(leaf.at); if (sv < 0.0) a.y = 1.0 - a.y;
+                vec4 own = texelFetch(gtexture, ivec2(floor((sprite.xy + (a * 2.0 - 1.0) * sprite.zw) * as)), 0); vec4 sum = vec4(0.0);      // every leaf has the colour of one pixel
+                for (int i = 0; i < 8; i++) { vec4 t = texelFetch(gtexture, ivec2(floor((sprite.xy + (vec2(float(i) + 0.5, float(i * 5 & 7) + 0.5) / 4.0 - 1.0) * sprite.zw) * as)), 0); sum += vec4(t.rgb, 1.0) * step(cut, t.a); }
+                vec3 avg = sum.a > 0.0 ? sum.rgb / sum.a : own.rgb, lc = mix(avg, own.a < cut ? avg : own.rgb, 0.55) * (0.80 + 0.40 * leaf.tone) * (1.0 - 0.45 * leaf.deep) * (1.0 + 0.28 * leaf.rib);
+                c = vec4(mix(c.a < cut ? avg : c.rgb, lc, leafy), 1.0);
+            } else if (c.a >= cut) c.rgb *= mix(1.0, 0.32, leafy);          // dark inside of the crown
+        }
+    }
     if (c.a < cut && !solidGround) discard;
 #else
     if (c.a < cut) discard;
@@ -535,8 +577,9 @@ void main() {
         if (id == ID_SMOOTH) wr = vec2(0.0);
         if (crafted && ((isSlab(id) && id != ID_SMOOTH) || isMineral(id))) fq = mix(fq, sign(fq) * 1.5 - fq, step(0.75, abs(fq)));       // no bevelled frame
         fq = crafted || ore ? fq * 0.5 + 0.5 : q;
+        if (isDrawn(id)) { if (id != ID_GLAZED && id != ID_CARVED && id != 104) fq += wr * (id == ID_GOURD || id == ID_LANTERN || id == ID_HAY || id == ID_BONE || id == ID_EMBOSS ? 1.0 : 4.0) / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)); wr = vec2(0.0); }
         vec3 lt = toLinear(tn), mean = toLinear(textureLod(gtexture, sm, spriteLod(sh)).rgb), m = mean, tx; float cav = 1.0, sunIn = 1.0;
-        bool ends = crafted && (((bid == ID_LOG || bid == ID_STRIPPED) && top) || ((bid == ID_LOG_X || bid == ID_STRIPPED + 1) && abs(gN.x) > 0.5) || ((bid == ID_LOG_Z || bid == ID_STRIPPED + 2) && abs(gN.z) > 0.5));
+        bool ends = crafted && (((bid == ID_LOG || bid == ID_STRIPPED || bid == ID_BONE || bid == ID_HAY) && top) || ((bid == ID_LOG_X || bid == ID_STRIPPED + 1 || bid == ID_BONE + 1 || bid == ID_HAY + 1) && abs(gN.x) > 0.5) || ((bid == ID_LOG_Z || bid == ID_STRIPPED + 2 || bid == ID_BONE + 2 || bid == ID_HAY + 2) && abs(gN.z) > 0.5));
         vec3 host = oreHost.rgb, e = normalize(eyeOffset() - scenePos);
         bool rimmed = ore && oreHost.w > 0.5;
 #ifdef PARALLAX
@@ -551,7 +594,7 @@ void main() {
         if (isPart(bid) && crafted) fq = clamp(fq, vec2(0.0), vec2(0.9999));
         vec2 fr = fq;
         if (rimmed) { fq = clamp(fq + wr * 0.5 / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)), 1.5 * RIM, 1.0 - 1.5 * RIM); wr = vec2(0.0); }      // stay off the outline
-        tx = smoothSprite(sm, sh, fq, wr, px, !crafted ? 0.5 : id == ID_WOOD || id == ID_SMOOTH ? 0.22 : 0.36);
+        tx = smoothSprite(sm, sh, fq, wr, px, !crafted ? 0.5 : id == ID_WOOD || id == ID_SMOOTH ? 0.22 : id == ID_GLAZED || id == ID_CARVED ? 0.14 : 0.36);
         float edge1 = 0.0;
         if (id == ID_SMOOTH) {          // one clean band in the mean colour of the sprite's border: its uneven pixels looked like a chain once they had depth
             vec2 qx = dFdx(q), qy = dFdy(q), fx = dFdx(fq), fy = dFdy(fq), sc = max(abs(qx * fx + qy * fy) / max(qx * qx + qy * qy, vec2(1e-12)), vec2(1e-3)), d = (0.5 - abs(fq - 0.5)) / sc, as = vec2(textureSize(gtexture, 0)), in1 = min(sc * 1.6 / 16.0, vec2(0.45));
@@ -559,7 +602,7 @@ void main() {
             vec3 band = vec3(0.0); for (int i = 0; i < 4; i++) band += toLinear(textureLod(gtexture, sm + sh * vec2(-1.0 + sc.x / 16.0, float(i) * 0.4 - 0.6), 0.0).rgb) * 0.25;
             tx = mix(smoothSprite(sm, sh, clamp(fq, in1, 1.0 - in1), vec2(0.0), px, 0.36), band, edge1);
         }
-        if (crafted) craftedMaterial(id, tx, mean, q, fq, ends || (id == ID_SANDSTONE && top), px, m, hgt, smoothness);
+        if (crafted) craftedMaterial(id, tx, mean, vec4(sm, sh), q, fq, ends || (id == ID_SANDSTONE && top), px, m, hgt, smoothness);
         else if (!ore) terrainMaterial(id, tx, mean, q, top && gN.y > 0.0, px, m, hgt, smoothness);
         if (isSlab(id) && id != ID_SMOOTH && isPart(bid)) {         // worn edges: steps stay readable
             vec2 b = (0.5 - abs(fq - 0.5)) * sh * 2.0 * vec2(textureSize(gtexture, 0)) / 16.0;         // blocks to the nearest edge
@@ -567,7 +610,7 @@ void main() {
             m *= 1.0 + 0.22 * smoothstep(0.35, 0.8, line) - 0.30 * smoothstep(0.35, 0.0, abs(line - 0.3)); hgt -= line * 0.010; smoothness -= 0.20 * line;
         }
         hgt -= edge1 * 0.006; smoothness -= edge1 * 0.20;
-        if (!isSlab(id)) f0 = 0.035;
+        if (!isSlab(id)) f0 = id == ID_GLAZED || id == ID_CARVED ? 0.07 : 0.035;
         vec3 oreN = vec3(0.0);
         if (ore) {
             float om = oreMask(vec4(sm, sh), fq + wr * 0.25 / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)), oreHost);
@@ -596,6 +639,7 @@ void main() {
             emission *= 1.0 - rim;
 #endif
         }
+        if (isGlowing(id)) { float a0 = 0.0, b0 = 0.0, c0 = 0.0; emission = 0.0; builtinMaterial(bid, toSrgb(mix(tx, m, 0.5)), a0, b0, emission, c0); }       // follows the new surface
         if (id == 102) emission = 0.16 * smoothstep(0.10, 0.45, tx.r);       // glow without the pixels of the sprite
         ao *= mix(0.45, 1.0, cav); m *= mix(0.62, 1.0, sunIn);
         alb = m * lt; sss = id == ID_SNOW ? 0.45 : (id == ID_GRASS && top) || id == ID_MOSS || id == ID_WOOL ? 0.18 : 0.0;
@@ -629,9 +673,15 @@ void main() {
         f0 = (GEM_F0 + 3.0) / 255.0; sss = GEM_SSS; emission *= 0.05; seamless = true;
     }
 #endif
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS
+    if (leaf.hit) {
+        N = normalize(gN + (lT * leaf.n.x + lB * leaf.n.y) * leafy * min(SURFACE_BUMP, 1.5));
+        smoothness = mix(smoothness, 0.33 + 0.10 * leaf.tone, leafy); ao *= mix(1.0, 0.70, leaf.deep * leafy);
+    }
+#endif
 #ifdef GB_TERRAIN
     // relief derived from the texture itself, so reflections break up along the texels
-    if (SURFACE_BUMP > 0.0 && (!seamless || isMetal(bid)) && N == gN && !isPlant(bid) && bid != ID_LEAVES && bid != ID_ICE && bid != 105) {
+    if (SURFACE_BUMP > 0.0 && (!seamless || isMetal(bid)) && N == gN && !isPlant(bid) && !isLeaves(bid) && bid != ID_ICE && bid != 105) {
         vec2 as = vec2(textureSize(gtexture, 0)), tp = tuv * as;
         float vis = 1.0 - smoothstep(0.25, 1.1, length(fwidth(uv * as)));
         if (vis > 0.0) {
@@ -645,7 +695,7 @@ void main() {
     }
 #if defined RAIN_PUDDLES && defined DIM_OW
     float wet = wetness * smoothstep(0.86, 0.97, lm.y) * (1.0 - snowyBiome);
-    if (wet > 0.01 && bid != ID_LEAVES && !isPlant(bid)) {
+    if (wet > 0.01 && !isLeaves(bid) && !isPlant(bid)) {
         vec3 wp = scenePos + cameraPosition;
         float n = textureLod(noisetex, wp.xz / 46.0, 0.0).r * 0.7 + textureLod(noisetex, wp.xz / 13.0, 0.0).a * 0.3;
         float pud = smoothstep(0.50, 0.62, n + wet * 0.12 - 0.04) * smoothstep(0.85, 0.99, gN.y) * wet;

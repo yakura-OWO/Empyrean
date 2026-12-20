@@ -17,7 +17,9 @@ bool isMineral(int id) { return id == ID_LAPIS || id == ID_MINERAL || id == 102 
 // Size of a pixel on the surface. Leaning towards its short side keeps floors and side walls detailed when they are
 // seen at an angle; the long side alone would treat them as if they were far away.
 float footprint(vec2 q) { float a = length(dFdx(q)), b = length(dFdy(q)); return pow(max(min(a, b), 1e-5), 0.72) * pow(max(max(a, b), 1e-5), 0.28); }
-bool isCrafted(int id) { return id == ID_LOG || id == ID_WOOD || id == ID_MASONRY || id == ID_PLASTER || id == ID_SANDSTONE || isSlab(id) || id == ID_TERRACOTTA || id == ID_STRIPPED || id == ID_WOOL || isMineral(id); }
+// keeps every line of its sprite: smooth, without warping it
+bool isDrawn(int id) { return (id >= ID_GLAZED && id <= ID_HAY) || isGlowing(id); }
+bool isCrafted(int id) { return id == ID_LOG || id == ID_WOOD || id == ID_MASONRY || id == ID_PLASTER || id == ID_SANDSTONE || isSlab(id) || id == ID_TERRACOTTA || id == ID_STRIPPED || id == ID_WOOL || isDrawn(id) || isMineral(id); }
 float spriteLod(vec2 halfSize) { vec2 n = halfSize * vec2(textureSize(gtexture, 0)) * 2.0; return log2(max(min(n.x, n.y), 1.0)); }     // one texel covers the sprite
 
 // Sprite without visible pixels: the colours of neighbouring texels meet in a band of the given width, wrapped at the border.
@@ -233,8 +235,33 @@ vec3 oreMaterial(int id, vec3 tex, vec3 host, float m, vec2 q, float px, inout v
 #endif
     return rock;
 }
+// The four texels around a point of the sprite, continued across its border or not. f: position between them
+void spriteQuad(vec4 rect, vec2 fq, bool wrap, out vec2 f, out vec3 a, out vec3 b, out vec3 c, out vec3 d) {
+    vec2 as = vec2(textureSize(gtexture, 0)), n = max(floor(rect.zw * as * 2.0 + 0.5), 1.0), t = fract(fq) * n - 0.5; ivec2 o = ivec2(floor((rect.xy - rect.zw) * as + 0.5)), i = ivec2(floor(t)), m = ivec2(n);
+    f = t - vec2(i); ivec2 p = wrap ? (i + m) % m : max(i, ivec2(0)), q = wrap ? (i + 1) % m : min(i + 1, m - 1);
+    a = texelFetch(gtexture, o + p, 0).rgb; b = texelFetch(gtexture, o + ivec2(q.x, p.y), 0).rgb; c = texelFetch(gtexture, o + ivec2(p.x, q.y), 0).rgb; d = texelFetch(gtexture, o + q, 0).rgb;
+}
+// Brightness of the sprite around its mean, 0..1, without visible pixels
+float spriteLevel(vec4 rect, vec2 fq, vec3 mean) {
+    const vec3 w = vec3(0.30, 0.55, 0.15); vec2 f; vec3 a, b, c, d; spriteQuad(rect, fq, true, f, a, b, c, d); f = smoothstep(0.18, 0.82, f);
+    vec4 l = (vec4(dot(a, w), dot(b, w), dot(c, w), dot(d, w)) - dot(mean, w)) * 1.5; l *= smoothstep(0.02, 0.14, abs(l));          // the noise of a plain area is no relief
+    return sat(0.5 + mix(mix(l.x, l.y, f.x), mix(l.z, l.w, f.x), f.y));
+}
+// Joint between two colours of the sprite, 0..1
+float spriteSeam(vec4 rect, vec2 fq, float w) {
+    vec2 f; vec3 a, b, c, d; spriteQuad(rect, fq, false, f, a, b, c, d); const vec3 o = vec3(1.0);
+    vec2 s = 1.0 - smoothstep(vec2(0.0), vec2(w), abs(f - 0.5)), e = smoothstep(0.10, 0.34, vec2(f.y < 0.5 ? dot(abs(a - b), o) : dot(abs(c - d), o), f.x < 0.5 ? dot(abs(a - c), o) : dot(abs(b - d), o)));
+    return max(e.x * s.x, e.y * s.y);
+}
+// Stocking stitch. x: height of the yarn, y: across it, -1..1, z: along it
+#define KNIT K(9.0)
+vec3 knit(vec2 q) {
+    float x = fract(q.x * KNIT) - 0.5, a = abs(x) * 4.0 - 1.0;         // two strands side by side lean towards each other
+    float v = q.y * KNIT * 1.25 - abs(x) * 1.7, k = fract(v) * 2.0 - 1.0;
+    return vec3(sqrt(sat(1.0 - a * a * 0.94)) * (0.62 + 0.38 * sqrt(sat(1.0 - k * k * k * k))), a, v);
+}
 // Wood and masonry keep their own layout and gain fibres, pores and relief. q.x runs along the sprite's u axis
-void craftedMaterial(int id, vec3 tex, vec3 mean, vec2 q, vec2 f, bool ends, float px, inout vec3 alb, out float h, inout float smoothness) {
+void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, bool ends, float px, inout vec3 alb, out float h, inout float smoothness) {
     float fine = 1.0 - smoothstep(0.004, 0.022, px), mid = 1.0 - smoothstep(0.020, 0.110, px);
     vec4 M = detail(q * K(1.0 / 1.9), mid), F = detail(q * K(1.9), fine);
     float L = textureLod(noisetex, q * K(1.0 / 11.0), 0.0).r, rl = luma(tex) / max(luma(mean), 0.01);
@@ -248,11 +275,11 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec2 q, vec2 f, bool ends, flo
         float fib = mix(0.5, a * 0.6 + b * 0.4, mid), crk = smoothstep(0.028, 0.0, abs(c - 0.5)) * smoothstep(0.45, 0.65, L) * mid;
         alb = mix(mean, tex, 0.65) * (0.72 + 0.56 * fib) * (0.90 + 0.20 * L) * (1.0 - 0.60 * crk);
         h = fib * 0.008 - crk * 0.028; smoothness = 0.32 + 0.16 * fib;
-    } else if (id == ID_WOOL) {             // knitted yarn
-        vec2 p = q * 16.0, c = floor(vec2(p.x, p.y + abs(fract(p.x) - 0.5) * 1.1)), g = vec2(fract(p.x), fract(p.y + abs(fract(p.x) - 0.5) * 1.1));
-        float yarn = mix(0.6, sqrt(sat(4.0 * g.x * (1.0 - g.x))) * 0.55 + sqrt(sat(4.0 * g.y * (1.0 - g.y))) * 0.45, 1.0 - smoothstep(0.004, 0.016, px)), fuzz = F.r;
-        alb = mix(mean, tex, 0.45) * (0.56 + 0.52 * yarn) * (0.86 + 0.28 * fuzz) * (0.94 + 0.12 * M.r);
-        h = yarn * 0.016 + fuzz * 0.004 + M.r * 0.010; smoothness = 0.08;
+    } else if (id == ID_WOOL) {             // knitted: strands of twisted yarn with loose fibres
+        float v = 1.0 - smoothstep(0.012, 0.034, px), ply = mix(0.5, 0.5 + 0.5 * sin((knit(q).z * 2.0 + knit(q).y * 0.55) * TAU), 1.0 - smoothstep(0.003, 0.008, px)), fuzz = F.r * 0.6 + F.a * 0.4, hair = mix(0.5, textureLod(noisetex, vec2(dot(q, vec2(K(3.1), K(1.3))), dot(q, vec2(K(-0.5), K(1.9)))) + (M.rg - 0.5) * 0.5, 0.0).r, fine);
+        float yarn = mix(0.72, knit(q + (F.ra - 0.5) * 0.010).x, v);
+        alb = mix(mean, tex, 0.30) * (0.42 + 0.66 * yarn) * (0.84 + 0.26 * ply * yarn) * (0.70 + 0.32 * fuzz + 0.28 * hair) * (0.94 + 0.12 * M.r);
+        h = yarn * 0.008 + ply * yarn * 0.0016 + fuzz * 0.003 + hair * 0.002; smoothness = 0.06;
     } else if (id == ID_TERRACOTTA) {       // fired clay: matt, powdery, with shallow drag marks and grog
         float drag = textureLod(noisetex, vec2(q.x * K(0.07), q.y * K(1.7) + (M.r - 0.5) * 0.05), 0.0).r, grog = smoothstep(0.74, 0.86, F.g) * fine;
         alb = mix(mean, tex, 0.30) * (0.88 + 0.07 * drag + 0.16 * M.r) * (0.86 + 0.28 * F.r) * mix(vec3(1.0), vec3(1.30, 1.20, 1.08), grog * 0.5);
@@ -320,6 +347,77 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec2 q, vec2 f, bool ends, flo
         alb = mix(mean, tex, 0.60) * (0.70 + 0.55 * t) * mix(0.50, 1.0, cut) * (0.82 + 0.36 * F.r);
         h = cut * 0.020 + t * 0.030 + F.r * 0.008;
         smoothness = (mix(0.28, 0.50, coal) + 0.14 * t) * (0.3 + 0.7 * cut);
+    } else if (isDrawn(id)) {
+        float lv = spriteLevel(rect, f, toSrgb(mean)), n = rect.z * float(textureSize(gtexture, 0).x) * 2.0, vis = 1.0 - smoothstep(0.15, 0.50, px * n);
+        vec2 g = vec2(q.x, q.y);
+        if (id == ID_GLAZED) {              // enamel poured into raised outlines: every colour is a cushion of glaze, crackled with age
+            float seam = spriteSeam(rect, f, 0.17 + px * n) * vis, crz = smoothstep(0.016, 0.0, abs(M.a - 0.5 + (F.r - 0.5) * 0.06)) * fine * smoothstep(0.40, 0.60, L);
+            alb = tex * (0.90 + 0.12 * M.r + 0.08 * F.a) * mix(1.0, 0.42, seam) * (1.0 - 0.22 * crz);
+            h = lv * 0.030 - seam * 0.012; smoothness = 0.88 - 0.40 * seam - 0.10 * crz;
+        } else if (id == ID_CARVED) {       // cut with a chisel: worn edges, fine veins
+            float seam = spriteSeam(rect, f, 0.14 + px * n) * vis, vein = smoothstep(0.045, 0.0, abs(M.a - 0.5 + (F.r - 0.5) * 0.12)) * mid;
+            alb = tex * (0.86 + 0.16 * M.r + 0.12 * F.r) * mix(1.0, 0.80, seam) * (1.0 - 0.08 * vein);
+            h = lv * 0.034 - seam * 0.005 + F.r * 0.0008; smoothness = 0.74 + 0.08 * M.r - 0.25 * seam;
+        } else if (id == ID_GOURD || id == ID_LANTERN) {        // waxy rind: ribs of the sprite, pores and a few scars
+            float net = smoothstep(0.035, 0.0, abs(F.a - 0.5)) * smoothstep(0.50, 0.70, M.g) * fine, streak = textureLod(noisetex, vec2(g.x * K(1.6), g.y * K(0.18) + M.r * 0.1), 0.0).r;
+            alb = tex * (0.80 + 0.22 * streak + 0.16 * F.r) * mix(vec3(1.0), vec3(1.35, 1.25, 1.10), net * 0.5);
+            h = lv * 0.036 + streak * 0.005 * mid + F.r * 0.002 + net * 0.002; smoothness = 0.52 + 0.12 * streak - 0.2 * net;
+        } else if (id == ID_SPONGE) {       // open pores of all sizes
+            vec3 a = mid > 0.0 ? stones(q * K(5.0) + (M.rg - 0.5) * 0.6, K(5.0) * WRAP) : vec3(0.5, 0.5, 0.5);
+            float big = (1.0 - smoothstep(0.16, 0.34, a.z - a.y * 0.10)) * mid, small = smoothstep(0.52, 0.70, F.g) * fine;
+            alb = tex * (0.74 + 0.34 * M.r + 0.16 * F.r) * (1.0 - 0.62 * big) * (1.0 - 0.42 * small);
+            h = lv * 0.014 - big * 0.040 - small * 0.008 + M.r * 0.016; smoothness = 0.12 + 0.4 * smoothstep(0.30, 0.15, mean.r - mean.b) * step(mean.b, 0.2) * 0.3;
+        } else if (id == ID_COMB) {         // six-sided wax cells, some filled with honey
+            vec2 p = q * K(7.0), s = vec2(1.0, 1.7320508), a = mod(p, s) - s * 0.5, b = mod(p - s * 0.5, s) - s * 0.5, c = dot(a, a) < dot(b, b) ? a : b, id2 = mod(floor(p - c + 0.25), K(7.0) * WRAP); c = abs(c);
+            float e = 0.5 - max(c.x, c.x * 0.5 + c.y * 0.8660254), v = 1.0 - smoothstep(0.012, 0.045, px), wall = mix(0.4, 1.0 - smoothstep(0.05, 0.13, e), v), full = step(0.55, hash12(id2 + 3.0));
+            alb = mix(mean, tex, 0.60) * mix(mix(0.46, 0.92, full), 1.22, wall) * mix(vec3(1.0), vec3(1.10, 0.86, 0.55), full * (1.0 - wall) * v) * (0.86 + 0.28 * F.r);
+            h = wall * 0.030 + full * (1.0 - wall) * 0.016 + F.r * 0.002; smoothness = mix(0.36, 0.82, full * (1.0 - wall) * v);
+        } else if (id == ID_WART || id == 108) {        // swollen nodules grown together
+            vec3 a = mid > 0.0 ? stones(q * K(6.0) + (M.rg - 0.5) * 0.8, K(6.0) * WRAP) : vec3(0.5, 0.5, 0.4);
+            float dome = mix(0.6, 1.0 - sq(min(a.z * 1.25, 1.0)), mid);
+            alb = tex * (0.46 + 0.66 * dome) * (0.82 + 0.36 * a.y) * (0.84 + 0.32 * F.r);
+            h = dome * 0.046 + lv * 0.010 + F.r * 0.003; smoothness = 0.30 + 0.22 * dome;
+        } else if (id == ID_BONE) {         // dense fibres along the bone, marrow on the cut
+            float a = textureLod(noisetex, vec2(q.x * K(2.3) + (M.r - 0.5) * 0.06, q.y * K(0.14)), 0.0).r, pit = ends ? smoothstep(0.62, 0.76, F.g) * fine : 0.0;
+            float fib = ends ? F.r : mix(0.5, a, mid);
+            alb = tex * (0.80 + 0.32 * fib) * (0.92 + 0.12 * L) * (1.0 - 0.40 * pit);
+            h = lv * 0.016 + fib * 0.006 - pit * 0.008; smoothness = 0.36 + 0.14 * fib;
+        } else if (id == ID_HAY) {          // stalks side by side, cut ends on top
+            float s1, d1;
+            if (ends) { vec3 a = fine > 0.0 ? stones(q * K(17.0), K(17.0) * WRAP) : vec3(0.5, 0.5, 0.4); s1 = mix(0.6, smoothstep(0.02, 0.20, a.x) * (0.55 + 0.45 * smoothstep(0.06, 0.26, a.z)), fine); d1 = mix(0.5, a.y, fine); }
+            else {
+                float x = q.x * K(20.0) + (textureLod(noisetex, vec2(q.x * K(0.9), q.y * K(0.33)), 0.0).r - 0.5) * 3.2, c = fract(x), row = mod(floor(x), K(20.0) * WRAP), v = 1.0 - smoothstep(0.008, 0.026, px);
+                s1 = mix(0.6, sqrt(sat(4.0 * c * (1.0 - c))), v); d1 = mix(0.5, hash12(vec2(row, floor(q.y * 1.5 + hash12(vec2(row, 3.0)) * 9.0))), v);
+            }
+            alb = mix(mean, tex, 0.85) * (0.42 + 0.62 * s1) * (0.72 + 0.56 * d1) * (0.88 + 0.24 * F.r);
+            h = s1 * 0.014 + d1 * 0.012 + lv * 0.010; smoothness = 0.26 + 0.16 * d1;
+        } else if (id == ID_GLOWSTONE) {    // clumps of crystal: cloudy outside, bright at the core
+            vec3 a = mid > 0.0 ? stones(q * K(4.6) + (M.rg - 0.5) * 0.5, K(4.6) * WRAP) : vec3(0.5);
+            float cut = mix(1.0, smoothstep(0.0, 0.09, a.x), mid), t = mix(0.5, a.y, mid);
+            alb = tex * (0.66 + 0.60 * t) * mix(0.46, 1.0, cut) * (0.86 + 0.28 * F.r);
+            h = cut * 0.018 + t * 0.026 + lv * 0.012; smoothness = 0.58 + 0.20 * t * cut;
+        } else if (id == 104) {             // sea lantern: ground glass between ridges
+            float seam = spriteSeam(rect, f, 0.15 + px * n) * vis;
+            alb = tex * (0.88 + 0.16 * M.r + 0.08 * F.r) * mix(1.0, 0.70, seam); h = lv * 0.024 - seam * 0.006 + F.r * 0.001; smoothness = 0.74 - 0.3 * seam;
+        } else if (id == 106) {             // magma: crusts drift on the melt
+            vec3 a = mid > 0.0 ? stones(q * K(3.3) + (M.rg - 0.5) * 0.7, K(3.3) * WRAP) : vec3(0.5);
+            float crk = (1.0 - smoothstep(0.02, 0.12, a.x)) * mid, hot = smoothstep(0.62, 0.95, lv);
+            alb = mix(tex * (0.50 + 0.60 * F.r) * (0.75 + 0.5 * a.y), mix(tex, vec3(1.0, 0.24, 0.03), 0.75), max(crk * 0.85, hot * 0.5));
+            h = (1.0 - max(crk, hot)) * 0.040 + F.r * 0.010; smoothness = 0.22 + 0.16 * F.r;
+        } else if (id == ID_SCULK) {        // soft, creased tissue
+            float fold = smoothstep(0.0, 0.16, abs(M.r - 0.5 + (F.r - 0.5) * 0.18));
+            alb = tex * (0.60 + 0.50 * mix(0.7, fold, mid)) * (0.84 + 0.32 * F.g); h = fold * 0.024 * mid + F.g * 0.006 + lv * 0.010; smoothness = 0.46 + 0.14 * fold;
+        } else if (id == ID_CRYING) {       // obsidian shards with tears in the cracks
+            vec3 a = mid > 0.0 ? stones(q * K(2.4) + (M.ra - 0.5) * 0.4, K(2.4) * WRAP) : vec3(0.5);
+            float cut = mix(1.0, smoothstep(0.0, 0.04, a.x), mid);
+            alb = tex * (0.70 + 0.55 * a.y) * mix(1.5, 1.0, cut) * (0.90 + 0.20 * F.r); h = a.y * 0.022 + cut * 0.006 + sin(a.z * 40.0) * 0.0006 * fine; smoothness = 0.80 - 0.2 * (1.0 - cut);
+        } else if (id >= 109 && id <= 111) {      // froglight: smooth resin with soft layers
+            float lay = textureLod(noisetex, vec2(q.x * K(0.22) + M.r * 0.1, q.y * K(1.3)), 0.0).r;
+            alb = tex * (0.62 + 0.62 * mix(0.5, lay, mid) + 0.12 * F.r); h = lv * 0.016 + lay * 0.006 * mid; smoothness = 0.62 + 0.10 * lay;
+        } else {                            // kelp, bee nest: folded layers of the sprite
+            float a = textureLod(noisetex, vec2(q.x * K(0.35) + M.r * 0.2, q.y * K(1.9)), 0.0).r;
+            alb = tex * (0.70 + 0.36 * mix(0.5, a, mid) + 0.22 * F.r); h = lv * 0.036 + a * 0.010 * mid + F.r * 0.004; smoothness = 0.26 + 0.16 * a;
+        }
     } else {                                // bricks, dressed stone, concrete
         float pore = smoothstep(0.22, 0.12, F.g) * smoothstep(0.50, 0.38, M.g);
         alb = mix(mean, tex, 0.92) * (0.78 + 0.26 * M.r + 0.18 * F.r) * (0.90 + 0.20 * L) * (1.0 - 0.35 * pore);
@@ -330,6 +428,7 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec2 q, vec2 f, bool ends, flo
 // ---- Relief: the surface is sunk below the face of the block and looked up along the line of sight ----
 // Depth in blocks between the highest and the lowest point
 float reliefDepth(int id) {
+    if (isDrawn(id) || id == ID_WOOL) return RELIEF_DEPTH * (id == ID_SPONGE || id == ID_GLOWSTONE || id == ID_WART || id == 108 || id == 106 ? 0.050 : id == ID_WOOL ? 0.018 : id == ID_HAY ? 0.026 : id == ID_COMB || id == ID_GOURD || id == ID_LANTERN || id == ID_EMBOSS ? 0.040 : id == ID_GLAZED || id == ID_CARVED || id == 104 ? 0.030 : 0.0);
     return RELIEF_DEPTH * (id == ID_COBBLE || id == ID_BASALT ? 0.085 : id == ID_LOG ? 0.070 : id == ID_STONE || id == ID_NETHER || id == ID_NYLIUM || id == ID_SLATE || id == ID_DRIP || id == ID_BEDROCK || id == ID_MOSS || isOre(id) ? 0.065 : id == ID_DIRT || id == ID_GRASS || id == ID_LITTER || id == ID_MASONRY || id == ID_SOULSAND || id == ID_SOULSOIL || id == ID_BLACKSTONE ? 0.050
          : id == ID_PORE ? 0.045 : id == ID_WOOD || id == ID_GRAVEL || id == ID_TUFF ? 0.035 : id == ID_SANDSTONE ? 0.030 : id == ID_MINERAL || id == 102 || id == 138 ? 0.050 : 0.0);
 }
@@ -342,6 +441,24 @@ float spriteRelief(vec4 rect, vec2 fq, vec3 mean) {
     vec4 h = smoothstep(0.64, 0.90, r / max(mean.r, 0.02)) * (1.0 - smoothstep(1.22, 1.50, b / max(r, 0.02) * mean.r / max(mean.b, 0.02)));
     return mix(mix(h.w, h.z, f.x), mix(h.x, h.y, f.x), f.y);
 }
+// The same for wool and everything that keeps its drawing. One branch: this runs many times per pixel, ordinary rock must not pay for it
+float drawnHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec3 mean) {
+    if (id == ID_WOOL) return knit(q).x;
+    if (id == ID_HAY) {
+        if (ends) return 1.0;
+        float c = fract(q.x * K(20.0) + (textureLod(noisetex, vec2(q.x * K(0.9), q.y * K(0.33)), 0.0).r - 0.5) * 3.2); return sqrt(sat(4.0 * c * (1.0 - c)));
+    }
+    if (id == ID_COMB) {
+        vec2 p = q * K(7.0), s = vec2(1.0, 1.7320508), a = mod(p, s) - s * 0.5, b = mod(p - s * 0.5, s) - s * 0.5, d = dot(a, a) < dot(b, b) ? a : b, c = abs(d), id2 = mod(floor(p - d + 0.25), K(7.0) * WRAP);
+        return max(1.0 - smoothstep(0.05, 0.13, 0.5 - max(c.x, c.x * 0.5 + c.y * 0.8660254)), step(0.55, hash12(id2 + 3.0)) * 0.55);
+    }
+    bool sponge = id == ID_SPONGE, wart = id == ID_WART || id == 108, glow = id == ID_GLOWSTONE, magma = id == 106;
+    float lv = sponge || wart || glow ? 0.0 : spriteLevel(rect, fq, mean);
+    if (!(sponge || wart || glow || magma)) return lv;
+    vec3 M = textureLod(noisetex, q * K(1.0 / 1.9), 0.0).rgb; vec2 k = sponge ? vec2(K(5.0), 0.6) : wart ? vec2(K(6.0), 0.8) : glow ? vec2(K(4.6), 0.5) : vec2(K(3.3), 0.7);       // as in craftedMaterial
+    vec3 a = stones(q * k.x + (M.rg - 0.5) * k.y, k.x * WRAP);
+    return sponge ? smoothstep(0.16, 0.34, a.z - a.y * 0.10) * (0.75 + 0.25 * M.r) : wart ? 1.0 - sq(min(a.z * 1.25, 1.0)) : glow ? (0.4 + 0.6 * a.y) * smoothstep(0.0, 0.09, a.x) : min(smoothstep(0.02, 0.12, a.x), 1.0 - smoothstep(0.62, 0.95, lv));
+}
 float reliefHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec4 host) {
     vec3 mean = host.rgb;
     if (isOre(id)) {
@@ -351,6 +468,7 @@ float reliefHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec4 host) {
         return max(max(rock * 0.50, rim), m > 0.2 ? oreBulge(m, stones(q * K(6.0), K(6.0) * WRAP)) : 0.0);
     }
     if (id == ID_MASONRY || id == ID_WOOD) return spriteRelief(rect, fq, mean);
+    if (id == ID_WOOL || isDrawn(id)) return drawnHeight(id, ends, q, fq, rect, mean);
     vec4 M = textureLod(noisetex, q * K(1.0 / 1.9), 0.0);
     if (id == ID_COBBLE) return sqrt(smoothstep(0.02, 0.16, stones(q * K(2.7) + (M.rg - 0.5) * 0.35, K(2.7) * WRAP).x));
     if (id == ID_GRAVEL) return sqrt(smoothstep(0.02, 0.22, stones(q * K(7.5) + (M.rg - 0.5) * 0.2, K(7.5) * WRAP).x));

@@ -18,7 +18,7 @@ vec3 wavingOffset(vec3 wp, int id, bool top, float skyl) {
     }
 #endif
 #ifdef WAVING_LEAVES
-    if (id == ID_LEAVES || id == ID_VINE) {
+    if (isLeaves(id) || id == ID_VINE) {
         float ph = dot(wp, vec3(0.9, 1.3, 0.8));
         o += vec3(sin(t * 1.7 + ph), sin(t * 2.3 + ph * 1.4) * 0.6, cos(t * 1.5 + ph * 1.2)) * 0.028 * wind * gust;
     }
