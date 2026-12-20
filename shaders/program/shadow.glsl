@@ -80,7 +80,7 @@ void main() {
         }
 #endif
         float skyl = sat((gl_TextureMatrix[1] * gl_MultiTexCoord1).y);
-        sp += wavingOffset(sp + cameraPosition, bid, gl_MultiTexCoord0.y < mc_midTexCoord.y, skyl);
+        sp += wavingOffset(sp + cameraPosition, bid, gl_MultiTexCoord0.y < mc_midTexCoord.y, skyl, at_midBlock.xyz / 64.0);
     }
     worldPos = sp + cameraPosition;
     vec3 c = shadowClip(sp);

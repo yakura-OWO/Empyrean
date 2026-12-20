@@ -38,7 +38,8 @@ void main() {
     float mark = 0.0, my = 0.0;
     if (all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, ivec2(IA_N)))) {
         uint m = imageLoad(stirImg, q).r;
-        if (m != 0u && (m & 255u) == (uint(frameCounter) + 255u & 255u)) { mark = 1.0; my = float(m >> 8) / 16.0 - 512.0; }
+        // the image is never cleared: with a short frame number old marks came back to life again and again
+        if (m != 0u && (m & 65535u) == (uint(frameCounter) + 65535u & 65535u)) { mark = 1.0; my = float(m >> 16) / 16.0 - 512.0; }
     }
     float around = (last(q + ivec2(1, 0)).b + last(q - ivec2(1, 0)).b + last(q + ivec2(0, 1)).b + last(q - ivec2(0, 1)).b) * 0.25;
     if (level > -900.0) {
@@ -57,7 +58,7 @@ void main() {
     } else {
         float cover = max(body, mark), y = body > mark * 0.5 ? feet + cameraPosition.y : my;
         float old = mix(c.b, around, 0.10) * exp(-0.9 * dt);        // plants rise again within a few seconds
-        if (cover > old) c = vec4(0.0, 0.0, cover, y);
+        if (cover > old) c = vec4(0.0, 0.0, mix(old, cover, 1.0 - exp(-13.0 * dt)), y);        // pushed over, not snapped
         else {
             if (c.b < 0.02) for (int i = 0; i < 4; i++) { vec4 s = last(q + ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1))[i]); if (s.b > 0.02) c.a = s.a; }
             c = vec4(0.0, 0.0, old < 0.004 ? 0.0 : old, c.a);

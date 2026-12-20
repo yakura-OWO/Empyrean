@@ -80,7 +80,7 @@ void stir(vec3 scene) {
     if (any(lessThan(c, vec2(0.0))) || any(greaterThanEqual(c, vec2(IA_N))) || any(lessThan(p, ivec3(1))) || any(greaterThanEqual(p, VOXEL_DIM - 1))) return;
     uint here = texelFetch(voxelSampler, p, 0).r, up = texelFetch(voxelSampler, p + ivec3(0, 1, 0), 0).r, below = texelFetch(voxelSampler, ivec3(floor(v - vec3(0.0, 0.4, 0.0))), 0).r;
     bool water = here == uint(ID_WATER) && up != uint(ID_WATER) || here == 0u && below == uint(ID_WATER);
-    if (water || here == 0u && below != 0u) imageStore(stirImg, ivec2(c), uvec4(uint(frameCounter) & 255u | uint(clamp((scene.y + cameraPosition.y + 512.0) * 16.0, 0.0, 65535.0)) << 8));
+    if (water || here == 0u && below != 0u) imageStore(stirImg, ivec2(c), uvec4(uint(frameCounter) & 65535u | uint(clamp((scene.y + cameraPosition.y + 512.0) * 16.0, 0.0, 65535.0)) << 16));
 }
 #endif
 
@@ -109,7 +109,7 @@ void main() {
         if (min(n.x, n.y) < 2.6 && max(n.x, n.y) > 1.4 && !(bid == ID_SNOW && n.x > 12.6)) bid = ID_HIGHLIGHT;
     }
 #endif
-    scenePos += wavingOffset(scenePos + cameraPosition, bid, gl_MultiTexCoord0.y < mc_midTexCoord.y, lm.y);
+    scenePos += wavingOffset(scenePos + cameraPosition, bid, gl_MultiTexCoord0.y < mc_midTexCoord.y, lm.y, at_midBlock.xyz / 64.0);
     if (isPlant(bid)) nrm = vec3(0.0, 1.0, 0.0);
 #endif
 #ifdef GB_BLOCK
