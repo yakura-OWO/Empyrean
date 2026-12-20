@@ -552,6 +552,13 @@ void main() {
         vec2 fr = fq;
         if (rimmed) { fq = clamp(fq + wr * 0.5 / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)), 1.5 * RIM, 1.0 - 1.5 * RIM); wr = vec2(0.0); }      // stay off the outline
         tx = smoothSprite(sm, sh, fq, wr, px, !crafted ? 0.5 : id == ID_WOOD || id == ID_SMOOTH ? 0.22 : 0.36);
+        float edge1 = 0.0;
+        if (id == ID_SMOOTH) {          // one clean band in the mean colour of the sprite's border: its uneven pixels looked like a chain once they had depth
+            vec2 qx = dFdx(q), qy = dFdy(q), fx = dFdx(fq), fy = dFdy(fq), sc = max(abs(qx * fx + qy * fy) / max(qx * qx + qy * qy, vec2(1e-12)), vec2(1e-3)), d = (0.5 - abs(fq - 0.5)) / sc, as = vec2(textureSize(gtexture, 0)), in1 = min(sc * 1.6 / 16.0, vec2(0.45));
+            float w = max(px * 0.6, 0.003); edge1 = 1.0 - smoothstep(1.0 / 16.0 - w, 1.0 / 16.0 + w, min(d.x, d.y));
+            vec3 band = vec3(0.0); for (int i = 0; i < 4; i++) band += toLinear(textureLod(gtexture, sm + sh * vec2(-1.0 + sc.x / 16.0, float(i) * 0.4 - 0.6), 0.0).rgb) * 0.25;
+            tx = mix(smoothSprite(sm, sh, clamp(fq, in1, 1.0 - in1), vec2(0.0), px, 0.36), band, edge1);
+        }
         if (crafted) craftedMaterial(id, tx, mean, q, fq, ends || (id == ID_SANDSTONE && top), px, m, hgt, smoothness);
         else if (!ore) terrainMaterial(id, tx, mean, q, top && gN.y > 0.0, px, m, hgt, smoothness);
         if (isSlab(id) && id != ID_SMOOTH && isPart(bid)) {         // worn edges: steps stay readable
@@ -559,6 +566,7 @@ void main() {
             float e = min(b.x, b.y), line = smoothstep(max(0.030, px * 2.5), 0.0, e) * (1.0 - smoothstep(0.02, 0.10, px));
             m *= 1.0 + 0.22 * smoothstep(0.35, 0.8, line) - 0.30 * smoothstep(0.35, 0.0, abs(line - 0.3)); hgt -= line * 0.010; smoothness -= 0.20 * line;
         }
+        hgt -= edge1 * 0.006; smoothness -= edge1 * 0.20;
         if (!isSlab(id)) f0 = 0.035;
         vec3 oreN = vec3(0.0);
         if (ore) {

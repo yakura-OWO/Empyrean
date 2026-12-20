@@ -283,10 +283,9 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec2 q, vec2 f, bool ends, flo
         float mica = step(s.y, 0.17), pale = step(0.70, s.y);
         alb = mix(mean, tex, 0.30) * mix(1.0, 0.82 + 0.28 * fract(s.y * 9.7) + pale * 0.40 - mica * 0.50, v) * (0.90 + 0.20 * M.r); alb = mix(alb, vec3(luma(alb)), pale * v * 0.4);
         h = 0.0; smoothness = 0.86 - 0.12 * mica * v;
-    } else if (id == ID_SMOOTH) {           // smooth stone: cast slabs, the outline of the sprite is a shallow joint
-        float joint = 1.0 - smoothstep(0.62, 0.92, rl);
-        alb = tex * (0.90 + 0.14 * M.r + 0.08 * F.a) * (1.0 - 0.18 * joint);
-        h = -joint * 0.012 + F.r * 0.0008; smoothness = 0.60 - 0.22 * joint;
+    } else if (id == ID_SMOOTH) {           // smooth stone: cast slabs, see solid.glsl for the outline
+        alb = tex * (0.90 + 0.14 * M.r + 0.08 * F.a);
+        h = F.r * 0.0008; smoothness = 0.60;
     } else if (id == ID_FRAMED) {           // polished stone: speckles and soft veins under a flat, glossy face
         float vein = smoothstep(0.05, 0.0, abs(M.a - 0.5 + (F.r - 0.5) * 0.12)) * smoothstep(0.40, 0.65, L) * mid;
         alb = mix(mean, tex, 0.65) * (0.86 + 0.20 * M.r + 0.10 * F.a) * (1.0 + (F.g - 0.5) * 0.22) * (1.0 + 0.16 * vein);
