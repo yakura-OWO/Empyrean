@@ -93,6 +93,8 @@
 #define ID_BONE 160          // 160..162, 163..165: along y, x, z
 #define ID_HAY 163
 #define ID_WOOL_PART 166     // carpet
+#define ID_SPRIG 167         // set by the geometry shader
+#define ID_BLOSSOM 168       // cherry leaves
 #define ID_GLOWSTONE 122     // 122..125: light sources that are told apart by their surface
 #define ID_SCULK 123
 #define ID_CRYING 124
@@ -174,7 +176,7 @@ vec3 spriteGrain(vec3 c, vec3 mean, float k) { return mix(vec3(1.0), clamp(c / m
 // drawn as one continuous piece of material instead of a repeated sprite
 bool isSeamless(int id) { return id == ID_IRON || id == ID_GOLD || id == ID_COPPER_PLAIN || id == ID_OBSIDIAN || isGem(id); }
 bool isPart(int id) { return (id >= ID_STONE_PART && id <= ID_FRAMED_PART) || (id >= ID_GRANITE_PART && id <= ID_TUFF_PART) || id == ID_SANDSTONE_PART || id == ID_CRYSTALLINE_PART || id == ID_SMOOTH_PART || id == ID_WOOL_PART; }
-bool isLeaves(int id) { return id == ID_LEAVES || id == ID_NEEDLES; }
+bool isLeaves(int id) { return id == ID_LEAVES || id == ID_NEEDLES || id == ID_BLOSSOM; }
 // light sources with a surface of their own, see craftedMaterial
 bool isGlowing(int id) { return id == 104 || id == 106 || (id >= 108 && id <= 111) || (id >= ID_GLOWSTONE && id <= ID_LANTERN); }
 int materialOf(int id) {       // cut shapes use the material of their block

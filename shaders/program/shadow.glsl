@@ -52,7 +52,7 @@ void main() {
             if (all(greaterThanEqual(iv, ivec3(0))) && all(lessThan(iv, VOXEL_DIM))) {
                 uint id = uint(clamp(bid, 0, 255));
                 if (bid == 0) id = 1u;                               // opaque
-                else if (bid == ID_NEEDLES) id = uint(ID_LEAVES);
+                else if (isLeaves(bid)) id = uint(ID_LEAVES);
                 else if (isPlant(bid)) id = 0u;
                 else if (bid == ID_METAL_THIN || isPart(bid)) id = uint(ID_PARTIAL);
                 else if ((bid >= ID_PLASTER && bid < 99) || bid >= 130) id = uint(voxelKind(bid));

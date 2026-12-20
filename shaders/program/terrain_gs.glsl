@@ -1,9 +1,10 @@
-// Terrain geometry stage: hands every triangle on in packed form and plants grass on top of grass blocks
+// Terrain geometry stage: hands every triangle on in packed form, plants grass on grass blocks and lets leaf blocks sprout
 #include "/lib/common.glsl"
 #include "/lib/blocks.glsl"
 #include "/lib/terrainpack.glsl"
 layout(triangles) in;
-#ifdef BLADES
+#if defined BLADES || defined SPRIGS
+#define PLANTED
 #define CARDS GRASS_DENSITY
 // 3 + 3 * cards, at most 1024 components / 20. Every terrain triangle pays for the room reserved here: up to 27 it is cheap
 #if GRASS_DENSITY <= 5
@@ -32,10 +33,45 @@ out vec4 g1;
 out vec2 g2;
 flat out uvec4 g3;
 flat out uvec2 g4;
-#ifdef BLADES
+#ifdef PLANTED
 uniform usampler3D voxelSampler;
 uniform sampler2D noisetex;
 #include "/lib/interact.glsl"
+#ifdef SPRIGS
+uniform sampler2D gtexture;
+// Sprigs on one half of an open side of a leaf block
+void sprout(vec3 a, vec3 b, vec3 c) {
+    vec3 n = normalize(v_nrm[0]), mid = (a + b + c) / 3.0, base = fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5; float dist = length(mid);
+    if (dist > LEAF_DISTANCE || dot(n, mid) > 0.35 * dist) return;         // seen from behind it only hides itself
+    ivec3 v = ivec3(floor(mid + n * 0.4 + base));
+    int up = any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, VOXEL_DIM)) ? 0 : int(texelFetch(voxelSampler, v, 0).r);
+    if (up != 0 && up != ID_PARTIAL && up < ID_EMISSIVE) return;
+    vec3 own = floor(mid - n * 0.4 + base), d = mid - n * 0.4 + base - own - 0.5, cell = mod(own + floor(cameraPosition), 128.0) + n * vec3(0.21, 0.37, 0.43) + step(0.0, dot(d - n * dot(n, d), vec3(1.0, 0.41, 0.17))) * 0.17;
+    float far1 = smoothstep(0.20, 0.80, dist / LEAF_DISTANCE), fade = 1.0 - smoothstep(0.78, 1.0, dist / LEAF_DISTANCE), t = frameTimeCounter;
+    int kind = v_bid[0] == ID_NEEDLES ? 1 : v_bid[0] == ID_BLOSSOM ? 2 : 0, m = int(mix(float(min(CARDS, 8)), 3.0, far1) + 0.5);
+    vec2 as = vec2(textureSize(gtexture, 0)); vec4 sum = vec4(0.0), px[8];       // colours of the sprite
+    for (int i = 0; i < 8; i++) { px[i] = texelFetch(gtexture, ivec2(floor((v_sprite[0].xy + (vec2(float(i) + 0.5, float(i * 5 & 7) + 0.5) / 4.0 - 1.0) * v_sprite[0].zw) * as)), 0); sum += vec4(px[i].rgb, 1.0) * step(0.1, px[i].a); }
+    if (sum.a < 0.5) return;
+    sum.rgb /= sum.a;
+    for (int j = 0; j < m; j++) {
+        vec3 h = hash33(cell * 1.7 + float(j) * 3.0 + 5.0), k = hash33(cell.zxy * 1.3 + float(j) * 5.0 + 71.0);
+        vec2 e = fract(hash33(cell * 2.3 + 9.0).xy + float(j) * vec2(0.7548777, 0.5698403)); if (e.x + e.y > 1.0) e = 1.0 - e;        // evenly spread: chance alone leaves bald spots
+        float out1 = h.z; vec3 p = a + (b - a) * e.x + (c - a) * e.y + n * (0.02 + 0.26 * out1);
+        float size = (kind == 1 ? 0.41 : 0.39) * (0.75 + 0.5 * k.x) * mix(1.0, 1.55, far1) * fade, wind = (0.10 + 0.16 * rainStrength) * smoothstep(0.1, 0.8, v_lm[0].y);
+        vec3 f = normalize(n * 0.55 + (k - 0.5) * 2.1 + vec3(sin(t * 1.9 + k.x * 40.0), cos(t * 1.4 + k.y * 40.0), sin(t * 1.6 + k.z * 40.0)) * wind);
+        if (dot(f, p) > 0.0) f = reflect(f, normalize(p));          // the front looks at the camera
+        vec3 s = normalize(cross(abs(f.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0), f)), u = cross(f, s);
+        vec4 tx = px[int(k.y * 7.99)]; vec3 col = mix(sum.rgb, tx.a < 0.1 ? sum.rgb : tx.rgb, 0.45) * v_tint[0].rgb;
+        g3 = packFlat(ID_SPRIG, 0u, normalize(n * 0.75 + f * 0.65), vec4(s, 1.0), vec4(k.z, out1, float(kind) * 0.5, 0.0)); g4 = packSprite(v_sprite[2]);
+        for (int i = 0; i < 3; i++) {           // encloses the circle of the card
+            vec2 q = i == 0 ? vec2(-1.7320508, -1.0) : i == 1 ? vec2(1.7320508, -1.0) : vec2(0.0, 2.0); vec3 w = p + (s * q.x + u * q.y) * size;
+            g0 = vec4(w, v_lm[0].x); g1 = vec4(col, v_lm[0].y); g2 = q;
+            gl_Position = gl_ProjectionMatrix * vec4(sceneToView(w), 1.0); gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w; EmitVertex();
+        }
+        EndPrimitive();
+    }
+}
+#endif
 void vertexOut(vec3 p, vec2 uv) {
     g0 = vec4(p, v_lm[0].x); g1 = vec4(v_tint[0].rgb, v_lm[0].y); g2 = uv;
     gl_Position = gl_ProjectionMatrix * vec4(sceneToView(p), 1.0);
@@ -59,6 +95,9 @@ void main() {
         gl_Position = gl_in[i].gl_Position; EmitVertex();
     }
     EndPrimitive();
+#ifdef SPRIGS
+    if (isLeaves(v_bid[0])) { sprout(a, b, c); return; }
+#endif
 #ifdef BLADES
     if (grown == 0u) return;
     vec2 wrap = fract(cameraPosition.xz) + mod(floor(cameraPosition.xz), 128.0), cell = floor(centre.xz + wrap);

@@ -169,6 +169,9 @@ uniform float alphaTestRef;
 #ifdef BLADES
 #include "/lib/grass.glsl"
 #endif
+#ifdef SPRIGS
+#include "/lib/leaves.glsl"
+#endif
 #if !(defined GB_TERRAIN && defined REALISTIC_MATERIALS && defined COLORED_LIGHT && defined VOXEL_REFLECTIONS)
 #undef EDGE_BLEND
 #endif
@@ -266,7 +269,7 @@ Prism prisms(vec2 p, float size, float seed) {
     return r;
 }
 #endif
-#if defined GB_TERRAIN && defined REALISTIC_MATERIALS
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS && !defined SPRIGS
 // Single leaves in front of a block of foliage. f: position on the sprite, cell: which block. Returns the visible leaf
 struct Leaf { bool hit; vec2 n; float tone, rib, deep; vec2 at; };
 Leaf foliage(vec2 p, bool needles, float grow) {
@@ -391,11 +394,27 @@ void bladeSurface() {
 }
 #endif
 
+#ifdef SPRIGS
+void sprigSurface() {
+    vec2 slope; float tone, rib; int kind = int(oreHost.b * 2.0 + 0.5);
+    if (!sprigShape(uv, kind, floor(oreHost.r * 255.0 + 0.5), slope, tone, rib)) discard;
+    float near1 = 1.0 - smoothstep(0.03, 0.12, fwidth(uv.x)); vec3 T = tangent.xyz, alb = toLinear(tint.rgb);
+    if (kind == 2) alb = mix(alb, alb * vec3(0.85, 0.38, 0.46), sat(-rib) * 0.8) * (0.72 + 0.56 * tone);
+    else alb *= (0.66 + 0.60 * tone) * (1.0 + 0.35 * rib * near1);
+    alb *= mix(0.55, 1.15, oreHost.g);          // little light reaches the inside of the crown
+    vec3 N = normalize(nrm + (T * slope.x + cross(nrm, T) * slope.y) * 0.55 * mix(0.4, 1.0, near1));
+    writeSurface(alb, N, nrm, 0.10 + 0.08 * tone, 0.016, 0.0, 0.80, mix(0.62, 1.0, oreHost.g));
+}
+#endif
+
 void main() {
 #ifdef GB_TERRAIN
     unpackTerrain();
 #ifdef BLADES
     if (bid == ID_BLADE) { bladeSurface(); return; }
+#endif
+#ifdef SPRIGS
+    if (bid == ID_SPRIG) { sprigSurface(); return; }
 #endif
 #endif
 #if defined DISTANT_HORIZONS && defined GB_TERRAIN
@@ -439,6 +458,14 @@ void main() {
     // a discard would also end the helper pixels beyond the edge, and with them the derivatives used further down
     int matId = materialOf(bid);
     bool solidGround = (isGround(matId) || isCrafted(matId) || isOre(matId)) && !(bid == ID_GRASS && abs(tint.r - tint.g) > 0.02 && abs(nrm.y) < 0.5);
+#ifdef SPRIGS
+    // the inside of the crown: dark, a plain backdrop for the sprigs of terrain_gs.glsl
+    float crown = isLeaves(bid) ? 1.0 - smoothstep(0.55, 0.95, length(scenePos) / LEAF_DISTANCE) : 0.0;
+    if (crown > 0.0) {
+        vec4 in1 = textureLod(gtexture, sprite.xy, spriteLod(sprite.zw));
+        c = vec4(mix(c.rgb, in1.rgb / max(in1.a, 0.3) * mix(0.08, 0.34, textureLod(noisetex, (uv - sprite.xy) / sprite.zw * 0.22 + floor(scenePos.xz + cameraPosition.xz) * 0.37, 0.0).g), crown), crown > ditherT(gl_FragCoord.xy) ? 1.0 : c.a);
+    }
+#else
     Leaf leaf = Leaf(false, vec2(0.0), 0.5, 0.0, 1.0, vec2(0.0)); float leafy = 0.0; vec3 lT = vec3(1.0, 0.0, 0.0), lB = vec3(0.0, 1.0, 0.0);
     if (isLeaves(bid) && sprite.z > 0.0) {
         leafy = 1.0 - smoothstep(0.010, 0.026, length(scenePos) * 1.4 / viewHeight);
@@ -456,6 +483,7 @@ void main() {
             } else if (c.a >= cut) c.rgb *= mix(1.0, 0.32, leafy);          // dark inside of the crown
         }
     }
+#endif
     if (c.a < cut && !solidGround) discard;
 #else
     if (c.a < cut) discard;
@@ -673,10 +701,12 @@ void main() {
         f0 = (GEM_F0 + 3.0) / 255.0; sss = GEM_SSS; emission *= 0.05; seamless = true;
     }
 #endif
-#if defined GB_TERRAIN && defined REALISTIC_MATERIALS
+#if defined GB_TERRAIN && defined SPRIGS
+    if (crown > 0.0) { smoothness = mix(smoothness, 0.08, crown); f0 = mix(f0, 0.010, crown); ao *= mix(1.0, 0.6, crown); sss *= 1.0 - 0.7 * crown; }
+#elif defined GB_TERRAIN && defined REALISTIC_MATERIALS
     if (leaf.hit) {
         N = normalize(gN + (lT * leaf.n.x + lB * leaf.n.y) * leafy * min(SURFACE_BUMP, 1.5));
-        smoothness = mix(smoothness, 0.33 + 0.10 * leaf.tone, leafy); ao *= mix(1.0, 0.70, leaf.deep * leafy);
+        smoothness = mix(smoothness, 0.14 + 0.08 * leaf.tone, leafy); f0 = mix(f0, 0.016, leafy); ao *= mix(1.0, 0.70, leaf.deep * leafy);
     }
 #endif
 #ifdef GB_TERRAIN

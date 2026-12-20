@@ -24,7 +24,7 @@ logs = [f"{w}_log" for w in TREES] + ["crimson_stem", "warped_stem"]; bare = ["s
 for k, axis in enumerate("yxz"): add(47 + k, [f"{l}:axis={axis}" for l in logs])     # the axis tells bark from end grain
 for k, axis in enumerate("yxz"): add(143 + k, [f"{l}:axis={axis}" for l in bare])
 for i, p in ((94, ""), (146, "stripped_")): add(i, [f"{p}{w}_wood" for w in TREES] + [f"{p}{w}_hyphae" for w in ("crimson", "warped")])
-add(50, [f"{w}_leaves" for w in WOODS[:9] if w != "spruce"] + ["azalea_leaves", "flowering_azalea_leaves"]); add(152, "spruce_leaves")
+add(50, [f"{w}_leaves" for w in WOODS[:9] if w not in ("spruce", "cherry")] + ["azalea_leaves", "flowering_azalea_leaves"]); add(152, "spruce_leaves"); add(168, "cherry_leaves")
 add(51, """short_grass grass fern dead_bush bush short_dry_grass tall_dry_grass leaf_litter wildflowers pink_petals dandelion poppy blue_orchid allium azure_bluet red_tulip orange_tulip
  white_tulip pink_tulip oxeye_daisy cornflower lily_of_the_valley wither_rose torchflower open_eyeblossom closed_eyeblossom sugar_cane wheat carrots potatoes beetroots
  torchflower_crop sweet_berry_bush nether_wart crimson_roots warped_roots nether_sprouts seagrass kelp kelp_plant brown_mushroom red_mushroom attached_melon_stem attached_pumpkin_stem
