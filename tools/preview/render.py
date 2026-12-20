@@ -95,6 +95,7 @@ class Renderer:
         s.glass = s.tex2d(2048, 2048, 0x8236, 0x8D94, 0x1405, near=True)
         a = scene.atlas(PACK_DIR); s.atlas = s.tex2d(256, 256, 0x8058, 0x1908, 0x1401, a, near=True, repeat=True, mips=4)
         s.noise = s.tex2d(256, 256, 0x8058, 0x1908, 0x1401, np.array(Image.open(SH / "tex/noise.png")), repeat=True)
+        s.nlod = s.tex2d(196, 134, 0x8058, 0x1908, 0x1401, np.array(Image.open(SH / "tex/noiselod.png")))
         s.cloud = s.tex3d(128, 128, 128, 0x822B, 0x8227, 0x1401, (SH / "tex/clouds.bin").read_bytes(), True)
         s.vox = s.tex3d(128, 64, 128, 0x8232, 0x8D94, 0x1401, None, False, True)
         s.brick = s.tex3d(16, 8, 32, 0x8232, 0x8D94, 0x1401, None, False, True)
@@ -142,7 +143,7 @@ class Renderer:
     def samplers(s):
         d = {f"colortex{k}": (0xDE1, s.ct[k][s.cur[k]]) for k in s.ct}
         d.update(dhDepthTex0=(0xDE1, s.dhdepth[0]), dhDepthTex1=(0xDE1, s.dhdepth[1]), depthtex0=(0xDE1, s.depth[0]), depthtex1=(0xDE1, s.depth[1]), depthtex2=(0xDE1, s.depth[1]), shadowtex0=(0xDE1, s.sdepth[0]), shadowtex1=(0xDE1, s.sdepth[1]),
-                 shadowcolor0=(0xDE1, s.scol), gtexture=(0xDE1, s.atlas), normals=(0xDE1, s.nrm), specular=(0xDE1, s.spec), noisetex=(0xDE1, s.noise), cloudNoise=(0x806F, s.cloud),
+                 shadowcolor0=(0xDE1, s.scol), gtexture=(0xDE1, s.atlas), normals=(0xDE1, s.nrm), specular=(0xDE1, s.spec), noisetex=(0xDE1, s.noise), cloudNoise=(0x806F, s.cloud), noiseLod=(0xDE1, s.nlod),
                  voxelSampler=(0x806F, s.vox), atlasTex=(0xDE1, s.atlas), brickSampler=(0x806F, s.brick), spriteTop=(0x806F, s.sprites[0]), spriteSide=(0x806F, s.sprites[1]), glassSampler=(0xDE1, s.glass), waveSampler=(0xDE1, s.wave), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
         return d
     def use(s, p, extra=None):
@@ -367,11 +368,14 @@ SCENES = {
     **{f"drawn{k}": dict(cam=(93 + k * 6, 71.4, 144.2), look=(180, 4), time=3500, world="lab") for k in range(4)}, "lamps": dict(cam=(130, 71.4, 144.2), look=(180, 4), time=3500, world="lab"), "lamps_night": dict(cam=(130, 71.4, 144.2), look=(180, 4), time=17000, world="lab"),
     "trees": dict(cam=(31.5, 25.2, 46.5), look=(180, -6), time=3500, world="grove"), "tree_cherry": dict(cam=(45.0, 23.8, 38.5), look=(160, -32), time=3500, world="grove"), "flowers": dict(cam=(30, 25.4, 49.5), look=(180, 34), time=3500, world="grove", walker=lambda t: (25.5 + 3.2 * t, 23.62, 45.3)), "marble": dict(cam=(10.5, 24.4, 54.5), look=(180, 8), time=3500, world="grove"), "marble_near": dict(cam=(8.0, 24.0, 49.6), look=(196, 6), time=3500, world="grove"), "tree_top": dict(cam=(20.5, 33.2, 34.0), look=(170, 48), time=3500, world="grove"), "tree_edge": dict(cam=(25.6, 29.6, 36.4), look=(152, 12), time=3500, world="grove"), "tree_in": dict(cam=(22.3, 26.9, 33.6), look=(150, -20), time=3500, world="grove"), "tree_oak": dict(cam=(22.5, 23.8, 38.0), look=(170, -30), time=9500, world="grove"), "tree_spruce": dict(cam=(33.5, 24.5, 38.5), look=(168, -18), time=3500, world="grove"), "tree_night": dict(cam=(45.0, 23.8, 38.5), look=(160, -32), time=17000, world="grove", held=14),
     "leaves_near": dict(cam=(144.5, 71.2, 145.6), look=(180, 6), time=3500, world="lab"), "leaves_low": dict(cam=(141.5, 69.8, 143.4), look=(190, -8), time=3500, world="lab"), "wool_near": dict(cam=(116.2, 71.1, 142.4), look=(184, 4), time=3500, world="lab"), "drawn_side": dict(cam=(95.6, 72.6, 142.0), look=(140, 26), time=3000, world="lab"),
+    "marble_far": dict(cam=(10.5, 26.0, 62.0), look=(180, 8), time=3500, world="grove", fov=32), "gems_far": dict(cam=(34, 43.5, 92), look=(180, 3), time=3800, world="lab", fov=34), "gems_near": dict(cam=(34, 42.2, 69), look=(180, 1), time=3800, world="lab"),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
 for _n, _s in (("dh_noon", dict(cam=(112, 118, 112), look=(-60, 12), time=4500)), ("dh_lake", dict(cam=(112, 65.2, 80), look=(160, 2), time=3500)), ("dh_dusk", dict(cam=(112, 96, 112), look=(88, 4), time=12000)),
     ("dh_fly", dict(cam=(112, 260, 112), look=(-100, 24), time=7000)), ("dh_night", dict(cam=(112, 96, 112), look=(20, 2), time=17000)), ("dh_edge", dict(cam=(60, 78, 92), look=(-38, 8), time=4500))):
     SCENES[_n] = dict(_s, far=96., dh=True)
+SCENES["dh_flat"] = dict(cam=(112, 30, 112), look=(40, 14), time=10600, far=96., dh=True, world="flat")
+SCENES["dh_flat_noon"] = dict(SCENES["dh_flat"], time=5000)
 def parse(v): return True if v == "on" else False if v == "off" else v
 def main():
     a = argparse.ArgumentParser(); a.add_argument("scenes", nargs="*"); a.add_argument("--check", action="store_true"); a.add_argument("--matrix", action="store_true", help="compile with every option toggled"); a.add_argument("--size", default="1280x720"); a.add_argument("--frames", type=int, default=64)

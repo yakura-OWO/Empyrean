@@ -313,6 +313,10 @@ def end():
         w[cx, 72 + k * 2, cz] = N["pearl"]
     return w
 
+def flat():
+    """Superflat land, goes on in the LODs a hair lower than the blocks"""
+    w = np.zeros((224, 40, 224), np.uint8); w[:, :5] = N["stone"]; w[:, 5] = N["grass"]; return w
+
 def light(w, has_sky=True):
     op = opaque[w]; trans = ~op; H = w.shape[1]
     sky = np.zeros(w.shape, np.int8); blk = np.array([0] + [b[5] for b in BL[1:]], np.int8)[w]
@@ -439,6 +443,9 @@ LOD_R = 1500
 def lods(w):
     """Coarse terrain around the test world in the spirit of Distant Horizons: flat coloured 4 block columns."""
     S, c = w.shape[0], 4; n = (2 * LOD_R + S) // c; o = -LOD_R
+    if w.shape[1] == 40:
+        q = np.zeros((1, 4, 30), np.float32); a, b = -LOD_R, S + LOD_R; q[0, :, :3] = [(a, 5.98, a), (a, 5.98, b), (b, 5.98, b), (b, 5.98, a)]; q[..., 4] = 1; q[..., 6:10] = (.30, .46, .21, 1); q[..., 13] = 240; q[..., 14] = 13
+        return {"lod": q, "lodwater": q * 0}
     solid = (w > 0) & (w != N["water"]) & (w != N["tallgrass"]) & (w != N["flower"]); top = w.shape[1] - 1 - solid[:, ::-1].argmax(1)
     f = fractal(n, 9, 7, 21); m = fractal(n, 5, 6, 22); h = 38 + f * 52 + np.clip(m - .5, 0, 1) ** 1.4 * 420; x = (np.arange(n) + .5) * c + o; near = np.maximum(abs(x - S / 2)[:, None], abs(x - S / 2)[None]) - S / 2
     t = np.clip(near / 160, 0, 1); h = h * t + 63 * (1 - t); i = np.clip(x.astype(int), 0, S - 1); ins = near < 0; h = np.where(ins, top[np.ix_(i, i)] + 1, h).astype(int)
