@@ -19,6 +19,12 @@ bool sameBlock(ivec3 p, int id, bool glass, bool top, vec2 mid) {
     return false;
 #endif
 }
+// size of the drawn quad in blocks. halfSize: of its part of the atlas
+vec2 quadSize(vec2 uv, vec3 scene, vec2 halfSize) {
+    vec3 dx = dFdx(scene), dy = dFdy(scene); vec2 ux = dFdx(uv), uy = dFdy(uv);
+    float det = ux.x * uy.y - ux.y * uy.x;
+    return det == 0.0 ? vec2(1.0) : vec2(length(dx * uy.y - dy * ux.y), length(dy * ux.x - dx * uy.x)) / abs(det) * halfSize * 2.0;
+}
 vec2 connectedUV(vec2 uv, vec3 scene, vec3 N, int id, bool glass, vec2 mid) {
     vec3 dx = dFdx(scene), dy = dFdy(scene);
     vec2 ux = dFdx(uv), uy = dFdy(uv);

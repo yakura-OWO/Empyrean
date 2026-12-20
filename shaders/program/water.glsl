@@ -155,8 +155,18 @@ void main() {
 #else
 #ifdef SEAMLESS
     vec2 tuv = uv, gx = dFdx(uv), gy = dFdy(uv);
-    if (bid >= ID_STAINED && bid <= ID_GLASS) tuv = connectedUV(uv, scenePos, N, bid, true, vec2(0.0));
+    bool rim = false;
+    if (bid >= ID_STAINED && bid <= ID_GLASS) {
+        vec2 qs = quadSize(uv, scenePos, sprite.zw);
+        rim = min(qs.x, qs.y) < 0.3;            // narrow edge of a pane: its sprite does not line up with the block
+        if (rim) {
+            vec3 v = sceneToVoxel(scenePos + N * 0.3);
+            if (abs(N.y) > 0.5 && inVoxel(v) && texelFetch(voxelSampler, ivec3(v), 0).r == uint(bid)) discard;      // inside a stack of panes
+            tuv = sprite.xy; gx = gy = vec2(0.0);
+        } else tuv = connectedUV(uv, scenePos, N, bid, true, vec2(0.0));
+    }
     vec4 c = textureGrad(gtexture, tuv, gx, gy) * tint;
+    if (rim) c.a *= 0.8;
 #else
     vec4 c = texture(gtexture, uv) * tint;
 #endif
