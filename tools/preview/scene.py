@@ -3,10 +3,23 @@ import numpy as np
 
 T = {n: k for k, n in enumerate("""grass_top grass_side dirt stone sand log log_top leaves planks glass water cobble torch glowstone tallgrass flower
  iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass slime honey copper splash gravel ore_coal ore_iron ore_gold ore_redstone ore_diamond ore_lapis ore_emerald cluster polished quartz amethyst lapis coal raw_iron
- granite diorite deepslate concrete sandstone sbricks vbricks soulsand soulsoil basalt smoothbasalt blackstone moss podzol clay calcite tuff drip nylium bedrock terracotta polgranite stripped stripped_top wool birch crimson_top ore_copper ore_quartz ore_deepdia armour_0 armour_1 armour_2 armour_3 armour_4 armour_5 armour_6 armour_9 sword_0 sword_1 sword_2 sword_3 sword_4 sword_5 sword_7 sword_8""".split())}
+ granite diorite deepslate concrete sandstone sbricks vbricks soulsand soulsoil basalt smoothbasalt blackstone moss podzol clay calcite tuff drip nylium bedrock terracotta polgranite stripped stripped_top wool birch crimson_top ore_copper ore_quartz ore_deepdia ore_nethergold ore_deepcoal infested hl smooth armour_0 armour_1 armour_2 armour_3 armour_4 armour_5 armour_6 armour_9 sword_0 sword_1 sword_2 sword_3 sword_4 sword_5 sword_7 sword_8""".split())}
 GEAR = {0: (.80, .80, .80), 1: (.95, .80, .25), 2: (.25, .85, .80), 3: (.27, .23, .25), 4: (.55, .55, .57), 5: (.80, .45, .33), 6: (.55, .34, .22), 7: (.50, .38, .18), 8: (.52, .52, .52), 9: (.28, .60, .30)}
 
-def atlas():
+# tiles of the atlas that can be taken from a resource pack, see --pack
+PACK = {"stone": "stone", "dirt": "dirt", "cobble": "cobblestone", "netherrack": "netherrack", "deepslate": "deepslate", "planks": "oak_planks", "sbricks": "stone_bricks", "vbricks": "bricks", "gravel": "gravel", "infested": "infested_stone", "smooth": "smooth_stone", "hl": "high_light_b",
+        "ore_deepdia": "deepslate_diamond_ore", "ore_quartz": "nether_quartz_ore", "ore_nethergold": "nether_gold_ore", "ore_deepcoal": "deepslate_coal_ore", **{"ore_" + n: n + "_ore" for n in "coal iron gold copper redstone diamond lapis emerald".split()}}
+def atlas(pack=None):
+    a = draw_atlas()
+    if pack:
+        from PIL import Image; from pathlib import Path
+        for n, f in PACK.items():
+            p = next(iter(Path(pack).rglob(f"textures/block/{f}.png")), None)
+            if p:
+                i = np.array(Image.open(p).convert("RGBA")); y, x = divmod(T[n], 16); a[y*16:y*16+16, x*16:x*16+16] = np.array(Image.fromarray(i[:i.shape[1]]).resize((16, 16), 0)); print("pack:", f)
+    return a
+
+def draw_atlas():
     rng = np.random.default_rng(3)
     a = np.zeros((256, 256, 4), np.float32)
     def put(name, img):
@@ -62,7 +75,9 @@ def atlas():
         for _ in range(7):
             y, x = r2.integers(2, 12, 2); o[y:y+2, x:x+3, :3] = np.array(c) * r2.uniform(.8, 1.15); o[y+2, x:x+2, :3] = np.array(c) * .7
         put("ore_" + n, np.clip(o, 0, 1))
-    for n, base, c in (("copper", st, (.88, .48, .32)), ("quartz", a[(T["netherrack"] // 16) * 16:(T["netherrack"] // 16) * 16 + 16, (T["netherrack"] % 16) * 16:(T["netherrack"] % 16) * 16 + 16], (.90, .85, .80)), ("deepdia", noisy((.31, .31, .32), .14), (.36, .92, .91))):
+    sm = noisy((.63, .63, .63), .03); sm[0] = sm[-1] = sm[:, 0] = sm[:, -1] = (.47, .47, .47, 1); put("smooth", sm)
+    put("infested", st.copy()); put("hl", np.ones((16, 16, 4)) * (.75, .45, 1, 1))
+    for n, base, c in (("nethergold", a[(T["netherrack"] // 16) * 16:(T["netherrack"] // 16) * 16 + 16, (T["netherrack"] % 16) * 16:(T["netherrack"] % 16) * 16 + 16], (.98, .80, .25)), ("deepcoal", noisy((.31, .31, .32), .14), (.08, .08, .08)), ("copper", st, (.88, .48, .32)), ("quartz", a[(T["netherrack"] // 16) * 16:(T["netherrack"] // 16) * 16 + 16, (T["netherrack"] % 16) * 16:(T["netherrack"] % 16) * 16 + 16], (.90, .85, .80)), ("deepdia", noisy((.31, .31, .32), .14), (.36, .92, .91))):
         o = base.copy(); r2 = np.random.default_rng(60)
         for _ in range(7): y, x = r2.integers(2, 12, 2); o[y:y+2, x:x+3, :3] = np.array(c) * r2.uniform(.8, 1.1)
         put("ore_" + n, np.clip(o, 0, 1))
@@ -120,7 +135,7 @@ BL = [None,
   ("granite", 61, "granite", "granite", 0, 0), ("diorite", 61, "diorite", "diorite", 0, 0), ("deepslate", 62, "deepslate", "deepslate", 0, 0), ("pore", 63, "end_stone", "end_stone", 0, 0), ("concrete", 67, "concrete", "concrete", 0, 0),
   ("sandstone", 68, "sandstone", "sandstone", 0, 0), *[(n, i, t, s, 0, 0) for n, i, t, s in (("soulsand", 11, "soulsand", "soulsand"), ("soulsoil", 12, "soulsoil", "soulsoil"), ("basalt", 13, "basalt", "basalt"), ("smoothbasalt", 14, "smoothbasalt", "smoothbasalt"), ("blackstone", 15, "blackstone", "blackstone"), ("moss", 16, "moss", "moss"), ("podzol", 17, "podzol", "dirt"),
     ("clay", 18, "clay", "clay"), ("calcite", 19, "calcite", "calcite"), ("tuff", 55, "tuff", "tuff"), ("drip", 56, "drip", "drip"), ("nylium", 57, "nylium", "netherrack"), ("bedrock", 58, "bedrock", "bedrock"), ("terracotta", 140, "terracotta", "terracotta"), ("polgranite", 141, "polgranite", "polgranite"), ("stripped", 143, "stripped_top", "stripped"), ("wool", 147, "wool", "wool"), ("birch", 47, "stripped_top", "birch"),
-    ("ore_copper", 135, "ore_copper", "ore_copper"), ("ore_quartz", 139, "ore_quartz", "ore_quartz"), ("ore_deepdia", 131, "ore_deepdia", "ore_deepdia"))],
+    ("ore_copper", 135, "ore_copper", "ore_copper"), ("ore_quartz", 139, "ore_quartz", "ore_quartz"), ("ore_deepdia", 131, "ore_deepdia", "ore_deepdia"), ("ore_nethergold", 134, "ore_nethergold", "ore_nethergold"), ("ore_deepcoal", 137, "ore_deepcoal", "ore_deepcoal"), ("infested", 41, "infested", "infested"), ("outlined", 85, "amethyst", "amethyst"), ("smooth", 150, "smooth", "smooth"))],
   ("sbricks", 88, "sbricks", "sbricks", 0, 0), ("vbricks", 88, "vbricks", "vbricks", 0, 0),
   *[(f"{n}_{s}", i, t, t, k, 0) for n, i, t in (("stone", 89, "stone"), ("cobble", 90, "cobble"), ("sbricks", 91, "sbricks"), ("planks", 92, "planks"), ("polished", 93, "polished"), ("quartz", 93, "quartz"), ("deepslate", 65, "deepslate"), ("sandstone", 69, "sandstone")) for s, k in (("slab", 5), ("stairs", 6))]]
 N = {b[0]: k for k, b in enumerate(BL) if b}
@@ -221,10 +236,17 @@ def lab():
     for k, n in enumerate(kinds): w[102+k*5:105+k*5, 60, 106] = N[n + "_stairs"]; w[102+k*5:105+k*5, 60, 104] = N[n + "_slab"]; w[102+k*5:104+k*5, 60:62, 102] = N[n]
     for k, n in enumerate(("stone", "granite", "diorite", "deepslate", "pore", "cobble", "sandstone", "concrete", "sbricks", "vbricks", "planks", "log", "raw_iron", "lapis", "coal")): w[100+k*2:102+k*2, 62:64, 78] = N[n]
     for k, n in enumerate(("soulsand", "soulsoil", "basalt", "smoothbasalt", "blackstone", "deepslate", "bedrock", "netherrack", "nylium", "moss", "podzol", "clay", "calcite", "tuff", "drip", "pore")): w[4+k*2:6+k*2, 60:62, 140:142] = N[n]
+    for k, n in enumerate(("nethergold", "deepcoal")): w[60+k*2:62+k*2, 60:62, 140] = N["ore_" + n]
+    w[64:66, 60:62, 140] = N["infested"]; w[67:69, 60, 140] = N["outlined"]
+    for k, n in enumerate(("redstone", "diamond", "emerald", "lapis", "quartz", "gold", "copper", "iron", "coal", "deepdia", "nethergold", "deepcoal")): w[40+k*2, 66, 140] = N["ore_" + n]       # single blocks, all sides in view
     for k, n in enumerate(("terracotta", "concrete", "wool", "stripped", "birch", "log", "polgranite", "polished")): w[4+k*2:6+k*2, 66:68, 140] = N[n]
     for k, n in enumerate(("redstone", "diamond", "emerald", "lapis", "quartz", "gold", "copper", "iron", "coal", "deepdia")): w[40+k*2:42+k*2, 60:62, 140] = N["ore_" + n]
     w[38:62, 40:58, 120:138] = 0; w[38:62, 45, 120:137] = w[38:62, 50, 120:137] = N["stone"]; w[37, 45:51, 120:137] = w[62, 45:51, 120:137] = w[37:63, 45:51, 119] = w[37:63, 45:51, 136] = N["stone"]        # dark cave with ores
     for k, n in enumerate(("redstone", "diamond", "emerald", "lapis", "gold", "copper", "iron", "coal", "deepdia")): w[40+k*2, 47, 119] = N["ore_" + n]
+    w[144:158, 45:47, 52:66] = N["nylium"]; w[148:153, 46, 57:62] = N["grass"]; w[148, 47:51, 57] = N["log"]; w[150:152, 47, 64] = N["grass"]      # a small patch on other ground
+    for x0, n in ((4, "dirt"), (18, "smooth"), (32, "concrete")):        # basins with steps at 1, 2, 4 and 8 blocks of water
+        w[x0:x0+12, 50:60, 4:20] = N[n]; w[x0+1:x0+11, 59, 5:19] = N["water"]
+        for k, d in enumerate((2, 4, 8)): w[x0+1:x0+11, 60-d:59, 5+4*(k+1)-1:19] = N["water"]
     w[100:142, 60, 108:110] = N["tallgrass"]
     w[120:158, 45, 20:26] = N["planks"]          # raised deck, for rain at grazing angles
     w[40:44, 31, 52:56] = N["iron"]; w[43:46, 32:34, 55] = N["iron"]; w[42, 32, 53] = N["ice"]; w[41, 32, 52] = N["ice"]
@@ -347,6 +369,11 @@ def mesh(w, has_sky=True):
     for n, cs in F:
         c = np.array(cs, np.float32); c[:, 0] = lo + c[:, 0] * (hi - lo); c[:, 2] = lo + c[:, 2] * (hi - lo); c[:, 1] *= ht
         emit("solid", idx, c, n, tile[b, 0], idx, (lo, 6/16, hi, 8/16) if n[1] else (lo, 6/16, hi, 1))
+    idx = np.argwhere(w == N["outlined"])        # coloured strips along the edges, like the models of some resource packs
+    for lo, hi in (((2, 14, 0), (14, 16, 2)), ((2, 14, 14), (14, 16, 16)), ((2, 0, 14), (14, 2, 16)), ((0, 0, 14), (2, 16, 16)), ((14, 0, 14), (16, 16, 16)), ((0, 14, 2), (2, 16, 14)), ((14, 14, 2), (16, 16, 14))):
+        for n, cs in (F[2], F[4]):
+            cs = np.array(cs, np.float32); c = np.array(lo) / 16 + cs * (np.array(hi) - np.array(lo)) / 16 + np.array(n) * .0016; u, v = cs[3] - cs[0], cs[1] - cs[0]
+            emit("solid", idx, c, n, np.full(len(idx), T["hl"]), idx + n, ((c[0] - cs[0]) @ u, (c[0] - cs[0]) @ v, (c[2] - cs[0]) @ u, (c[2] - cs[0]) @ v))
     for kd, boxes in ((5, [((0, 0, 0), (1, .5, 1))]), (6, [((0, 0, 0), (1, .5, 1)), ((0, .5, 0), (1, 1, .5))])):        # slabs and stairs: faces show part of the sprite
         idx = np.argwhere(k == kd); b = w[tuple(idx.T)]
         for lo, hi in boxes:

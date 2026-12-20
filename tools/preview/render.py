@@ -47,7 +47,7 @@ def programs(dim, opts): return sorted({p.stem for p in (SH / dim).iterdir() if 
 class Program:
     def __init__(s, name, dim, opts, strict):
         s.name = name; s.id = gl.CreateProgram(); s.src = {}
-        for ext, t in (("vsh", 0x8B31), ("fsh", 0x8B30), ("csh", 0x91B9)):
+        for ext, t in (("vsh", 0x8B31), ("gsh", 0x8DD9), ("fsh", 0x8B30), ("csh", 0x91B9)):
             p = SH / dim / f"{name}.{ext}"
             if not p.exists(): continue
             src, files = source(p, opts, strict); s.src[ext] = src
@@ -93,7 +93,7 @@ class Renderer:
         s.sdepth = [s.tex2d(s.smres, s.smres, 0x8CAC, 0x1902, 0x1406, near=True) for _ in range(2)]
         s.scol = s.tex2d(s.smres, s.smres, *FMT["RGBA8"])
         s.glass = s.tex2d(2048, 2048, 0x8236, 0x8D94, 0x1405, near=True)
-        a = scene.atlas(); s.atlas = s.tex2d(256, 256, 0x8058, 0x1908, 0x1401, a, near=True, repeat=True, mips=4)
+        a = scene.atlas(PACK_DIR); s.atlas = s.tex2d(256, 256, 0x8058, 0x1908, 0x1401, a, near=True, repeat=True, mips=4)
         s.noise = s.tex2d(256, 256, 0x8058, 0x1908, 0x1401, np.array(Image.open(SH / "tex/noise.png")), repeat=True)
         s.cloud = s.tex3d(128, 128, 128, 0x822B, 0x8227, 0x1401, (SH / "tex/clouds.bin").read_bytes(), True)
         s.vox = s.tex3d(128, 64, 128, 0x8232, 0x8D94, 0x1401, None, False, True)
@@ -229,6 +229,16 @@ class Renderer:
         for i, k in enumerate(scene.GEAR):
             for d, q in scene.gear(k, 108 + i * 2.6, 46, 60).items():
                 n = f"gear_{d}"; n in s.mesh or s.dyn(n, q); s.use(s.p["gbuffers_entities"], {"currentRenderedItemId": d}); s.geom(n, pr, mv, 0)
+    def outline(s, b, pr, mv):
+        """Selection box like the game sends it: both ends of every edge twice, the normal holds the direction"""
+        v = []; c = [np.array(p, float) for p in np.ndindex(2, 2, 2)]
+        for p in c:
+            for ax in range(3):
+                if p[ax] == 0:
+                    e = p.copy(); e[ax] = 1
+                    for x in (p, p, e, e): q = np.zeros(30, np.float32); q[:3] = np.array(b) + x * 1.004 - .002; q[3+ax] = 1; q[9] = .4; v.append(q)
+        q = np.array(v, np.float32).reshape(-1, 4, 30); n = len(q); i = (np.arange(n, dtype=np.uint32)[:, None] * 4 + np.array([0, 1, 2, 3, 2, 1], np.uint32)).ravel()
+        s.mesh["outline"] = [q, s.vbo(q), s.vbo(i, 0x8893), n * 6]; s.use(s.p["gbuffers_line"]); gl.Disable(0xB44); s.geom("outline", pr, mv, 0); gl.Enable(0xB44)
     def begin(s, n): 
         if s.frame != s.only if s.only else (s.frame < 24 or s.frame % 2): return None
         q = gen(gl.GenQueries); gl.BeginQuery(0x88BF, q); return (n, q)
@@ -281,6 +291,7 @@ class Renderer:
         q = s.begin("gbuffers_terrain"); gl.Enable(0xB44); s.use(s.p["gbuffers_terrain"]); s.geom("solid", pr, mv, 0); s.end(q)
         if cfg.get("rain") and s.dim == "world0" and not cfg.get("snowy"): s.rain(cam, s.u["frameTimeCounter"]); s.use(s.p["gbuffers_textured_lit"]); gl.Disable(0xB44); s.geom("splash", pr, mv, 0); gl.Enable(0xB44)
         if cfg.get("gear"): gl.Disable(0xB44); s.gear(cfg, pr, mv); gl.Enable(0xB44)
+        if cfg.get("outline"): s.outline(cfg["outline"], pr, mv)
         if cfg.get("hand"): s.hand(cfg["hand"], pr, "solid")
         s.copy(s.depth, s.w, s.h)
         for n in ("deferred", "deferred1", "deferred2", "deferred3", "deferred4", "deferred5"):
@@ -301,6 +312,7 @@ class Renderer:
         w, h = w or s.w, h or s.h; s.target([tex or s.out], None, (w, h)); gl.ReadBuffer(0x8CE0); b = (C.c_float * (w * h * 4))(); gl.PixelStorei(0xD05, 1); gl.ReadPixels(0, 0, w, h, 0x1908, 0x1406, b)
         a = np.frombuffer(b, np.float32).reshape(h, w, 4)[::-1]; return a if raw else (np.clip(a[..., :3], 0, 1) * 255 + .5).astype(np.uint8)
 
+PACK_DIR = None
 HOUSE = (89, 68.5, 106)
 SCENES = {
     "noon": dict(cam=(60, 78, 92), look=(-38, 12), time=4500), "morning": dict(cam=(74, 71, 98), look=(-30, 4), time=900), "house": dict(cam=(90.5, 67.7, 113.5), look=(3, 2), time=3500),
@@ -346,6 +358,9 @@ SCENES = {
     "under_sun": dict(cam=(118, 56.5, 92), look=(96, -62), time=4500, fluid=1, eye=200),
     "lawn": dict(cam=(120, 63.2, 101.5), look=(170, 42), time=4000, world="lab", walker=lambda t: (116.4 + 1.6 * t, 61.62, 99.6)), "lawn_low": dict(cam=(112, 61.62, 109.5), look=(200, 10), time=2000, world="lab"), "lawn_top": dict(cam=(127, 62.4, 101), look=(170, 70), time=4000, world="lab"),
     "lawn_hill": dict(cam=(135.5, 69.2, 162.5), look=(60, 14), time=2500),
+    "orerow2": dict(cam=(63.5, 61.2, 144.4), look=(180, 2), time=3500, world="lab"), "oresingle": dict(cam=(46, 67.6, 143.2), look=(190, 14), time=3500, world="lab"),
+    "patch": dict(cam=(151.2, 48.6, 63.4), look=(160, 30), time=4000, world="lab", walker=lambda t: (151.2, 48.6, 62.6)), "patch_side": dict(cam=(147.5, 48.0, 65.0), look=(215, 10), time=3000, world="lab"),
+    "pool_dirt": dict(cam=(10, 64.5, 23.5), look=(180, 34), time=4000, world="lab", outline=(8, 59, 19)), "pool_smooth": dict(cam=(24, 63.2, 22.5), look=(180, 30), time=4000, world="lab", outline=(25, 59, 19)), "pool_white": dict(cam=(38, 66, 24), look=(180, 38), time=4000, world="lab"), "outline": dict(cam=(112.4, 62.4, 106.9), look=(180, 24), time=3500, world="lab", outline=(112, 60, 104)),
     "raindeck": dict(cam=(147, 46.5, 28.2), look=(170, 8), time=6000, rain=1., world="lab"), "raindeck2": dict(cam=(133, 46.5, 28.2), look=(190, 8), time=6000, rain=1., world="lab"), "raindeck_top": dict(cam=(140, 47.6, 28.2), look=(180, 30), time=6000, rain=1., world="lab"),
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
@@ -356,7 +371,7 @@ def parse(v): return True if v == "on" else False if v == "off" else v
 def main():
     a = argparse.ArgumentParser(); a.add_argument("scenes", nargs="*"); a.add_argument("--check", action="store_true"); a.add_argument("--matrix", action="store_true", help="compile with every option toggled"); a.add_argument("--size", default="1280x720"); a.add_argument("--frames", type=int, default=64)
     a.add_argument("--flicker", action="store_true", help="static camera: share of pixels that keep changing over the last 24 frames")
-    a.add_argument("-D", action="append", default=[], metavar="OPT=VAL"); a.add_argument("--suffix", default=""); a.add_argument("--times", action="store_true"); a.add_argument("--last", action="store_true", help="time only the final frame, e.g. the cost of a fast turn"); a.add_argument("--move", type=float, default=0); a.add_argument("--turn", type=float, default=0, help="degrees per frame"); a.add_argument("--zoom", type=float, default=0, help="fov change per frame")
+    a.add_argument("-D", action="append", default=[], metavar="OPT=VAL"); a.add_argument("--pack", help="folder of an extracted resource pack whose block textures replace the drawn ones"); a.add_argument("--suffix", default=""); a.add_argument("--times", action="store_true"); a.add_argument("--last", action="store_true", help="time only the final frame, e.g. the cost of a fast turn"); a.add_argument("--move", type=float, default=0); a.add_argument("--turn", type=float, default=0, help="degrees per frame"); a.add_argument("--zoom", type=float, default=0, help="fov change per frame")
     a = a.parse_args(); print(*load(), sep=" | "); opts = dict((k, parse(v)) for k, v in (d.split("=", 1) for d in a.D)); w, h = map(int, a.size.split("x"))
     if a.matrix:
         st = (SH / "lib/settings.glsl").read_text(); n = 0
@@ -376,6 +391,7 @@ def main():
                 o = dict(opts, DISTANT_HORIZONS=dh)
                 for p in programs(d, o): Program(p, d, o, True); n += 1
         return print(f"{n} programs compiled and linked")
+    global PACK_DIR; PACK_DIR = a.pack
     OUT.mkdir(parents=True, exist_ok=True); worlds, r = {}, {}
     for n in a.scenes or SCENES:
         c = SCENES[n]; dim = c.get("dim", "world0"); dh = c.get("dh", False); d = (dim, dh, c.get("world", c.get("ice")))
