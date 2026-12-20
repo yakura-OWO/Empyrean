@@ -49,7 +49,7 @@ def samples():
         ("Logs", [w + "_log" for w in WOODS] + "crimson_stem warped_stem bamboo_block stripped_oak_log stripped_birch_log stripped_cherry_log".split()),
         ("Metal", "iron_block gold_block netherite_block copper_block exposed_copper weathered_copper oxidized_copper cut_copper chiseled_copper copper_grate raw_iron_block raw_gold_block raw_copper_block heavy_core anvil".split()),
         ("Minerals", "diamond_block emerald_block lapis_block redstone_block coal_block amethyst_block budding_amethyst slime_block honey_block glowstone shroomlight ochre_froglight verdant_froglight pearlescent_froglight sculk".split()),
-        ("Ores", "coal_ore iron_ore copper_ore gold_ore redstone_ore lapis_ore diamond_ore emerald_ore nether_gold_ore nether_quartz_ore".split()),
+        ("Ores", "coal_ore iron_ore copper_ore gold_ore redstone_ore lapis_ore diamond_ore emerald_ore nether_gold_ore nether_quartz_ore oak_leaves spruce_leaves birch_leaves cherry_leaves azalea_leaves flowering_azalea_leaves".split()),
         ("Deep ores", [f"deepslate_{o}_ore" for o in "coal iron copper gold redstone lapis diamond emerald".split()] + "infested_stone infested_cobblestone infested_deepslate infested_stone_bricks".split()),
         ("Terracotta", [d + "_terracotta" for d in DYES]), ("Concrete", [d + "_concrete" for d in DYES]), ("Wool", [d + "_wool" for d in DYES]), ("Glazed", [d + "_glazed_terracotta" for d in DYES]),
         ("Others", "pumpkin jack_o_lantern melon hay_block sponge wet_sponge target note_block jukebox honeycomb_block dried_kelp_block tnt bee_nest composter barrel lodestone".split())]
@@ -57,7 +57,7 @@ def samples():
     for r, (title, names) in enumerate(rows):
         z = 4 + r * 5; call("samples", 1, 0, z, "sign", t=f"{ZH[title]} {title}", r=0)
         for k, n in enumerate(names):
-            b = n + ("[axis=y]" if n.endswith(("_log", "_stem", "_pillar")) else ""); call("samples", 3 + k * 4, 0, z, "sample", b=b, n=n)
+            b = n + ("[axis=y]" if n.endswith(("_log", "_stem", "_pillar")) else "[persistent=true]" if n.endswith("_leaves") else ""); call("samples", 3 + k * 4, 0, z, "sample", b=b, n=n)
         stop(title, 32, 0, z + 4)
 
 def shapes():
@@ -117,7 +117,7 @@ def glass():
     fill(f, (3, 6, z + 13), (26, 6, z + 15), "light_blue_stained_glass"); fill(f, (3, 8, z + 15), (26, 8, z + 15), "yellow_stained_glass")
     # mirror corner
     fill(f, (36, -1, z + 9), (46, -1, z + 18), "iron_block"); fill(f, (36, 0, z + 9), (46, 3, z + 9), "gold_block"); fill(f, (36, 0, z + 10), (36, 3, z + 18), "iron_block")
-    for k, b in enumerate(("red_wool", "diamond_block", "sea_lantern", "ice", "amethyst_block")): put(f, 39 + k * 2 - 1, 0, z + 13, b)
+    for k, b in enumerate(("ice", "red_wool", "diamond_block", "amethyst_block", "sea_lantern")): put(f, 38 + k * 2, 0, z + 13, b)       # ice melts next to a light
     stop("Glass", 28, 0, z + 8); stop("Coloured light", 16, 0, z + 18, 180, 20); stop("Mirrors", 43, 0, z + 18, 170, 12)
 
 def cave():
