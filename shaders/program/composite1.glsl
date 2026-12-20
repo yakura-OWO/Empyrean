@@ -262,9 +262,9 @@ void main() {
                 if (waterFirst) { vec4 t = textureLod(colortex13, ruv, 0.0); col = col * (1.0 - t.a) + t.rgb; } }
         }
 #endif
-        // light scattering inside the water softens hard block edges with depth
-        if (!under && dr < SKY_D && linDepth(dw) < 96.0) {
-            float zr = linDepth(dr), soft = min((zr - linDepth(dw)) * 0.05, 0.20);
+        // light scattering inside deep water softens what lies far below; shallow ground stays sharp
+        if (!under && dr < SKY_D && linDepth(dw) < 96.0 && linDepth(dr) - linDepth(dw) > 5.2) {
+            float zr = linDepth(dr), soft = min(max(zr - linDepth(dw) - 5.0, 0.0) * 0.012, 0.07);
             vec2 rad = vec2(1.0 / aspectRatio, 1.0) * soft / zr * gbufferProjection[1][1] * 0.5;
             float a0 = dith * TAU, lod = clamp(log2(max(rad.y * viewHeight * 0.45, 1.0)), 0.0, 3.0); vec3 acc = col; float w = 1.0;
             for (int i = 0; i < 5; i++) {
