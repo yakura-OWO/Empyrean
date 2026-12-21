@@ -26,9 +26,18 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 - **Lush grass**: real blades grow on grass blocks; players and animals stand in them
 - **Lush leaves**: real sprigs, needles and cherry blossoms grow out of leaf blocks, with branches inside the crown, so trees nearby lose their square outline
 - **It moves aside**: grass and flowers lean over where players walk and rise again within seconds; animals and boats leave traces too
+- **Footprints**: sand, red sand, snow, gravel, soul sand, mud and clay keep the prints of players and animals for a while
 - **Ripples**: walking and swimming draw a V-shaped wake, diving in makes a bigger splash
 
 ![Trees with real leaves, cherry blossoms, branches inside the crown, a meadow](docs/plants.jpg)
+
+### Seasons
+- Spring, summer, autumn and winter follow the in-game calendar, 8 days each by default, or stay fixed on one
+- **Plants**: flowers and cherry petals in spring, fireflies on summer nights, coloured and falling leaves in autumn, bare trees in winter
+- **Snow**: settles on natural ground, trees and distant LODs in winter, and rain turns into snowfall. This is only how it looks: no snow blocks are placed and crops grow as usual
+- Jungles, savannas and deserts stay as they are
+
+![Spring, summer night, autumn and winter](docs/seasons.jpg)
 
 ### Water
 - Refraction, reflections, caustics, foam along the shore, light shafts under water
@@ -41,6 +50,8 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 - **Deep relief**: joints of bricks and boards, stones and bark have real depth when seen from close by
 - **Blended edges**: neighbouring ground such as sand and grass grow into each other
 - **Ores**: minerals stand out of the rock and glow faintly in the dark; gems are translucent. Coloured outlines that redstone or x-ray style resource packs draw around ores are kept as a raised frame
+- **Crystals on ores**: crystals grow out of diamond and emerald ore exactly where the texture shows the mineral
+- **Campfires, dripstone**: campfires become leaning logs in a ring of stones with real flames, pointed dripstone becomes round stone
 - **Metal, gems, ice and glass**: reflect the blocks around them, even off screen; you can see through diamond, emerald, amethyst and ice
 - **Armour and weapons**: keep their textures and gain reflections
 - LabPBR resource packs are supported, puddles form in the rain
@@ -52,6 +63,7 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 ### Light and sky
 - Soft shadows, coloured shadows of stained glass, light through plants, screen-space global illumination, coloured block light that spreads
 - Atmospheric scattering, volumetric clouds and cirrus, moon phases, Milky Way, aurora, rainbows
+- Fireworks burst into long streaks from their centre
 - Volumetric fog and pulsing lava in the Nether; a black hole with gravitational lensing and nebulae in the End
 
 ![Sunset, aurora, rainbow, moonlight, the Nether and the black hole in the End](docs/sky.jpg)
@@ -70,7 +82,7 @@ The settings menu is available in English and Traditional Chinese, with five pre
 | Surfaces → Deep Relief | Only costs much when you stand close to brick walls or stone |
 | Sun & Shadows → Entity Shadows | Heavy on the CPU with many mobs around |
 
-GPU time measured in the offline previewer on an RTX 4070 at 1440p: about 7.5 ms for a normal day, 8.4 ms at a lake and 7.7 ms on a meadow. This covers the shaders only and is not the same as in-game FPS.
+GPU time measured in the offline previewer on an RTX 4070 at 1440p: about 7.6 ms for a normal day, 8.1 ms at a lake at sunset, 8.7 ms in front of trees and 9.4 ms on a meadow. This covers the shaders only and is not the same as in-game FPS.
 
 ## Development
 
