@@ -80,7 +80,7 @@ bool limbSide(ivec3 c, vec3 o, vec3 n) {
 #endif
 #ifdef CROWNS
 // ---- leaf blocks: a bough, a twig, something that falls, then the sprigs
-float amt, hollow, far1, fade, drop; bool inner; int kind; vec3 avg; vec4 sw;
+float amt, hollow, far1, fade, drop; bool inner; int kind, leafy; vec3 avg; vec4 sw;
 int leafSetup() {
     if (dist > LEAF_DISTANCE) return 0;
     base = fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5; int up = voxelAt(ivec3(floor(mid + N0 * 0.4 + base))); amt = v_oreHost[0].r; float near = mix(CROWN_NEAR, LEAF_DISTANCE * 0.95, smoothstep(0.35, 0.85, 1.0 - amt));          // the less leaves, the farther one sees the branches
@@ -88,26 +88,27 @@ int leafSetup() {
     if (inner ? dist > near * (amt < 0.5 ? 1.0 : 0.6) : up != 0 && up != ID_PARTIAL && up < ID_EMISSIVE) return 0;
     own = floor(mid - N0 * 0.4 + base); vec3 d = mid - N0 * 0.4 + base - own - 0.5; cell = mod(own + floor(cameraPosition), 128.0) + N0 * vec3(0.21, 0.37, 0.43); half1 = step(0.0, dot(d - N0 * dot(N0, d), vec3(1.0, 0.41, 0.17))); cell += half1 * 0.17;
     far1 = smoothstep(0.20, 0.80, dist / LEAF_DISTANCE); fade = 1.0 - smoothstep(0.78, 1.0, dist / LEAF_DISTANCE); hollow = 1.0 - smoothstep(near * 0.7, near, dist); sw = seasonWeights();
-    kind = v_bid[0] == ID_NEEDLES ? 1 : v_bid[0] == ID_BLOSSOM && sw.x > 0.5 ? 2 : 0; int m = dot(N0, mid) > 0.35 * dist ? 0 : int((inner ? 2.0 : mix(float(min(CARDS, 8)), 3.0, far1)) * amt + (amt > 0.97 ? 0.5 : hash12(cell.xz + cell.y * 1.7)));         // seen from behind leaves only hide themselves
+    kind = v_bid[0] == ID_NEEDLES ? 1 : v_bid[0] == ID_BLOSSOM && sw.x > 0.5 ? 2 : 0; float full = inner ? 2.0 : mix(float(min(CARDS, 8)), 3.0, far1); int m = int(full * amt + (amt > 0.97 ? 0.5 : hash12(cell.xz + cell.y * 1.7))); leafy = m; if (kind != 1) m = max(m, int(min(full, 4.0) * smoothstep(0.60, 0.15, amt) + 0.5));          // a bare crown is a haze of thin twigs
+    if (dot(N0, mid) > 0.35 * dist) m = 0;         // seen from behind leaves only hide themselves
     vec2 as = vec2(textureSize(gtexture, 0)); vec4 sum = vec4(0.0); for (int i = 0; i < 8; i++) { vec4 t = texelFetch(gtexture, ivec2(floor((v_sprite[0].xy + (vec2(float(i) + 0.5, float(i * 5 & 7) + 0.5) / 4.0 - 1.0) * v_sprite[0].zw) * as)), 0); sum += vec4(t.rgb, 1.0) * step(0.1, t.a); }
     avg = sum.rgb / max(sum.a, 1.0); return 3 + min(m, half1 < 0.5 && hollow > 0.0 ? 5 : 7);
 }
 // Boughs: every leaf block is joined to the neighbour that is nearest to the trunk. All of them together grow into a tree without any loop.
 // One side per block builds it, so nothing comes and goes when one walks around: its first half the bough and a twig, its second half another twig
-float boughSize(float d) { return 0.006 + 0.15 / (1.0 + 1.1 * d * d); }
+float boughSize(float d) { return 0.006 + 0.11 / (1.0 + 1.3 * d * d); }
 bool bough(int j) {
     vec3 o = own - base, side = mod(own + floor(cameraPosition), 128.0), node = o + limbNode(side); ivec3 c = ivec3(own); if (!limbSide(c, o, N0)) return false;
     vec3 best = vec3(0.0), st = vec3(0.0); float len = 1e3;
     for (int i = 0; i < 486; i++) { vec3 k = vec3(i % 9 - 4, 1 - i / 81, i / 9 % 9 - 4); float l = length(k * vec3(1.0, 0.75, 1.0)); if (l < len && isTrunk(voxelAt(c + ivec3(k)))) { len = l; best = k; } }
     if (len > 100.0) return false;
-    float d = length(best), near = d - 0.01; bool trunk = false;
-    for (int i = 0; i < 27; i++) { vec3 k = vec3(i % 3 - 1, i / 9 - 1, i / 3 % 3 - 1); float l = length(best - k); if (l < near) { int id = voxelAt(c + ivec3(k)); if (id == ID_LEAVES || isTrunk(id)) { near = l; st = k; trunk = isTrunk(id); } } }
+    float d = length(best), near = d - 0.01; bool trunk = false, tip = true;
+    for (int i = 0; i < 27; i++) { vec3 k = vec3(i % 3 - 1, i / 9 - 1, i / 3 % 3 - 1); float l = length(best - k); if (l > d + 0.35 && tip && voxelAt(c + ivec3(k)) == ID_LEAVES) tip = false; if (l < near) { int id = voxelAt(c + ivec3(k)); if (id == ID_LEAVES || isTrunk(id)) { near = l; st = k; trunk = isTrunk(id); } } }
     if (st == vec3(0.0)) return false;
     vec3 h = hash33(side + half1 * 31.0 + 5.0) - 0.5, dn = best / d;
     if (j == 0 && half1 < 0.5) {
         vec3 to = o + st + (trunk ? vec3(0.5) : limbNode(mod(side + st, 128.0))), ax = (node - to) * 0.5, bend = h - dn * dot(h, dn); bend = (bend + vec3(0.0, -0.12, 0.0)) * length(ax) * 0.42;
         float r0 = boughSize(trunk ? 0.7 : near), wide = r0 * 1.12 + 0.01 + length(bend);
-        stick((node + to) * 0.5, ax * 1.02, wide * hollow, ID_SPRIG, vec3(0.0), vec3(boughSize(d) * 4.0, r0 * 4.0, 9.0 / 16.0)); cCol = vec3(dot(bend, normalize(cX)), wide, 0.0); return true;
+        stick((node + to) * 0.5, ax * 1.02, wide * hollow, ID_SPRIG, vec3(0.0), vec3((tip ? 0.007 : boughSize(d)) * 4.0, r0 * 4.0, 9.0 / 16.0)); cCol = vec3(dot(bend, normalize(cX)), wide, 0.0); return true;
     }
     vec3 ax = normalize(vec3(0.0, 0.40, 0.0) - dn * 0.75 + h * 1.9) * (0.30 + 0.14 * fract(h.x * 7.0)); float l = length(ax);
     cP = node + ax * 0.96; cX = ax; cY = normalize(cross(ax, -cP) + 1e-9) * l * 0.62 * hollow; cN = normalize(cross(ax, cY)); if (dot(cN, cP) > 0.0) { cY = -cY; cN = -cN; } cT = ax / l;
@@ -127,6 +128,11 @@ bool leafItem(int j) {
     float i = float(j - 3), m = max(float(min(CARDS, 8)), 1.0); vec3 h = hash33(cell * 1.7 + i * 3.0 + 5.0), k = hash33(cell.zxy * 1.3 + i * 5.0 + 71.0);
     vec2 e = fract(hash33(cell * 2.3 + 9.0).xy + i * vec2(0.7548777, 0.5698403)); if (e.x + e.y > 1.0) e = 1.0 - e;        // evenly spread: chance alone leaves bald spots
     float o = inner ? -0.9 * h.z : mix(0.02 + 0.26 * h.z, 0.28 - 1.0 * pow((i + h.z) / min(m, 6.0), 1.4), hollow), wind = (0.10 + 0.16 * rainStrength) * smoothstep(0.1, 0.8, v_lm[0].y); vec3 p = A + (B - A) * e.x + (C - A) * e.y + N0 * max(o, -0.75);        // close by they fill the block
+    if (j - 3 >= leafy) {           // bare: a spray of twigs that grows out of the block
+        vec3 ax = normalize(N0 * 0.75 + vec3(0.0, 0.45, 0.0) + (k - 0.5) * 1.7) * (0.34 + 0.22 * h.x) * mix(1.0, 1.25, far1) * fade; float l = length(ax); if (l < 0.03) return false;
+        cP = p + ax * 0.70; cX = ax; cY = normalize(cross(ax, -cP) + 1e-9) * l; cN = normalize(cross(ax, cY)); if (dot(cN, cP) > 0.0) { cY = -cY; cN = -cN; } cT = ax / l;
+        cShape = TWIG; cId = ID_SPRIG; cCol = v_tint[0].rgb; cData = vec3(k.z, 0.80, 10.0 / 16.0); return true;
+    }
     float size = (kind == 1 ? 0.41 : 0.39) * (0.75 + 0.5 * k.x) * mix(1.0, 1.55, far1) * fade * smoothstep(0.30, 1.30, length(p)); if (size < 0.02) return false;          // nothing right in front of the eyes
     vec3 f = normalize(N0 * 0.55 + (k - 0.5) * 2.1 + vec3(sin(t * 1.9 + k.x * 40.0), cos(t * 1.4 + k.y * 40.0), sin(t * 1.6 + k.z * 40.0)) * wind);
     vec4 tx = texelFetch(gtexture, ivec2(floor((v_sprite[0].xy + (floor(k.yx * 8.0) + 0.5) / 4.0 * v_sprite[0].zw - v_sprite[0].zw) * vec2(textureSize(gtexture, 0)))), 0);
