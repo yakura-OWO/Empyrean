@@ -26,7 +26,7 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 - **Lush grass**: real blades grow on grass blocks; players and animals stand in them
 - **Lush leaves**: real sprigs, needles and cherry blossoms grow out of leaf blocks, with branches inside the crown, so trees nearby lose their square outline
 - **It moves aside**: grass and flowers lean over where players walk and rise again within seconds; animals and boats leave traces too
-- **Footprints**: sand, red sand, snow, gravel, soul sand, mud and clay keep the prints of players and animals for a while
+- **Tracks**: walking through sand, red sand, snow, gravel, soul sand, mud and clay ploughs a shallow furrow with raised sides that stays for a while
 - **Ripples**: walking and swimming draw a V-shaped wake, diving in makes a bigger splash
 
 ![Trees with real leaves, cherry blossoms, branches inside the crown, a meadow](docs/plants.jpg)
@@ -82,7 +82,7 @@ The settings menu is available in English and Traditional Chinese, with five pre
 | Surfaces → Deep Relief | Only costs much when you stand close to brick walls or stone |
 | Sun & Shadows → Entity Shadows | Heavy on the CPU with many mobs around |
 
-GPU time measured in the offline previewer on an RTX 4070 at 1440p: about 7.6 ms for a normal day, 8.1 ms at a lake at sunset, 8.7 ms in front of trees and 9.4 ms on a meadow. This covers the shaders only and is not the same as in-game FPS.
+GPU time measured in the offline previewer on an RTX 4070 at 1440p: about 7.8 ms for a normal day, 8.4 ms at a lake at sunset, 9.7 ms in front of trees and 9.5 ms on a meadow. This covers the shaders only and is not the same as in-game FPS.
 
 ## Development
 
