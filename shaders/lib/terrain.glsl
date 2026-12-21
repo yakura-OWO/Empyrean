@@ -206,7 +206,7 @@ void terrainMaterial(int id, vec3 tex, vec3 mean, vec2 q, bool top, float px, in
     } else if (id == ID_SAND) {                     // wind ripples and single grains
         vec2 d = floor(vec2(13.94, 9.69) / TAU * WRAP) * TAU / WRAP;
         float s = dot(q, d) + (M.r - 0.5) * 7.0 + (L.r - 0.5) * 24.0, r = top ? (0.5 + 0.5 * sin(s)) * mid * smoothstep(0.30, 0.62, L.a) : 0.0;
-        alb = mean * mix(vec3(1.0), rel, 0.22) * (0.88 + 0.09 * r + 0.16 * (M.r - 0.5) + 0.10 * L.g) * (1.0 + grain * 0.34);
+        alb = mean * vec3(0.80, 0.775, 0.735) * mix(vec3(1.0), rel, 0.22) * (0.88 + 0.09 * r + 0.16 * (M.r - 0.5) + 0.10 * L.g) * (1.0 + grain * 0.34);
         h = r * 0.012 + M.r * 0.026 + grain * 0.0016;
         smoothness = 0.16 + 0.22 * step(0.46, grain);
     } else if (id == ID_SNOW) {

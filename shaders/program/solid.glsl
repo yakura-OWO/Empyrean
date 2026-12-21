@@ -850,7 +850,7 @@ void main() {
 #endif
         if (fringe) { float sn = snowAmount() * smoothstep(0.80, 0.95, lm.y); m = mix(m, snowCol, sn); lt = mix(lt, vec3(1.0), sn); }
         if (id == 102) emission = 0.16 * smoothstep(0.10, 0.45, tx.r);       // glow without the pixels of the sprite
-        ao *= mix(0.45, 1.0, cav); m *= mix(0.62, 1.0, sunIn);
+        ao *= mix(0.38, 1.0, cav); m *= mix(0.52, 1.0, sunIn);
         alb = m * lt; sss = id == ID_SNOW ? 0.45 : (id == ID_GRASS && top) || id == ID_MOSS || id == ID_WOOL ? 0.18 : 0.0;
         // bump from screen-space derivatives of the height
         vec3 sx = dFdx(scenePos), sy = dFdy(scenePos), r1 = cross(sy, gN), r2 = cross(gN, sx);
