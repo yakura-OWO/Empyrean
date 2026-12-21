@@ -157,13 +157,18 @@ int grassSetup() {
 #endif
     return extra + min(n, (CARDS <= 5 ? 7 : CARDS) - extra);
 }
+// How the sward leans at a place: wind, and what walks through it. y: how far it is pressed down
+vec3 sway(vec3 p, float tall, float ang, vec3 push) {
+    float t = frameTimeCounter, gust = 0.5 + 0.5 * sin(dot(p.xz + wrap, vec2(0.30, 0.21)) - t * 1.5);
+    vec2 w = (vec2(0.16, 0.10) * (0.3 + gust) + vec2(sin(t * 2.3 + ang), cos(t * 1.9 + ang * 1.7)) * 0.035) * (1.0 + 1.8 * rainStrength); return vec3(w.x * tall + push.x * 0.8, sat(-push.y * 1.8), w.y * tall + push.z * 0.8);
+}
 void grassItem(int j) {
     float t = frameTimeCounter;
 #ifdef SPRIGS
     if (j < extra) {
         vec3 k = hash33(vec3(gc.yx + float(j) * 7.0, half1 * 5.0 + 23.0)), p = vec3(centre.x - 0.5 + k.x, min(A.y, min(B.y, C.y)), centre.z - 0.5 + k.y), f = normalize(vec3(k.z - 0.5, 1.4, k.x - 0.5)), col = vec3(1.0); float size = 0.16;
         if (what == 5) { p.y += 0.06 + 0.20 * k.z * GRASS_HEIGHT; col = fallColour(k.z); size = 0.095; }
-        else if (what == 6) { size = 0.050 + 0.025 * seed3.y; p.y += GRASS_HEIGHT * (0.55 + 0.35 * k.z); p.xz += vec2(sin(t * 1.6 + k.x * 9.0), cos(t * 1.3 + k.y * 9.0)) * 0.02; col = k.y < 0.4 ? vec3(0.97, 0.96, 0.92) : k.y < 0.65 ? vec3(0.98, 0.84, 0.22) : k.y < 0.85 ? vec3(0.66, 0.52, 0.94) : vec3(0.95, 0.52, 0.66); }
+        else if (what == 6) { size = 0.050 + 0.025 * seed3.y; float tall = GRASS_HEIGHT * (0.55 + 0.35 * k.z); vec3 sw1 = sway(p, tall, k.y * TAU, dist < 14.0 ? iaPush(p + vec3(0.0, 0.5, 0.0)) : vec3(0.0)); p.xz += sw1.xz; p.y += sqrt(max(tall * tall - min(dot(sw1.xz, sw1.xz), tall * tall * 0.85), 0.0)) * (1.0 - 0.55 * sw1.y); f = normalize(f + vec3(sw1.x, 0.0, sw1.z) * 1.6); col = k.y < 0.4 ? vec3(0.97, 0.96, 0.92) : k.y < 0.65 ? vec3(0.98, 0.84, 0.22) : k.y < 0.85 ? vec3(0.66, 0.52, 0.94) : vec3(0.95, 0.52, 0.66); }
         else { p += vec3(sin(t * 0.55 + k.x * 30.0) * 0.9 + sin(t * 1.3 + k.y * 20.0) * 0.25, 0.55 + 0.75 * k.z + 0.35 * sin(t * 0.8 + k.z * 25.0), cos(t * 0.47 + k.y * 30.0) * 0.9); f = normalize(-p); }
         leafCard(p, f, normalize(cross(f, vec3(k.x - 0.5, 0.1, k.y - 0.5) + 1e-3)), size * (0.8 + 0.4 * k.y), col, vec3(k.x, 1.0, float(what) / 16.0), vec3(0.0)); return;
     }
@@ -172,8 +177,7 @@ void grassItem(int j) {
     float r = sqrt(h.x), ang = k.y * TAU; vec3 p = A * (1.0 - r) + B * (r * (1.0 - h.y)) + C * (r * h.y);
     vec4 nz = textureLod(noisetex, (p.xz + wrap) / 16.0, 0.0); vec3 push = dist < 14.0 ? iaPush(p + vec3(0.0, 0.5, 0.0)) : vec3(0.0);
     float tall = GRASS_HEIGHT * (0.62 + 0.62 * k.x) * (0.70 + 0.60 * nz.r) * fd * (1.0 - 0.55 * sat(-push.y * 1.8)) * (1.0 - 0.45 * snow), wide = (0.17 + 1.1 / float(CARDS)) * mix(1.0, 1.8, f1);
-    vec3 s = vec3(cos(ang), 0.0, sin(ang)), f = vec3(-s.z, 0.0, s.x); vec2 lean = f.xz * (0.20 + 0.65 * k.z) + (nz.ga - 0.5) * 0.9; float gust = 0.5 + 0.5 * sin(dot(p.xz + wrap, vec2(0.30, 0.21)) - t * 1.5);
-    lean += (vec2(0.16, 0.10) * (0.3 + gust) + vec2(sin(t * 2.3 + ang), cos(t * 1.9 + ang * 1.7)) * 0.035) * (1.0 + 1.8 * rainStrength);
+    vec3 s = vec3(cos(ang), 0.0, sin(ang)), f = vec3(-s.z, 0.0, s.x); vec2 lean = f.xz * (0.20 + 0.65 * k.z) + (nz.ga - 0.5) * 0.9 + sway(p, 1.0, ang, vec3(0.0)).xz;
     vec3 tip = vec3(lean.x * tall, tall, lean.y * tall) + vec3(push.x, 0.0, push.z) * 0.8; tip *= tall * 1.35 / max(length(tip), 1e-3) * step(1e-4, tall);       // blades bend, they do not stretch
     if (dot(cross(s, tip), -p) < 0.0) s = -s;       // towards the camera: terrain is drawn with back faces culled
     cP = p - vec3(0.0, 0.02, 0.0); cX = s * wide; cY = tip + vec3(0.0, 0.01, 0.0); cN = normalize(cross(s, tip) + 1e-5); cT = s; cShape = TUFT; cId = ID_BLADE; cCol = v_tint[0].rgb; cData = vec3(h.z, f1, snow);
