@@ -925,7 +925,14 @@ void main() {
             N = normalize(gN - (T * g.x + B * g.y) * k);
         }
     }
-    if (isLeaves(bid) || isPlant(bid)) alb = mix(alb, snowCol, snowAmount() * smoothstep(0.80, 0.95, lm.y) * (isPlant(bid) ? 0.45 : gN.y > 0.5 ? 0.85 : 0.18));
+    float coat = snowAmount() * smoothstep(0.80, 0.95, lm.y);
+    if (isLeaves(bid)) alb = mix(alb, snowCol, coat * (gN.y > 0.5 ? 0.85 : 0.18));
+    else if (isPlant(bid) && coat > 0.0 && sprite.w > 0.0) {          // faded by the cold, with a little snow on every edge that faces up
+        vec2 as = vec2(textureSize(gtexture, 0)), n = max(floor(sprite.zw * as * 2.0 + 0.5), 1.0), o = (sprite.xy - sprite.zw) * as, t = (uv * as - o) / n * 16.0; float soft = smoothstep(0.5, 0.12, length(fwidth(t)));
+        float up = t.y < 1.0 ? bid == ID_PLANT_LOW ? 1.0 : 0.0 : texelFetch(gtexture, ivec2(o + (vec2(floor(t.x), floor(t.y) - 1.0) + 0.5) * n / 16.0), 0).a, w = textureLod(noisetex, vec2(t.x * 0.045 + floor(t.y) * 0.37, floor(t.y) * 0.21), 0.0).r;
+        float cap = up < 0.1 ? mix(0.42, smoothstep(0.10, -0.10, fract(t.y) - 0.18 - 0.55 * w), soft) : 0.0;
+        alb = mix(alb, luma(alb) * vec3(1.05, 0.98, 0.86), 0.32 * coat) * mix(1.0, 0.86, coat); alb = mix(alb, snowCol, coat * cap * 0.92);
+    }
 #if defined RAIN_PUDDLES && defined DIM_OW
     float wet = wetness * smoothstep(0.86, 0.97, lm.y) * (1.0 - snowyBiome) * (1.0 - snowAmount());
     if (wet > 0.01 && !isLeaves(bid) && !isPlant(bid)) {
