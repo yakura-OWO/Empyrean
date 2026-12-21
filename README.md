@@ -24,7 +24,7 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 
 ### Grass and interaction
 - **Lush grass**: real blades grow on grass blocks; players and animals stand in them
-- **Lush leaves**: real sprigs, needles and cherry blossoms grow out of leaf blocks, with branches inside the crown, so trees nearby lose their square outline
+- **Lush leaves**: real sprigs, needles and cherry blossoms grow out of leaf blocks, with branches inside the crown, and the crown of every tree nearby is rounded
 - **It moves aside**: grass and flowers lean over where players walk and rise again within seconds; animals and boats leave traces too
 - **Tracks**: walking through sand, red sand, snow, gravel, soul sand, mud and clay ploughs a shallow furrow with raised sides that stays for a while
 - **Ripples**: walking and swimming draw a V-shaped wake, diving in makes a bigger splash
