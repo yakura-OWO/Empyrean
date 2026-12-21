@@ -167,7 +167,8 @@ BL = [None,
 N = {b[0]: k for k, b in enumerate(BL) if b}
 kind = np.array([9] + [b[4] for b in BL[1:]]); kind[N["smooth_slab"]] = 5; kind[N["pane"]] = kind[N["cpane"]] = 8; kind[N["falls"]] = 4; opaque = kind == 0
 
-# what the game draws in its cut-out batch
+# what the game draws in its cut-out batch. Sodium moves faces whose sprite has no holes to the solid one: the grass block and the logs of a campfire
+OPAQUE = [43, 175, 176]
 CUTOUT = [43, 50, 51, 52, 53, 54, 87, 100, 101, 107, 112, 115, 116, 118, 119, 121, 152, 168, 173, 175, 176]
 def fractal(n, f0, octv, seed):
     rng = np.random.default_rng(seed); out = np.zeros((n, n)); x = np.arange(n) / n
@@ -302,6 +303,12 @@ def grove():
             for y in range(-2, 4):
                 for z in range(-4, 5):
                     if (x / 4.2) ** 2 + (y / (2.6 if y < 0 else 3.4)) ** 2 + (z / 4.2) ** 2 < 1.0 and w[x0+x, 28+y, 30+z] == 0: w[x0+x, 28+y, 30+z] = N[l]
+    for x0, n in ((49, "leaves"), (54, "cherry"), (59, "leaves")):          # small trees, their trunk ends among the leaves
+        w[x0, 22:28, 38] = N["log"]
+        for x in range(-2, 3):
+            for y in range(25, 29):
+                for z in range(-2, 3):
+                    if abs(x) + abs(z) <= (2 if y < 28 else 1) and w[x0+x, y, 38+z] == 0: w[x0+x, y, 38+z] = N[n]
     return w
 
 def nether():
