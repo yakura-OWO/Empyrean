@@ -98,6 +98,14 @@
 #define ID_MARBLE 169        // the quartz family
 #define ID_MARBLE_PART 170
 #define ID_MARBLE_CUT 171    // chiselled, pillars, bricks
+#define ID_SPIKE 172         // crystals on diamond and emerald ore, set by the geometry shader
+#define ID_DRIPCONE 173      // pointed dripstone
+#define ID_MUD 174           // clay that keeps footprints
+#define ID_CAMPFIRE 175      // burning; in the voxel grid they shine like torches
+#define ID_SOULFIRE 176
+#define ID_FLAME 177         // 177..180: set by the geometry shader
+#define ID_BILLET 178        // its logs, 179 with soul fire
+#define ID_HEARTH 180        // stones and ash
 #define ID_GLOWSTONE 122     // 122..125: light sources that are told apart by their surface
 #define ID_SCULK 123
 #define ID_CRYING 124
@@ -123,6 +131,7 @@
 #define VX_AMETHYST 7
 #define VX_SAND 8
 #define VX_SNOW 9
+#define VX_CAMPFIRE 126      // 127: soul
 
 const vec3 dyeColor[16] = vec3[16](
     vec3(1.0), vec3(1.0, 0.52, 0.12), vec3(0.85, 0.28, 0.85), vec3(0.35, 0.65, 1.0),
@@ -132,8 +141,8 @@ const vec3 dyeColor[16] = vec3[16](
 
 const vec3 warmLight = vec3(1.0, 0.56, 0.24);
 vec3 emitColor(int id) {        // light emitted into the voxel grid
-    if (id == 100) return vec3(1.0, 0.54, 0.22);          // torch, lantern, campfire
-    if (id == 101) return vec3(0.16, 0.78, 1.0);          // soul fire family
+    if (id == 100 || id == VX_CAMPFIRE) return vec3(1.0, 0.54, 0.22);          // torch, lantern, campfire
+    if (id == 101 || id == VX_CAMPFIRE + 1) return vec3(0.16, 0.78, 1.0);          // soul fire family
     if (id == 102) return vec3(1.0, 0.10, 0.05) * 0.6;    // redstone
     if (id == 103 || id == ID_GLOWSTONE) return vec3(1.0, 0.72, 0.36);          // glowstone, lamps
     if (id == 104) return vec3(0.58, 0.90, 1.0);          // sea lantern, conduit
@@ -178,7 +187,7 @@ vec3 spriteGrain(vec3 c, vec3 mean, float k) { return mix(vec3(1.0), clamp(c / m
 #define METAL_DIFFUSE 0.26      // brushed metal scatters part of the light instead of mirroring it
 // drawn as one continuous piece of material instead of a repeated sprite
 bool isSeamless(int id) { return id == ID_IRON || id == ID_GOLD || id == ID_COPPER_PLAIN || id == ID_OBSIDIAN || isGem(id); }
-bool isPart(int id) { return (id >= ID_STONE_PART && id <= ID_FRAMED_PART) || (id >= ID_GRANITE_PART && id <= ID_TUFF_PART) || id == ID_SANDSTONE_PART || id == ID_CRYSTALLINE_PART || id == ID_SMOOTH_PART || id == ID_WOOL_PART || id == ID_MARBLE_PART; }
+bool isPart(int id) { return (id >= ID_STONE_PART && id <= ID_FRAMED_PART) || (id >= ID_GRANITE_PART && id <= ID_TUFF_PART) || id == ID_SANDSTONE_PART || id == ID_CRYSTALLINE_PART || id == ID_SMOOTH_PART || id == ID_WOOL_PART || id == ID_MARBLE_PART || id == ID_DRIPCONE; }
 bool isLeaves(int id) { return id == ID_LEAVES || id == ID_NEEDLES || id == ID_BLOSSOM; }
 // light sources with a surface of their own, see craftedMaterial
 bool isGlowing(int id) { return id == 104 || id == 106 || (id >= 108 && id <= 111) || (id >= ID_GLOWSTONE && id <= ID_LANTERN); }
@@ -189,6 +198,7 @@ int materialOf(int id) {       // cut shapes use the material of their block
     if (id == ID_CRYSTALLINE_PART) return ID_CRYSTALLINE;
     if (id == ID_SMOOTH_PART) return ID_SMOOTH;
     if (id == ID_WOOL_PART) return ID_WOOL;
+    if (id == ID_MUD) return ID_CLAY;
     if (id == ID_MARBLE_PART) return ID_MARBLE;
     if (id >= ID_BONE && id < ID_WOOL_PART) return id < ID_HAY ? ID_BONE : ID_HAY;
     if (id >= ID_STRIPPED && id <= ID_STRIPPED + 3) return ID_STRIPPED;
@@ -197,6 +207,8 @@ int materialOf(int id) {       // cut shapes use the material of their block
 }
 // ground that keeps its id in the voxel grid
 bool isNatural(int id) { return (id >= ID_SOULSAND && id <= ID_CALCITE) || (id >= ID_STONE && id <= ID_NETHER) || (id >= ID_TUFF && id <= ID_BEDROCK) || (id >= ID_GRANITE && id <= ID_PORE); }
+// loose ground that keeps footprints
+bool isSoft(int id) { return id == ID_SAND || id == ID_SNOW || id == ID_SOULSAND || id == ID_GRAVEL; }
 int voxelKind(int id) {
     if (id == ID_SAND) return VX_SAND;
     if (id == ID_SNOW) return VX_SNOW;
@@ -209,6 +221,8 @@ int voxelKind(int id) {
 #endif
     return VX_PLAIN;
 }
+// coloured by the biome. Occlusion alone keeps a vertex colour grey
+bool isTinted(vec3 c) { float hi = max(c.r, c.g); return hi - c.b > 0.04 * hi + 0.002; }
 bool isPlant(int id) { return id >= ID_PLANT && id <= ID_VINE; }
 
 // procedural material parameters for vanilla textures

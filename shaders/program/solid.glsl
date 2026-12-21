@@ -10,7 +10,7 @@
 #endif
 
 #ifdef VSH
-#ifdef GB_TERRAIN       // the geometry stage, terrain_gs.glsl, hands these on
+#if defined GB_TERRAIN       // the geometry stages, terrain_gs.glsl and particle_gs.glsl, hand these on
 #define uv v_uv
 #define lm v_lm
 #define tint v_tint
@@ -47,6 +47,8 @@ uniform int currentRenderedItemId;        // block.properties id of block items
 #include "/lib/waving.glsl"
 #ifdef GB_TERRAIN
 flat out vec4 oreHost;
+uniform sampler2D noisetex;
+#include "/lib/season.glsl"
 #endif
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
 uniform sampler2D gtexture;
@@ -111,6 +113,8 @@ void main() {
 #endif
     scenePos += wavingOffset(scenePos + cameraPosition, bid, gl_MultiTexCoord0.y < mc_midTexCoord.y, lm.y, at_midBlock.xyz / 64.0);
     if (isPlant(bid)) nrm = vec3(0.0, 1.0, 0.0);
+    if (bid == ID_GRASS || isPlant(bid) || isLeaves(bid)) { vec2 w = floor(scenePos.xz + at_midBlock.xz / 64.0 + cameraPosition.xz); if (isLeaves(bid)) oreHost = vec4(bid == ID_NEEDLES ? 1.0 : mix(1.0, leafAmount(), bid == ID_BLOSSOM ? 1.0 : seasonPlace(tint.rgb) * float(isTinted(tint.rgb))), 0.0, 0.0, 0.0);
+        tint.rgb = seasonPlant(tint.rgb, bid, sat(textureLod(noisetex, w / 41.0, 0.0).r * 1.5 - 0.25)); }
 #endif
 #ifdef GB_BLOCK
     bid = max(blockEntityId, 0);
@@ -163,6 +167,9 @@ uniform sampler2D gtexture;
 uniform sampler2D normals;
 uniform sampler2D specular;
 uniform sampler2D noisetex;
+#if defined GB_TERRAIN || defined GB_PARTICLE
+#include "/lib/season.glsl"
+#endif
 uniform vec4 entityColor;
 uniform float alphaTestRef;
 #include "/lib/water.glsl"
@@ -270,7 +277,7 @@ Prism prisms(vec2 p, float size, float seed) {
     return r;
 }
 #endif
-#if defined GB_TERRAIN && defined REALISTIC_MATERIALS && !defined SPRIGS
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS && !defined SPRIGS && !defined SOLID_PASS
 // Single leaves in front of a block of foliage. f: position on the sprite, cell: which block. Returns the visible leaf
 struct Leaf { bool hit; vec2 n; float tone, rib, deep; vec2 at; };
 Leaf foliage(vec2 p, bool needles, float grow) {
@@ -395,6 +402,7 @@ void bladeSurface() {
     alb *= mix(0.34, 2.05, smoothstep(0.0, 0.80, uv.y)) * (0.80 + 0.40 * patch1);       // little light reaches the roots, less where the sward is dense
     // folded along the rib, rising at the root and arching over towards the tip
     vec3 face = nrm.y < 0.0 ? -nrm : nrm;
+    alb = mix(alb, snowCol * 0.9, oreHost.b * smoothstep(0.35, 0.95, uv.y + (id2 - 0.5) * 0.5) * 0.80);          // hoar frost
     vec3 N = normalize(up * (0.30 + 0.55 * k) + face * (0.85 - 0.45 * k) + tangent.xyz * ((side < 0.0 ? -0.42 : 0.42) * near1 + (id - 0.5) * 0.7));
     writeSurface(alb, N, up, 0.10 + 0.14 * fib, 0.025, 0.0, 0.72, mix(0.38, 1.0, smoothstep(0.0, 0.7, uv.y)));
 }
@@ -409,21 +417,129 @@ void bladeSurface() {
 #endif
 #ifdef SPRIGS
 void sprigSurface() {
-    vec2 slope; float tone, rib; int kind = int(oreHost.b * 4.0 + 0.5);
+    vec2 slope; float tone, rib; int kind = int(oreHost.b * 16.0 + 0.5);
+    if (kind == SPRIG_LIMB) {           // bough, thick towards the trunk. oreHost: radius at its end and at its root, * 4. tint: how far it bends, half the width of the card
+        float r0 = oreHost.g * 0.25, r1 = oreHost.r * 0.25, R = mix(r0, r1, uv.y), x = (uv.x * tint.g - tint.r * 4.0 * uv.y * (1.0 - uv.y)) / R; if (abs(x) > 1.0) discard;
+        float g = textureLod(noisetex, vec2(x * 0.06 + r1 * 37.0, uv.y * 0.22 + r0 * 11.0), 0.0).r, f2 = textureLod(noisetex, vec2(x * 0.22 + r1 * 51.0, uv.y * 0.45), 0.0).a; vec3 N = normalize(nrm * sqrt(max(1.0 - x * x, 0.02)) - cross(nrm, tangent.xyz) * x + (g - 0.5) * 0.35), al = vec3(0.135, 0.088, 0.054) * (0.45 + 0.75 * g + 0.35 * f2);
+        al = mix(al, snowCol, snowAmount() * smoothstep(0.80, 0.95, lm.y) * smoothstep(0.10, 0.55, N.y + (f2 - 0.5) * 0.5) * 0.95); writeSurface(al, N, nrm, 0.10, 0.025, 0.0, 0.0, 0.85); return;
+    }
     if (!sprigShape(uv, kind, floor(oreHost.r * 255.0 + 0.5), slope, tone, rib)) discard;
+    if (kind == SPRIG_SPARK) {          // firefly: glows up and fades again
+        float r = length(uv), id = oreHost.r * 37.0, on = smoothstep(0.55, 0.95, sin(frameTimeCounter * 1.7 + id) * 0.5 + 0.5), e = (exp(-r * r * 60.0) + exp(-r * 5.0) * 0.18) * on; if (e * 2.2 <= ditherT(gl_FragCoord.xy)) discard;
+        outEmit.rgb = vec3(0.62, 1.0, 0.10) * (0.8 + 14.0 * e); writeSurface(vec3(0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 0.0, 1.0); return;
+    }
     float near1 = 1.0 - smoothstep(0.03, 0.12, fwidth(uv.x)); vec3 T = tangent.xyz, alb = toLinear(tint.rgb);
     if (tone < 0.0) { float g = textureLod(noisetex, uv * vec2(0.23, 0.9) + oreHost.r, 0.0).r; alb = vec3(0.115, 0.072, 0.042) * (0.5 + 1.0 * g) * (1.0 - 0.35 * rib * rib); }
+    else if (kind == SPRIG_FLOWER) alb = mix(alb * (0.85 + 0.3 * tone), vec3(0.62, 0.36, 0.03), sat(-rib));
     else if (kind == 2) alb = mix(alb, alb * vec3(0.85, 0.38, 0.46), sat(-rib) * 0.8) * (0.72 + 0.56 * tone);
     else alb *= (0.66 + 0.60 * tone) * (1.0 + 0.35 * rib * near1);
     alb *= mix(0.30, 1.15, oreHost.g);          // little light reaches the inside of the crown
     vec3 N = normalize(nrm + (T * slope.x + cross(nrm, T) * slope.y) * 0.55 * mix(0.4, 1.0, near1));
+    alb = mix(alb, snowCol, snowAmount() * smoothstep(0.80, 0.95, lm.y) * (tone < 0.0 ? smoothstep(-0.05, 0.45, N.y) : smoothstep(0.25, 0.70, N.y) * smoothstep(0.30, 0.75, oreHost.g)) * 0.92);
     writeSurface(alb, N, nrm, 0.10 + 0.08 * max(tone, 0.0), 0.016, 0.0, tone < 0.0 ? 0.0 : 0.80, mix(0.40, 1.0, oreHost.g));
 }
 #endif
 
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS
+#if defined SPIKES
+// Crystal seen from anywhere: uv.x runs across the stick, uv.y to its point. The six faces stay where they are while the view moves
+void spikeSurface() {
+    float cap = 0.60 + 0.22 * oreHost.b, wide = uv.y < cap ? mix(0.80, 1.0, uv.y / cap) : (1.0 - uv.y) / (1.0 - cap); if (abs(uv.x) > wide) discard;
+    vec3 ax = tangent.xyz, f = normalize(nrm), s = cross(ax, f), ref = normalize(cross(ax, abs(ax.y) > 0.8 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))), ref2 = cross(ax, ref);
+    s *= sign(dot(dFdx(scenePos) * sign(dFdx(uv.x)), s) + 1e-9);
+    float x = clamp(uv.x / wide, -1.0, 1.0); vec3 rd = f * sqrt(max(1.0 - x * x, 0.0)) + s * x; float ph = atan(dot(rd, ref2), dot(rd, ref)) + oreHost.g * TAU, k = floor(ph / (TAU / 6.0) + 0.5), off = ph - k * TAU / 6.0, an = k * TAU / 6.0 - oreHost.g * TAU;
+    bool tip = uv.y > cap; vec3 N = normalize(ref * cos(an) + ref2 * sin(an) + ax * (tip ? 0.85 : 0.05)), gN = f;
+    float near1 = 1.0 - smoothstep(0.10, 0.45, fwidth(uv.x)), edge = max(smoothstep(0.40, 0.52, abs(off)), tip ? 0.0 : smoothstep(0.035, 0.0, abs(uv.y - cap))) * near1, h = hash12(vec2(k + 7.0, oreHost.b * 31.0));
+    bool gem = oreHost.r < 0.5; float veil = textureLod(noisetex, vec2(uv.x * 0.09 + oreHost.g * 3.0, uv.y * 0.16 + k * 0.37), 0.0).r, L1 = abs(dot(N, lightDirW));
+    vec3 root = gem ? vec3(0.34, 0.66, 0.74) : vec3(0.10, 0.46, 0.22), tipC = gem ? vec3(0.50, 0.92, 0.95) : vec3(0.06, 0.62, 0.22), alb = mix(root, tipC, smoothstep(0.0, 0.9, uv.y + (veil - 0.5) * 0.5));
+    alb *= (0.45 + 0.50 * L1) * (0.75 + 0.5 * h); alb = mix(alb, alb * 1.5 + 0.06, smoothstep(0.58, 0.80, veil) * 0.6 * near1) + (gem ? vec3(0.30, 0.45, 0.48) : vec3(0.12, 0.40, 0.20)) * edge * 0.55;
+    vec3 V = normalize(eyeOffset() - scenePos); float nv = dot(N, V); if (nv < 0.05) N = normalize(N + V * (0.05 - nv));
+#ifdef ORE_GLOW
+    float glow = 0.10 * (0.4 + 0.8 * uv.y);
+#else
+    float glow = 0.0;
+#endif
+    writeSurface(alb, N, gN, 0.94, (GEM_F0 + (gem ? 0.0 : 1.0)) / 255.0, glow, GEM_SSS, mix(0.55, 1.0, smoothstep(0.0, 0.35, uv.y)));
+}
+#endif
+#if defined BUILT
+// Pointed dripstone: the width of every row of the sprite turns into the radius of a round stone
+void dripSurface() {
+    vec3 wp = scenePos + fract(cameraPosition) + mod(floor(cameraPosition), WRAP), r = oreHost.rgb; float y = 1.0 - uv.y, R = r.x + y * (4.0 * r.y - 3.0 * r.x - r.z) + y * y * 2.0 * (r.x + r.z - 2.0 * r.y);      // curve through the three radii
+    float x = uv.x / max(R, 1e-3); if (R < 0.004 || abs(x) > 1.0) discard;
+    vec3 f = normalize(nrm), s = vec3(f.z, 0.0, -f.x); s *= sign(dot(dFdx(scenePos) * sign(dFdx(uv.x)), s) + 1e-9);
+    vec3 rd = f * sqrt(max(1.0 - x * x, 0.0)) + s * x; float ph = atan(rd.x, rd.z) / TAU;
+    gPx = length(scenePos) * 1.4 / viewHeight; float fold = nz(vec2(ph * 2.0, wp.y * 0.0546875), 1.0).r, ring = nz(vec2(ph * 1.0 + 0.3, wp.y * 1.3984375), 1.4).r, fine = nz(vec2(ph * 3.0, wp.y * 0.8984375), 1.0).a;
+    vec3 alb = toLinear(tint.rgb) * (0.52 + 0.62 * smoothstep(0.25, 0.75, fold)) * (0.80 + 0.36 * ring) * (0.86 + 0.28 * fine) * mix(vec3(1.0), vec3(1.14, 1.0, 0.84), ring);
+    float hgt = fold * 0.050 + ring * 0.016 + fine * 0.005; vec3 sx = dFdx(scenePos), sy = dFdy(scenePos), r1 = cross(sy, rd), r2 = cross(rd, sx); float det = dot(sx, r1), lim = gPx * 0.8;
+    vec3 bn = normalize(abs(det) * rd - sign(det) * (clamp(dFdx(hgt), -lim, lim) * r1 + clamp(dFdy(hgt), -lim, lim) * r2) * SURFACE_BUMP); vec3 N = dot(bn, rd) > 0.2 ? bn : rd, V = normalize(eyeOffset() - scenePos); float nv = dot(N, V); if (nv < 0.05) N = normalize(N + V * (0.05 - nv));
+    writeSurface(alb, N, f, 0.40 + 0.22 * fold, 0.035, 0.0, 0.0, mix(0.65, 1.0, smoothstep(0.2, 0.6, fold)));
+}
+#endif
+#endif
+
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS
+#if defined BUILT
+// Campfire: tongues of flame on a card that faces the camera. They lick upwards, tear off and cool from white over orange to red
+void flameSurface() {
+    float t = frameTimeCounter, sd = oreHost.g * 9.0; vec2 p = uv;
+    float n0 = textureLod(noisetex, vec2(p.x * 0.09 + sd, p.y * 0.10 - t * 0.17), 0.0).r - 0.5, n1 = textureLod(noisetex, vec2(p.x * 0.21 - sd, p.y * 0.19 - t * 0.41), 0.0).a - 0.5, x = p.x + (n0 * 0.40 + n1 * 0.55) * p.y * 1.5, d = -1.0;
+    for (int i = 0; i < 4; i++) {
+        float k = float(i), h = 0.60 + 0.55 * textureLod(noisetex, vec2(t * 0.065 + k * 0.31, sd + k * 0.17), 0.0).r - 0.10 * abs(k - 1.5), y = p.y / h, o = (k - 1.5) * 0.36 * (1.0 - 0.40 * p.y) + (textureLod(noisetex, vec2(t * 0.11 + k * 0.23, sd + k * 0.41), 0.0).a - 0.5) * 0.45 * p.y;
+        d = max(d, 1.0 - length(vec2((x - o) / (0.30 * (1.0 - 0.80 * sat(y))), max(y - 0.22, 0.0) * 1.28)));
+    }
+    d += n1 * 0.75 * smoothstep(0.10, 0.55, p.y); float a = smoothstep(0.0, 0.42, d) * smoothstep(0.0, 0.05, p.y) * (1.0 - 0.35 * p.y), heat = sat(d * 1.15 + 0.10 - 0.25 * p.y), ember = 0.0;
+    for (int i = 0; i < 5; i++) {           // sparks that rise and fade
+        float k = float(i), f = fract(t * (0.23 + 0.05 * k) + k * 0.37 + sd); vec2 e = vec2(sin(k * 5.1 + floor(t * (0.23 + 0.05 * k) + k * 0.37 + sd) * 2.3) * 0.45 + sin(f * 9.0 + k) * 0.10, 0.08 + f * 0.92) - p; e.y *= 1.15;
+        ember = max(ember, smoothstep(0.022, 0.010, length(e)) * (1.0 - f));
+    }
+    if (max(a, ember * 3.0) <= ditherT(gl_FragCoord.xy)) discard;
+    vec3 c = oreHost.r > 0.5 ? mix(mix(vec3(0.01, 0.16, 0.42), vec3(0.05, 0.62, 0.85), smoothstep(0.05, 0.40, heat)), vec3(0.62, 0.98, 1.0), smoothstep(0.42, 0.90, heat)) : mix(mix(vec3(0.72, 0.045, 0.002), vec3(1.0, 0.20, 0.008), smoothstep(0.05, 0.45, heat)), vec3(1.0, 0.50, 0.080), smoothstep(0.50, 0.98, heat));
+    outEmit = vec4(c * mix(1.3, 5.2, heat * heat) + c * ember * 9.0, 1.0); writeSurface(vec3(0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 0.0, 1.0);
+}
+// Round log, cut off at both ends, traced inside a card that just covers it. oreHost: radius * 4, half length, seed
+void billetSurface() {
+    vec3 ax = tangent.xyz, s = normalize(cross(ax, nrm)), eye = eyeOffset(), rd = normalize(scenePos - eye); float R = oreHost.r * 0.25, H = oreHost.g; s *= sign(dot(dFdx(scenePos) * sign(dFdx(uv.x)), s) + 1e-9);
+    vec3 m = eye - (scenePos - s * uv.x * (R * 1.25 + 0.015) - ax * (uv.y * 2.0 - 1.0) * (H + R)); float da = dot(rd, ax), ma = dot(m, ax), a = 1.0 - da * da, b = dot(m, rd) - ma * da, h = b * b - a * (dot(m, m) - ma * ma - R * R); if (h <= 0.0) discard;
+    h = sqrt(h); float t = (-b - h) / max(a, 1e-5), y = ma + t * da; bool cut = abs(y) > H; float sg = y < 0.0 ? -1.0 : 1.0; if (cut) { t = (sg * H - ma) / da; if (abs(b + a * t) >= h) discard; y = sg * H; }
+    vec3 q = m + rd * t - ax * y, N = cut ? ax * sg : q / R, r1 = normalize(cross(ax, abs(ax.y) > 0.8 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))), r2 = cross(ax, r1); float an = atan(dot(q, r2), dot(q, r1)) / TAU, rad = length(q) / R, yn = y / H, alb1, rough = 0.12;
+    vec4 F = textureLod(noisetex, vec2(an + oreHost.b, y * 0.35 + oreHost.b), 0.0), M = textureLod(noisetex, vec2(an * 3.0, y * 0.75 + oreHost.b * 3.0), 0.0); float fur = smoothstep(0.02, 0.24, abs(M.r - 0.5 + (F.r - 0.5) * 0.3)), burnt = smoothstep(-0.35, 0.75, yn + (F.a - 0.5) * 0.9), crack = smoothstep(0.085, 0.0, abs(M.a - 0.5 + (F.g - 0.5) * 0.25)), breath = 0.45 + 0.8 * textureLod(noisetex, vec2(an, y) * 0.4 + frameTimeCounter * 0.011, 0.0).r;
+    vec3 alb; if (cut) { float ring = 0.5 + 0.5 * sin((rad + (F.r - 0.5) * 0.25) * 34.0); alb = mix(vec3(0.46, 0.26, 0.115), vec3(0.30, 0.15, 0.060), ring * 0.6) * mix(1.0, 0.35, smoothstep(0.86, 0.95, rad)); } else { alb = mix(vec3(0.055, 0.030, 0.017), vec3(0.245, 0.130, 0.062), fur) * (0.7 + 0.6 * F.g); N = normalize(N + (r2 * cos(an * TAU) - r1 * sin(an * TAU)) * (F.r - 0.5) * 1.1 + ax * (M.r - 0.5) * 0.35); }
+    alb = mix(alb, vec3(0.018, 0.015, 0.013) * (0.6 + 0.9 * fur), burnt * 0.94); alb = mix(alb, vec3(0.34, 0.33, 0.32), smoothstep(0.62, 0.85, M.g) * burnt * 0.35);
+    outEmit = vec4((bid == ID_BILLET ? vec3(1.0, 0.15, 0.010) : vec3(0.05, 0.50, 0.80)) * crack * burnt * burnt * breath * 6.5, 1.0); float nv = dot(N, -rd); if (nv < 0.05) N = normalize(N - rd * (0.05 - nv));
+    writeSurface(alb, N, normalize(nrm), cut ? 0.22 : 0.12, 0.03, 0.0, 0.0, mix(0.55, 1.0, fur));
+}
+// Ring of stones (oreHost.r 1) and the bed of ash below the fire (0)
+void hearthSurface() {
+    float r = length(uv); vec4 F = textureLod(noisetex, uv * 0.11 + oreHost.b * 3.1, 0.0), M = textureLod(noisetex, uv * 0.31 + oreHost.g * 2.3, 0.0);
+    if (oreHost.r > 0.5) {
+        r *= 1.0 + (F.r - 0.5) * 0.9; if (r > 1.0) discard;
+        vec3 f = normalize(nrm), T = tangent.xyz, B = cross(f, T), N = normalize(T * uv.x + B * uv.y + f * sqrt(max(1.0 - r * r, 0.02)) + (T * (M.r - 0.5) + B * (M.a - 0.5)) * 1.3); float soot = smoothstep(0.1, 0.8, F.a);
+        writeSurface(vec3(0.17, 0.165, 0.16) * (0.45 + 0.9 * M.r) * (0.6 + 0.8 * fract(oreHost.b * 7.0)) * mix(1.0, 0.35, soot), N, f, 0.20, 0.035, 0.0, 0.0, mix(0.5, 1.0, sat(uv.y * 0.7 + 0.6)));
+    } else {
+        if (smoothstep(1.0, 0.45, r + (F.r - 0.5) * 0.7) <= ditherT(gl_FragCoord.xy)) discard;
+        float coal = smoothstep(0.10, 0.0, abs(M.r - 0.5)) * smoothstep(0.75, 0.15, r), breath = 0.4 + 0.9 * textureLod(noisetex, uv * 0.2 + frameTimeCounter * 0.013, 0.0).r;
+        outEmit = vec4((oreHost.g > 0.5 ? vec3(0.05, 0.50, 0.80) : vec3(1.0, 0.16, 0.010)) * coal * breath * 4.0, 1.0); writeSurface(mix(vec3(0.030, 0.027, 0.025), vec3(0.25, 0.24, 0.235), smoothstep(0.45, 0.80, M.g) * 0.8), vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), 0.08, 0.03, 0.0, 0.0, 0.8);
+    }
+}
+#endif
+#endif
+
 void main() {
+    outEmit = vec4(0.0, 0.0, 0.0, 1.0);
 #ifdef GB_TERRAIN
     unpackTerrain();
+#ifdef REALISTIC_MATERIALS
+#ifdef SPIKES
+    if (bid == ID_SPIKE) { spikeSurface(); DISSOLVE return; }
+#endif
+#ifdef BUILT
+    if (bid == ID_DRIPCONE) { dripSurface(); DISSOLVE return; }
+    if (bid == ID_FLAME) { flameSurface(); DISSOLVE return; }
+    if (bid == ID_BILLET || bid == ID_BILLET + 1) { billetSurface(); DISSOLVE return; }
+    if (bid == ID_HEARTH) { hearthSurface(); DISSOLVE return; }
+#endif
+#endif
 #ifdef BLADES
     if (bid == ID_BLADE) { bladeSurface(); DISSOLVE return; }
 #endif
@@ -452,7 +568,7 @@ void main() {
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
     Prism prism = Prism(false, vec2(0.0), 0.0, 1.0, 0.0);
     if (bid == ID_CLUSTER) {        // the coverage of the sprite tells buds from grown clusters
-        vec2 l = (uv - sprite.xy) / sprite.zw * 0.5; vec3 cell = floor(scenePos + fract(cameraPosition) + mod(floor(cameraPosition), WRAP) + 0.001);
+        vec2 l = (uv - sprite.xy) / sprite.zw * 0.5; vec3 cell = floor(scenePos + fract(cameraPosition) + mod(floor(cameraPosition), WRAP) + 0.001); cell = mod(cell, WRAP);
         prism = prisms(vec2(l.x + 0.5, 0.5 - l.y), clamp(sqrt(textureLod(gtexture, sprite.xy, spriteLod(sprite.zw)).a / 0.26), 0.35, 1.0), hash12(cell.xz + cell.y * 3.1) * 50.0 + (nrm.x * nrm.z > 0.0 ? 11.0 : 0.0));
         if (!prism.hit) discard;
         c = vec4(0.62, 0.45, 0.85, 1.0);
@@ -462,22 +578,23 @@ void main() {
     // vanilla draws water in flat blue. Splashes: white vertex colour (block fragments are grey), drips: tinted (0.2, 0.3, 1)
     bool splash = min(tint.r, min(tint.g, tint.b)) > 0.97 && c.b > c.r * 1.5 && c.b > c.g * 1.12 && lm.x < 0.97;
     bool drop = splash || all(lessThan(abs(tint.rgb - vec3(0.2, 0.3, 1.0)), vec3(0.02)));
+    if (splash && snowAmount() > 0.5) discard;
     if (splash) { vec2 f = fract(uv * vec2(textureSize(gtexture, 0))) - 0.5; if (dot(f, f) > 0.16) discard; }
 #endif
     float cut = max(alphaTestRef, 0.1);
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
     // a discard would also end the helper pixels beyond the edge, and with them the derivatives used further down
     int matId = materialOf(bid); gPx = length(scenePos) * 1.4 / viewHeight;
-    bool solidGround = (isGround(matId) || isCrafted(matId) || isOre(matId)) && !(bid == ID_GRASS && abs(tint.r - tint.g) > 0.02 && abs(nrm.y) < 0.5);
+    bool solidGround = (isGround(matId) || isCrafted(matId) || isOre(matId)) && !(bid == ID_GRASS && isTinted(tint.rgb) && abs(nrm.y) < 0.5);
 #ifdef SPRIGS
     // the inside of the crown: dark, a plain backdrop for the sprigs of terrain_gs.glsl
     float crown = isLeaves(bid) ? 1.0 - smoothstep(0.55, 0.95, length(scenePos) / LEAF_DISTANCE) : 0.0;
     if (crown > 0.0) {
-        if (smoothstep(CROWN_NEAR * 0.8, CROWN_NEAR, length(scenePos)) <= ditherT(gl_FragCoord.xy)) discard;         // nothing solid inside
+        float cn = mix(CROWN_NEAR, LEAF_DISTANCE * 0.95, smoothstep(0.35, 0.85, 1.0 - oreHost.r)); if (smoothstep(cn * 0.8, cn, length(scenePos)) <= ditherT(gl_FragCoord.xy)) discard;         // nothing solid inside
         vec4 in1 = textureLod(gtexture, sprite.xy, spriteLod(sprite.zw));
         c = vec4(mix(c.rgb, in1.rgb / max(in1.a, 0.3) * mix(0.08, 0.34, textureLod(noisetex, (uv - sprite.xy) / sprite.zw * 0.22 + floor(scenePos.xz + cameraPosition.xz) * 0.37, 0.0).g), crown), crown > ditherT(gl_FragCoord.xy) ? 1.0 : c.a);
     }
-#else
+#elif !defined SOLID_PASS
     Leaf leaf = Leaf(false, vec2(0.0), 0.5, 0.0, 1.0, vec2(0.0)); float leafy = 0.0; vec3 lT = vec3(1.0, 0.0, 0.0), lB = vec3(0.0, 1.0, 0.0);
     if (isLeaves(bid) && sprite.z > 0.0) {
         leafy = 1.0 - smoothstep(0.010, 0.026, length(scenePos) * 1.4 / viewHeight);
@@ -496,6 +613,9 @@ void main() {
         }
     }
 #endif
+    if (isLeaves(bid) && oreHost.r < 0.97) {          // crowns thin out, texel by texel
+        vec3 bl = floor(mod(scenePos - nrm * 0.5 + fract(cameraPosition) + mod(floor(cameraPosition), WRAP), WRAP)); if (hash12(floor((uv - sprite.xy) / sprite.zw * 8.0 + 8.0) + bl.xz * 17.0 + bl.y * 5.3) > mix(0.20, 1.0, oreHost.r)) discard;
+    }
     if (c.a < cut && !solidGround) discard;
 #else
     if (c.a < cut) discard;
@@ -509,7 +629,6 @@ void main() {
 #ifdef GB_ENTITY
     c.rgb = mix(c.rgb, entityColor.rgb, entityColor.a);
 #endif
-    outEmit = vec4(0.0, 0.0, 0.0, 1.0);
 
     vec3 gN = normalize(nrm);
 #if defined GB_PARTICLE || defined GB_BASIC || defined GB_LINE
@@ -597,7 +716,7 @@ void main() {
         && sp.r + sp.g + sp.b <= 0.001
 #endif
     ) {
-        bool top = abs(gN.y) > 0.5, fringe = bid == ID_GRASS && !top && abs(tint.r - tint.g) > 0.02;
+        bool top = abs(gN.y) > 0.5, soft = top && gN.y > 0.0, fringe = bid == ID_GRASS && !top && isTinted(tint.rgb);
         vec3 wp = scenePos + fract(cameraPosition) + mod(floor(cameraPosition), WRAP);
         vec3 mT = crafted ? normalize(tangent.xyz) : abs(gN.x) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
         vec3 mB = crafted ? cross(mT, gN) : top ? vec3(0.0, 0.0, 1.0) : vec3(0.0, -1.0, 0.0);
@@ -608,8 +727,14 @@ void main() {
         int nid = 0; vec4 spr = vec4(0.0);
         if (!crafted && !ore && !fringe && !isPart(bid) && blendBlock(scenePos, gN, q, mT, mB, ditherT(gl_FragCoord.xy), px, nid, spr)) {
             vec2 tb = unpack8(spr.w); float own = max(tint.r, max(tint.g, tint.b));
-            float shade = abs(tint.r - tint.g) > 0.02 ? min(own / 0.72, 1.0) : own;        // keep the baked occlusion
+            float shade = isTinted(tint.rgb) ? min(own / 0.72, 1.0) : own;        // keep the baked occlusion
             id = nid; sm = spr.xy; sh = vec2(tb.y * 255.0) / vec2(textureSize(gtexture, 0)); tn = vec3(unpack8(spr.z), tb.x) * shade;
+        }
+#endif
+#ifdef PRINTS
+        float dent = 0.0;
+        if (soft && (isSoft(id) || bid == ID_MUD || (isNatural(id) && lm.y > 0.80 && snowAmount() > 0.6)) && length(scenePos) < 15.5) {           // sunk below the surface: looked up once more along the line of sight
+            dent = footprintAt(scenePos); vec3 e0 = normalize(eyeOffset() - scenePos); dent = footprintAt(scenePos - vec3(e0.x, 0.0, e0.z) / max(e0.y, 0.30) * 0.055 * dent) * (1.0 - smoothstep(13.0, 15.5, length(scenePos)));
         }
 #endif
         vec2 wr = (textureLod(noisetex, q * K(0.9), 0.0).ra - 0.5) * (crafted ? (id == ID_LOG || isMineral(id) ? 1.6 : 0.35) : 2.4);      // bends the pixel grid
@@ -690,6 +815,15 @@ void main() {
 #endif
         }
         if (isGlowing(id)) { float a0 = 0.0, b0 = 0.0, c0 = 0.0; emission = 0.0; builtinMaterial(bid, toSrgb(mix(tx, m, 0.5)), a0, b0, emission, c0); }       // follows the new surface
+        float white = 0.0;
+        if (soft && isGround(id) && lm.y > 0.80) {          // snow settles on natural ground under the open sky, in patches at first
+            float sn = snowAmount() * smoothstep(0.80, 0.95, lm.y);
+            if (sn > 0.0) { vec4 M1 = nz(q * K(1.0 / 2.6), 0.385), F1 = nz(q * K(1.4), 1.4); white = smoothstep(0.0, 0.16, sn * 1.35 - M1.r * 0.8 - F1.r * 0.25); m = mix(m, snowCol * (0.92 + 0.10 * M1.a), white); hgt = mix(hgt, M1.r * 0.050 + F1.r * 0.006, white); smoothness = mix(smoothness, 0.30, white); lt = mix(lt, vec3(min(max(lt.r, max(lt.g, lt.b)) / 0.50, 1.0)), white); emission *= 1.0 - white; }
+        }
+#ifdef PRINTS
+        hgt += 0.030 * smoothstep(0.02, 0.20, dent) * (1.0 - smoothstep(0.20, 0.45, dent)) - 0.085 * smoothstep(0.18, 0.75, dent); m *= 1.0 - 0.50 * smoothstep(0.15, 0.70, dent); ao *= 1.0 - 0.45 * smoothstep(0.2, 0.8, dent);
+#endif
+        if (fringe) { float sn = snowAmount() * smoothstep(0.80, 0.95, lm.y); m = mix(m, snowCol, sn); lt = mix(lt, vec3(1.0), sn); }
         if (id == 102) emission = 0.16 * smoothstep(0.10, 0.45, tx.r);       // glow without the pixels of the sprite
         ao *= mix(0.45, 1.0, cav); m *= mix(0.62, 1.0, sunIn);
         alb = m * lt; sss = id == ID_SNOW ? 0.45 : (id == ID_GRASS && top) || id == ID_MOSS || id == ID_WOOL ? 0.18 : 0.0;
@@ -703,7 +837,7 @@ void main() {
         N = normalize(N + oreN);
         seamless = true;
 #ifdef BLADES
-        if (id == ID_GRASS && top && abs(tn.r - tn.g) > 0.02) alb *= mix(vec3(0.46, 0.36, 0.30), vec3(1.0), smoothstep(0.30, 0.95, length(scenePos) / GRASS_DISTANCE));       // shaded by the blades
+        if (id == ID_GRASS && top && isTinted(tn)) alb *= mix(vec3(0.46, 0.36, 0.30), vec3(1.0), max(white, 0.0) + (1.0 - white) * smoothstep(0.30, 0.95, length(scenePos) / GRASS_DISTANCE));       // shaded by the blades
 #endif
     }
 #endif
@@ -725,7 +859,7 @@ void main() {
 #endif
 #if defined GB_TERRAIN && defined SPRIGS
     if (crown > 0.0) { smoothness = mix(smoothness, 0.08, crown); f0 = mix(f0, 0.010, crown); ao *= mix(1.0, 0.6, crown); sss *= 1.0 - 0.7 * crown; }
-#elif defined GB_TERRAIN && defined REALISTIC_MATERIALS
+#elif defined GB_TERRAIN && defined REALISTIC_MATERIALS && !defined SOLID_PASS
     if (leaf.hit) {
         N = normalize(gN + (lT * leaf.n.x + lB * leaf.n.y) * leafy * min(SURFACE_BUMP, 1.5));
         smoothness = mix(smoothness, 0.14 + 0.08 * leaf.tone, leafy); f0 = mix(f0, 0.016, leafy); ao *= mix(1.0, 0.70, leaf.deep * leafy);
@@ -745,8 +879,9 @@ void main() {
             N = normalize(gN - (T * g.x + B * g.y) * k);
         }
     }
+    if (isLeaves(bid) || isPlant(bid)) alb = mix(alb, snowCol, snowAmount() * smoothstep(0.80, 0.95, lm.y) * (isPlant(bid) ? 0.45 : gN.y > 0.5 ? 0.85 : 0.18));
 #if defined RAIN_PUDDLES && defined DIM_OW
-    float wet = wetness * smoothstep(0.86, 0.97, lm.y) * (1.0 - snowyBiome);
+    float wet = wetness * smoothstep(0.86, 0.97, lm.y) * (1.0 - snowyBiome) * (1.0 - snowAmount());
     if (wet > 0.01 && !isLeaves(bid) && !isPlant(bid)) {
         vec3 wp = scenePos + cameraPosition;
         float n = textureLod(noisetex, wp.xz / 46.0, 0.0).r * 0.7 + textureLod(noisetex, wp.xz / 13.0, 0.0).a * 0.3;

@@ -3,6 +3,11 @@
 // Lush leaves. The geometry shader scatters small cards over the open faces of leaf blocks; each is cut into a sprig here.
 // p: position on the card, -1..1. Returns false outside of the leaves. n: slope on the card, tone: random, -1 for wood
 #define SPRIG_BRANCH 3      // ends inside the block
+#define SPRIG_LEAF 5         // a single leaf, flower head, petal, firefly
+#define SPRIG_FLOWER 6
+#define SPRIG_PETAL 7
+#define SPRIG_SPARK 8
+#define SPRIG_LIMB 9
 #define SPRIG_LINK 4        // goes on in the next block
 // Bark from the line a..b that gets thinner towards its end. Returns the slope across it, 9 outside
 float twig(vec2 p, vec2 a, vec2 b, float w0, float w1) { vec2 l = b - a; float t = sat(dot(p - a, l) / dot(l, l)), s = (l.x * (p.y - a.y) - l.y * (p.x - a.x)) / length(l), w = mix(w0, w1, t); return length(p - a - l * t) < w ? s / w : 9.0; }
@@ -21,6 +26,13 @@ bool branchShape(vec2 p, bool link, float seed, out vec2 n, out float tone, out 
 bool sprigShape(vec2 p, int kind, float seed, out vec2 n, out float tone, out float rib) {
     n = vec2(0.0); tone = 0.5; rib = 0.0;
     if (dot(p, p) > 1.0) return false;
+    if (kind >= SPRIG_LEAF) {
+        float r = length(p), th = atan(p.y, p.x); tone = hash12(vec2(seed, 2.9));
+        if (kind == SPRIG_FLOWER) { float pt = abs(cos(th * 2.5 + seed)); rib = smoothstep(0.34, 0.26, r) * -1.0; n = p * 0.9; return r < 0.55 + 0.40 * sqrt(pt); }
+        if (kind == SPRIG_PETAL) { n = p * 0.6; return length(vec2(p.x * 1.15, p.y * 1.75)) < 1.0 && !(p.x > 0.66 && abs(p.y) < (p.x - 0.66) * 0.9); }
+        if (kind == SPRIG_SPARK) return true;
+        float w = 0.46 * (1.0 - p.x * p.x) * (1.0 - 0.35 * p.x); rib = max(smoothstep(0.07, 0.02, abs(p.y)), smoothstep(0.16, 0.04, abs(fract(p.x * 2.5 - abs(p.y) * 3.0) - 0.5)) * 0.4); n = vec2(p.x * 0.3, sign(p.y) * 0.3); return abs(p.y) < w;
+    }
     if (kind >= SPRIG_BRANCH) return branchShape(p, kind == SPRIG_LINK, seed, n, tone, rib);
     float turn = hash12(vec2(seed, 3.7)) * TAU; vec2 dir = vec2(cos(turn), sin(turn));
     for (int i = 8; i >= 0; i--) {          // the first hit lies on top

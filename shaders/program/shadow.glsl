@@ -16,9 +16,11 @@ out vec3 worldPos;
 flat out int bid;
 flat out vec2 mid;
 flat out float facing;
+flat out float leafy;
 uniform int renderStage;
 uniform sampler2D gtexture;
 #include "/lib/waving.glsl"
+#include "/lib/season.glsl"
 #include "/lib/shadow.glsl"
 #ifdef COLORED_LIGHT
 layout(r8ui) writeonly uniform uimage3D voxelImg;
@@ -37,7 +39,7 @@ layout(rgba16) writeonly uniform image3D sideImg;
 void main() {
     uv = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     tint = gl_Color;
-    bid = 0;
+    bid = 0; leafy = 1.0;
     mid = mc_midTexCoord.xy;
     facing = dot(mat3(shadowModelViewInverse) * (gl_NormalMatrix * gl_Normal), lightDirW);
     vec3 sp = (shadowModelViewInverse * (gl_ModelViewMatrix * gl_Vertex)).xyz;
@@ -53,6 +55,9 @@ void main() {
                 uint id = uint(clamp(bid, 0, 255));
                 if (bid == 0) id = 1u;                               // opaque
                 else if (isLeaves(bid)) id = uint(ID_LEAVES);
+                else if (bid == ID_MUD) id = uint(ID_CLAY);
+                else if (bid == ID_CAMPFIRE) id = uint(VX_CAMPFIRE);
+                else if (bid == ID_SOULFIRE) id = uint(VX_CAMPFIRE + 1);
                 else if (isPlant(bid)) id = 0u;
                 else if (bid == ID_METAL_THIN || isPart(bid)) id = uint(ID_PARTIAL);
                 else if ((bid >= ID_PLASTER && bid < 99) || bid >= 130) id = uint(voxelKind(bid));
@@ -65,13 +70,14 @@ void main() {
                     vec2 hs = abs(gl_MultiTexCoord0.xy - mc_midTexCoord.xy) * vec2(textureSize(gtexture, 0));
                     // The vertex colour also holds ambient occlusion, which differs between the faces that share this
                     // texel: whichever was written last won, and reflections flickered. Keep only the biome hue.
-                    float hi = max(gl_Color.r, max(gl_Color.g, gl_Color.b)), lo = min(gl_Color.r, min(gl_Color.g, gl_Color.b));
-                    vec3 hue = hi - lo > 0.06 * hi ? gl_Color.rgb / hi * 0.70 : vec3(1.0);
+                    vec3 gc = bid == ID_GRASS || isLeaves(bid) ? seasonPlant(gl_Color.rgb, bid, sat(textureLod(noisetex, floor(sp.xz + at_midBlock.xz / 64.0 + cameraPosition.xz) / 41.0, 0.0).r * 1.5 - 0.25)) : gl_Color.rgb;
+                    float hi = max(gc.r, max(gc.g, gc.b)), lo = min(gc.r, min(gc.g, gc.b));
+                    vec3 hue = hi - lo > 0.06 * hi ? gc / hi * 0.70 : vec3(1.0);
                     vec4 spr = vec4(mc_midTexCoord.xy, pack8(hue.rg), pack8(vec2(hue.b, max(hs.x, hs.y) / 255.0)));
                     vec3 ext = abs(abs(at_midBlock.xyz) - 32.0);        // torches, stairs etc. are not mirrored as full cubes
                     // crossed quads and thin layers reach the edges of the block, but they are no cubes either
                     bool partial = max(ext.x, max(ext.y, ext.z)) > 4.5 || max(abs(gl_Normal.x), max(abs(gl_Normal.y), abs(gl_Normal.z))) < 0.9 || bid == ID_CLUSTER || bid == 107 || bid == 115 || bid == 118 || bid == 121;
-                    bool overlay = partial || ((id == 1u || id == uint(ID_GRASS)) && abs(gl_Color.r - gl_Color.g) > 0.02);     // tinted fringe on grass sides
+                    bool overlay = partial || ((id == 1u || id == uint(ID_GRASS)) && isTinted(gl_Color.rgb));     // tinted fringe on grass sides
                     if (gl_Normal.y > 0.5 && !partial) imageStore(topImg, iv, spr);
                     else if (abs(gl_Normal.y) < 0.5 && !overlay) imageStore(sideImg, iv, spr);
 #endif
@@ -79,6 +85,7 @@ void main() {
             }
         }
 #endif
+        if (bid == ID_BLOSSOM || bid == ID_LEAVES) leafy = bid == ID_BLOSSOM ? leafAmount() : mix(1.0, leafAmount(), seasonPlace(gl_Color.rgb) * float(isTinted(gl_Color.rgb)));
         float skyl = sat((gl_TextureMatrix[1] * gl_MultiTexCoord1).y);
         sp += wavingOffset(sp + cameraPosition, bid, gl_MultiTexCoord0.y < mc_midTexCoord.y, skyl, at_midBlock.xyz / 64.0);
     }
@@ -102,6 +109,7 @@ in vec3 worldPos;
 flat in int bid;
 flat in vec2 mid;
 flat in float facing;
+flat in float leafy;
 uniform sampler2D gtexture;
 #if defined SH_WATER && defined COLORED_SHADOWS
 uniform sampler2D shadowtex1;
@@ -135,6 +143,7 @@ void main() {
     if (bid >= ID_STAINED && bid <= ID_GLASS) c = textureLod(gtexture, mid, 0.0);      // no frames in the light either
 #endif
     if (c.a < 0.1) discard;
+    if (leafy < 0.97 && hash12(floor(uv * vec2(textureSize(gtexture, 0))) + floor(mod(worldPos.xz + worldPos.y, 64.0)) * 17.0) > mix(0.20, 1.0, leafy)) discard;
     vec3 col = toLinear(c.rgb * tint.rgb);
     if ((bid >= ID_STAINED && bid <= ID_PORTAL)) {
         if (bid < ID_GLASS) col = mix(vec3(1.0), max(col / max(max(col.r, max(col.g, col.b)), 0.12), 0.03), sat(c.a * 2.2));   // dyed glass is a filter

@@ -55,6 +55,7 @@ uniform sampler2D depthtex0;
 #endif
 #include "/lib/clouds.glsl"
 #include "/lib/skymap.glsl"
+#include "/lib/season.glsl"
 #include "/lib/water.glsl"
 #include "/lib/interact.glsl"
 #include "/lib/shadow.glsl"
@@ -137,6 +138,15 @@ void main() {
     }
 #endif
 #ifdef GB_WEATHER
+    if (snowyBiome < 0.5 && snowAmount() > 0.5) {       // winter where the game only knows rain: flakes that drift down on the same sheets
+        vec3 fn = normalize(cross(dFdx(scenePos), dFdy(scenePos)) + 1e-9), side = normalize(cross(vec3(0.0, 1.0, 0.0), fn) + 1e-5); vec2 p = vec2(dot(wp, side), wp.y); float a = 0.0, d1 = length(scenePos);
+        for (int i = 0; i < 3; i++) {
+            float k = float(i), s = 2.6 + k * 1.3; vec2 q = p * s + vec2(sin(frameTimeCounter * (0.5 + 0.2 * k) + p.y * 0.6) * 0.5 + k * 7.3, frameTimeCounter * (1.1 + 0.35 * k) * s * 0.75), cl = floor(q); vec3 h = hash33(vec3(cl, k * 11.0 + floor(dot(wp, fn) * 2.0)));
+            float r = length(q - cl - 0.25 - 0.5 * h.xy), R = (0.016 + 0.018 * h.z) * s * 0.6; a = max(a, smoothstep(R, R * 0.35, r) * step(h.z, 0.62));
+        }
+        a *= tint.a * smoothstep(0.5, 2.0, d1) * 0.85; if (a < 0.02) discard;
+        vec3 E = skyData(4) * skyCurve(lm.y) + skyData(0) * cloudShadow(wp, lightDirW) * lm.y * 0.5 + minAmbient() + blockLightHue(scenePos, vec3(0.0, 1.0, 0.0)) * blockCurve(lm.x) * 3.0; outCol = vec4(E / PI * vec3(0.92, 0.96, 1.0), a); return;
+    }
     if (snowyBiome < 0.5) {     // short faint drops instead of the blue vanilla sheets
         float x = uv.x * 11.0, c = floor(x), h = hash12(vec2(c, 3.0)), y = uv.y * 8.5 + h * 9.0;
         float g = hash12(vec2(c, floor(y))), f = fract(y), w = max(0.055, fwidth(x) * 0.8);

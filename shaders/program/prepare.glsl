@@ -16,11 +16,12 @@ in vec2 texcoord;
 /* RENDERTARGETS: 4 */
 layout(location = 0) out vec4 outSky;
 
+#include "/lib/season.glsl"
 float rainDim() { return mix(1.0, 0.035, rainStrength); }
 vec3 warmth(float y) { return mix(vec3(1.22, 0.86, 0.80), vec3(1.0), smoothstep(0.0, 0.32, y)); }   // graded golden hour
 vec3 sunLight() {
     vec3 s = sunDirW;
-    return lightTransmittance(s) * warmth(s.y) * sunlightScale * rainDim();
+    return lightTransmittance(s) * warmth(s.y) * sunlightScale * rainDim() * seasonLight();
 }
 vec3 moonLight() {
     float ph = 0.14 + 1.06 * pow(abs(float(moonPhase) / 4.0 - 1.0), 1.4);         // a full moon lights the way, a new moon leaves it to the stars

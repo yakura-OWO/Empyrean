@@ -1,14 +1,17 @@
-// Terrain geometry stage: hands every triangle on in packed form, plants grass on grass blocks and lets leaf blocks sprout
+// Terrain geometry stage: hands every triangle on in packed form and adds cards to some of them: grass, leaves and branches, the small
+// things of a season, campfires, dripstone, crystals on ore. Each kind only fills in a card; a single loop in main() sends them out.
+// Every further place that emits vertices would slow down the whole terrain, used or not.
 #include "/lib/common.glsl"
 #include "/lib/blocks.glsl"
 #include "/lib/terrainpack.glsl"
+#include "/lib/season.glsl"
 layout(triangles) in;
-#if defined BLADES || defined SPRIGS
+#if defined BLADES || defined SPRIGS || defined SPIKES
 #define PLANTED
 #define CARDS GRASS_DENSITY
 // 3 + 3 * cards, at most 1024 components / 20. Every terrain triangle pays for the room reserved here: up to 27 it is cheap
 #if GRASS_DENSITY <= 5
-layout(triangle_strip, max_vertices = 18) out;
+layout(triangle_strip, max_vertices = 24) out;
 #elif GRASS_DENSITY <= 8
 layout(triangle_strip, max_vertices = 27) out;
 #elif GRASS_DENSITY <= 12
@@ -16,6 +19,8 @@ layout(triangle_strip, max_vertices = 39) out;
 #else
 layout(triangle_strip, max_vertices = 51) out;
 #endif
+#elif defined REALISTIC_MATERIALS
+layout(triangle_strip, max_vertices = 24) out;
 #else
 layout(triangle_strip, max_vertices = 3) out;
 #endif
@@ -33,109 +38,255 @@ out vec4 g1;
 out vec2 g2;
 flat out uvec4 g3;
 flat out uvec2 g4;
+#ifdef REALISTIC_MATERIALS
+uniform sampler2D gtexture;
+uniform sampler2D noisetex;
 #ifdef PLANTED
 uniform usampler3D voxelSampler;
-uniform sampler2D noisetex;
 #include "/lib/interact.glsl"
-#ifdef SPRIGS
-uniform sampler2D gtexture;
-// Sprigs on one half of an open side of a leaf block
-void sprout(vec3 a, vec3 b, vec3 c) {
-    vec3 n = normalize(v_nrm[0]), mid = (a + b + c) / 3.0, base = fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5; float dist = length(mid);
-    if (dist > LEAF_DISTANCE) return;
-    ivec3 v = ivec3(floor(mid + n * 0.4 + base));
-    int up = any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, VOXEL_DIM)) ? 0 : int(texelFetch(voxelSampler, v, 0).r);
-    bool inner = up == ID_LEAVES;           // side towards the next leaf block: only close by, where one can look into the crown
-    if (inner ? dist > CROWN_NEAR * 0.6 : up != 0 && up != ID_PARTIAL && up < ID_EMISSIVE) return;
-    vec3 own = floor(mid - n * 0.4 + base), d = mid - n * 0.4 + base - own - 0.5, cell = mod(own + floor(cameraPosition), 128.0) + n * vec3(0.21, 0.37, 0.43); float half1 = step(0.0, dot(d - n * dot(n, d), vec3(1.0, 0.41, 0.17))); cell += half1 * 0.17;
-    float far1 = smoothstep(0.20, 0.80, dist / LEAF_DISTANCE), fade = 1.0 - smoothstep(0.78, 1.0, dist / LEAF_DISTANCE), t = frameTimeCounter;
-    int kind = v_bid[0] == ID_NEEDLES ? 1 : v_bid[0] == ID_BLOSSOM ? 2 : 0, m = inner ? 2 : int(mix(float(min(CARDS, 8)), 3.0, far1) + 0.5);
-    float hollow = 1.0 - smoothstep(CROWN_NEAR * 0.7, CROWN_NEAR, dist);
-    if (hollow > 0.0 && half1 < 0.5 && dist < CROWN_NEAR * (inner ? 0.6 : 1.0)) {          // skeleton: every side has a branch from the middle of the block, those of neighbours meet on their common side
-        vec3 w0 = own - base, side = mod(own + floor(cameraPosition), 128.0); ivec3 bv = ivec3(own - n); int behind = all(greaterThanEqual(bv, ivec3(0))) && all(lessThan(bv, VOXEL_DIM)) ? int(texelFetch(voxelSampler, bv, 0).r) : 0;
-        vec3 from = w0 + 0.5 + (hash33(side + 13.0) - 0.5) * 0.36, at = hash33(mod(side + max(n, vec3(0.0)), 128.0) + abs(n) * 31.0 + 5.0) - 0.5, to = w0 + 0.5 + n * (inner ? 0.5 : 0.36) + (at - n * dot(at, n)) * (inner ? 0.40 : 0.56);
-        if (!inner && (behind == ID_LOG || behind == ID_LOG_X || behind == ID_LOG_Z || behind == ID_BARK)) from = w0 + 0.5 - n * 0.5 + (from - w0 - 0.5) * 0.5;        // out of the trunk
-        vec3 ax = (to - from) * 0.5, c0 = (from + to) * 0.5, sd = cross(ax, -c0); float len = length(ax); sd *= len / max(length(sd), 1e-4);        // turns around its own axis only, like a round stick would look
-        vec3 nb = normalize(cross(ax, sd)); if (dot(nb, c0) > 0.0) { sd = -sd; nb = -nb; }
-        g3 = packFlat(ID_SPRIG, 0u, nb, vec4(ax / len, 1.0), vec4(fract(dot(at, vec3(3.1, 7.7, 5.3))), 0.45, (inner ? 4.0 : 3.0) / 4.0, 0.0)); g4 = packSprite(v_sprite[2]);
-        for (int i = 0; i < 4; i++) {
-            vec2 q = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -0.5 : 0.5); vec3 w = c0 + ax * q.x + sd * q.y * hollow;
-            g0 = vec4(w, v_lm[0].x); g1 = vec4(v_tint[0].rgb, v_lm[0].y); g2 = q; gl_Position = gl_ProjectionMatrix * vec4(sceneToView(w), 1.0); gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w; EmitVertex();
-        }
-        EndPrimitive(); m = min(m, 6);
+#endif
+// ---- the card to send out next
+#define ROUND 0             // triangle around a circle, uv -1..1
+#define STICK 1             // upright card along Y, uv x -1..1, y 0..1
+#define TWIG 2              // card along X, uv x -1..1, y -0.5..0.5
+#define PLATE 3             // rectangle, uv -k..k
+#define TUFT 4              // triangle around a card of grass, uv 0..1, Y up
+int cId, cShape; vec3 cP, cX, cY, cN, cT, cData, cCol; bool cBack; float cK;
+// card that turns around its own axis towards the camera: what a round or many-sided stick looks like from here
+void stick(vec3 p, vec3 ax, float wide, int id, vec3 col, vec3 data) {
+    cP = p; cY = ax; cX = normalize(cross(ax, -p) + 1e-9) * wide; cN = normalize(cross(cX, ax)); if (dot(cN, p) > 0.0) { cX = -cX; cN = -cN; }
+    cShape = STICK; cId = id; cCol = col; cData = data; cT = normalize(ax);
+}
+// round card with a fixed place in the world, drawn from whichever side is seen
+void leafCard(vec3 p, vec3 f, vec3 s, float size, vec3 col, vec3 data, vec3 shade) {
+    vec3 u = cross(f, s); cBack = dot(f, p) > 0.0; if (cBack) f = -f;
+    cP = p; cX = s * size; cY = u * size; cN = shade == vec3(0.0) ? f : normalize(shade * 0.75 + f * 0.65); cT = s; cShape = ROUND; cId = ID_SPRIG; cCol = col; cData = data;
+}
+vec3 fallColour(float k) { return k < 0.45 ? mix(vec3(0.80, 0.56, 0.12), vec3(0.80, 0.37, 0.09), k / 0.45) : mix(vec3(0.80, 0.37, 0.09), vec3(0.58, 0.15, 0.08), (k - 0.45) / 0.55); }
+vec3 A, B, C, N0, mid, base, own, cell; float dist, half1;
+#ifdef PLANTED
+int voxelAt(ivec3 v) { return any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, VOXEL_DIM)) ? 0 : int(texelFetch(voxelSampler, v, 0).r); }
+bool isTrunk(int id) { return id >= ID_LOG && id <= ID_LOG_Z; }
+vec3 limbNode(vec3 side) { return 0.5 + (hash33(side + 13.0) - 0.5) * 0.56; }
+// One of the sides that look at the camera builds the bough of its block: the first that has no solid neighbour
+bool limbSide(ivec3 c, vec3 o, vec3 n) {
+    for (int i = 0; i < 6; i++) {
+        vec3 d = vec3(i == 0 ? 1.0 : i == 1 ? -1.0 : 0.0, i == 2 ? 1.0 : i == 3 ? -1.0 : 0.0, i == 4 ? 1.0 : i == 5 ? -1.0 : 0.0).yxz; if (dot(d, o + 0.5 + d * 0.5) >= 0.0) continue;
+        if (dot(d, n) > 0.5) return true;
+        int id = voxelAt(c + ivec3(d)); if (id == 0 || id == ID_LEAVES || id == ID_PARTIAL) return false;
     }
-    if (dot(n, mid) > 0.35 * dist) return;         // seen from behind leaves only hide themselves
-    vec2 as = vec2(textureSize(gtexture, 0)); vec4 sum = vec4(0.0), px[8];       // colours of the sprite
-    for (int i = 0; i < 8; i++) { px[i] = texelFetch(gtexture, ivec2(floor((v_sprite[0].xy + (vec2(float(i) + 0.5, float(i * 5 & 7) + 0.5) / 4.0 - 1.0) * v_sprite[0].zw) * as)), 0); sum += vec4(px[i].rgb, 1.0) * step(0.1, px[i].a); }
-    if (sum.a < 0.5) return;
-    sum.rgb /= sum.a;
-    for (int j = 0; j < m; j++) {
-        vec3 h = hash33(cell * 1.7 + float(j) * 3.0 + 5.0), k = hash33(cell.zxy * 1.3 + float(j) * 5.0 + 71.0);
-        vec2 e = fract(hash33(cell * 2.3 + 9.0).xy + float(j) * vec2(0.7548777, 0.5698403)); if (e.x + e.y > 1.0) e = 1.0 - e;        // evenly spread: chance alone leaves bald spots
-        float o = inner ? -0.9 * h.z : mix(0.02 + 0.26 * h.z, 0.28 - 1.0 * pow((float(j) + h.z) / float(m), 1.4), hollow), out1 = sat(o + 0.72);        // close by they fill the block
-        vec3 p = a + (b - a) * e.x + (c - a) * e.y + n * o;
-        float size = (kind == 1 ? 0.41 : 0.39) * (0.75 + 0.5 * k.x) * mix(1.0, 1.55, far1) * fade, wind = (0.10 + 0.16 * rainStrength) * smoothstep(0.1, 0.8, v_lm[0].y);
-        vec3 f = normalize(n * 0.55 + (k - 0.5) * 2.1 + vec3(sin(t * 1.9 + k.x * 40.0), cos(t * 1.4 + k.y * 40.0), sin(t * 1.6 + k.z * 40.0)) * wind);
-        size *= smoothstep(0.30, 1.30, length(p)); if (size < 0.02) continue;          // nothing right in front of the eyes
-        vec3 s = normalize(cross(abs(f.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0), f)), u = cross(f, s);
-        bool back = dot(f, p) > 0.0; if (back) f = -f;          // stays where it is while the camera moves, only drawn from its other side
-        vec4 tx = px[int(k.y * 7.99)]; vec3 col = mix(sum.rgb, tx.a < 0.1 ? sum.rgb : tx.rgb, 0.45) * v_tint[0].rgb;
-        g3 = packFlat(ID_SPRIG, 0u, normalize(n * 0.75 + f * 0.65), vec4(s, 1.0), vec4(k.z, out1, float(kind) / 4.0, 0.0)); g4 = packSprite(v_sprite[2]);
-        for (int i = 0; i < 3; i++) {           // encloses the circle of the card
-            vec2 q = i == 2 ? vec2(0.0, 2.0) : (i == 0) != back ? vec2(-1.7320508, -1.0) : vec2(1.7320508, -1.0); vec3 w = p + (s * q.x + u * q.y) * size;
-            g0 = vec4(w, v_lm[0].x); g1 = vec4(col, v_lm[0].y); g2 = q;
-            gl_Position = gl_ProjectionMatrix * vec4(sceneToView(w), 1.0); gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w; EmitVertex();
+    return false;
+}
+#endif
+#ifdef SPRIGS
+// ---- leaf blocks: a bough, a twig, something that falls, then the sprigs
+float amt, hollow, far1, fade, drop; bool inner; int kind; vec3 avg; vec4 sw;
+int leafSetup() {
+    if (dist > LEAF_DISTANCE) return 0;
+    base = fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5; int up = voxelAt(ivec3(floor(mid + N0 * 0.4 + base))); amt = v_oreHost[0].r; float near = mix(CROWN_NEAR, LEAF_DISTANCE * 0.95, smoothstep(0.35, 0.85, 1.0 - amt));          // the less leaves, the farther one sees the branches
+    inner = up == ID_LEAVES;           // side towards the next leaf block: only close by, where one can look into the crown
+    if (inner ? dist > near * (amt < 0.5 ? 1.0 : 0.6) : up != 0 && up != ID_PARTIAL && up < ID_EMISSIVE) return 0;
+    own = floor(mid - N0 * 0.4 + base); vec3 d = mid - N0 * 0.4 + base - own - 0.5; cell = mod(own + floor(cameraPosition), 128.0) + N0 * vec3(0.21, 0.37, 0.43); half1 = step(0.0, dot(d - N0 * dot(N0, d), vec3(1.0, 0.41, 0.17))); cell += half1 * 0.17;
+    far1 = smoothstep(0.20, 0.80, dist / LEAF_DISTANCE); fade = 1.0 - smoothstep(0.78, 1.0, dist / LEAF_DISTANCE); hollow = 1.0 - smoothstep(near * 0.7, near, dist); sw = seasonWeights();
+    kind = v_bid[0] == ID_NEEDLES ? 1 : v_bid[0] == ID_BLOSSOM && sw.x > 0.5 ? 2 : 0; int m = dot(N0, mid) > 0.35 * dist ? 0 : int((inner ? 2.0 : mix(float(min(CARDS, 8)), 3.0, far1)) * amt + (amt > 0.97 ? 0.5 : hash12(cell.xz + cell.y * 1.7)));         // seen from behind leaves only hide themselves
+    vec2 as = vec2(textureSize(gtexture, 0)); vec4 sum = vec4(0.0); for (int i = 0; i < 8; i++) { vec4 t = texelFetch(gtexture, ivec2(floor((v_sprite[0].xy + (vec2(float(i) + 0.5, float(i * 5 & 7) + 0.5) / 4.0 - 1.0) * v_sprite[0].zw) * as)), 0); sum += vec4(t.rgb, 1.0) * step(0.1, t.a); }
+    avg = sum.rgb / max(sum.a, 1.0); return 3 + min(m, half1 < 0.5 && hollow > 0.0 ? 5 : 7);
+}
+// Boughs: every leaf block is joined to the neighbour that is nearest to the trunk. All of them together grow into a tree without any loop.
+// One side per block builds it, so nothing comes and goes when one walks around: its first half the bough and a twig, its second half another twig
+float boughSize(float d) { return 0.006 + 0.15 / (1.0 + 1.1 * d * d); }
+bool bough(int j) {
+    vec3 o = own - base, side = mod(own + floor(cameraPosition), 128.0), node = o + limbNode(side); ivec3 c = ivec3(own); if (!limbSide(c, o, N0)) return false;
+    vec3 best = vec3(0.0), st = vec3(0.0); float len = 1e3;
+    for (int i = 0; i < 486; i++) { vec3 k = vec3(i % 9 - 4, 1 - i / 81, i / 9 % 9 - 4); float l = length(k * vec3(1.0, 0.75, 1.0)); if (l < len && isTrunk(voxelAt(c + ivec3(k)))) { len = l; best = k; } }
+    if (len > 100.0) return false;
+    float d = length(best), near = d - 0.01; bool trunk = false;
+    for (int i = 0; i < 27; i++) { vec3 k = vec3(i % 3 - 1, i / 9 - 1, i / 3 % 3 - 1); float l = length(best - k); if (l < near) { int id = voxelAt(c + ivec3(k)); if (id == ID_LEAVES || isTrunk(id)) { near = l; st = k; trunk = isTrunk(id); } } }
+    if (st == vec3(0.0)) return false;
+    vec3 h = hash33(side + half1 * 31.0 + 5.0) - 0.5, dn = best / d;
+    if (j == 0 && half1 < 0.5) {
+        vec3 to = o + st + (trunk ? vec3(0.5) : limbNode(mod(side + st, 128.0))), ax = (node - to) * 0.5, bend = h - dn * dot(h, dn); bend = (bend + vec3(0.0, -0.12, 0.0)) * length(ax) * 0.42;
+        float r0 = boughSize(trunk ? 0.7 : near), wide = r0 * 1.12 + 0.01 + length(bend);
+        stick((node + to) * 0.5, ax * 1.02, wide * hollow, ID_SPRIG, vec3(0.0), vec3(boughSize(d) * 4.0, r0 * 4.0, 9.0 / 16.0)); cCol = vec3(dot(bend, normalize(cX)), wide, 0.0); return true;
+    }
+    vec3 ax = normalize(vec3(0.0, 0.40, 0.0) - dn * 0.75 + h * 1.9) * (0.30 + 0.14 * fract(h.x * 7.0)); float l = length(ax);
+    cP = node + ax * 0.96; cX = ax; cY = normalize(cross(ax, -cP) + 1e-9) * l * 0.62 * hollow; cN = normalize(cross(ax, cY)); if (dot(cN, cP) > 0.0) { cY = -cY; cN = -cN; } cT = ax / l;
+    cShape = TWIG; cId = ID_SPRIG; cCol = v_tint[0].rgb; cData = vec3(fract(dot(h, vec3(3.1, 7.7, 5.3))), 0.75, 3.0 / 16.0); return true;
+}
+bool leafItem(int j) {
+    float t = frameTimeCounter;
+    if (j < 2) return hollow > 0.0 && dot(N0, mid) < 0.0 && (j == 0 || half1 < 0.5) && bough(j);
+    if (j == 2) {           // what falls from the tree: petals in spring, leaves in autumn. It sails down, lies for a while, and starts again
+        if (N0.y > -0.5 || half1 < 0.5 || inner || dist > 28.0) return false;
+        vec3 g = hash33(cell * 1.3 + 41.0); bool petal = v_bid[0] == ID_BLOSSOM && sw.x > 0.5; if (!petal && (v_bid[0] == ID_NEEDLES || g.x > sw.z * (amt < 0.97 ? 0.8 : 0.0))) return false;
+        ivec3 v = ivec3(floor(mid + N0 * 0.4 + base)); drop = 10.0; for (int i = 1; i < 11; i++) { int id = voxelAt(v - ivec3(0, i - 1, 0)); if (id != 0 && id != ID_PARTIAL && id != ID_LEAVES) { drop = float(i) - 1.0; break; } }
+        float f = fract(t / (7.0 + 5.0 * g.y) + g.z), fall = f * 13.0; bool lies = fall > drop; fall = min(fall, drop - 0.02);
+        vec3 p = mid + vec3(sin(fall * 1.5 + g.x * 20.0) * 0.45 + fall * 0.10, -fall, cos(fall * 1.2 + g.y * 20.0) * 0.40 + fall * 0.06), f1 = lies ? normalize(vec3(g.x - 0.5, 4.0, g.y - 0.5)) : normalize(vec3(sin(t * 2.6 + g.x * 30.0), 0.8 + cos(t * 1.9 + g.y * 30.0), cos(t * 2.3 + g.z * 30.0)));
+        leafCard(p, f1, normalize(cross(f1, vec3(g.z, 0.3, 0.7))), (petal ? 0.055 : 0.095) * (0.8 + 0.5 * g.y) * smoothstep(0.0, 0.04, f) * smoothstep(1.0, 0.94, f), petal ? vec3(0.96, 0.72, 0.80) : v_tint[0].rgb * 0.62, vec3(g.z, 1.0, (petal ? 7.0 : 5.0) / 16.0), vec3(0.0)); return true;
+    }
+    float i = float(j - 3), m = max(float(min(CARDS, 8)), 1.0); vec3 h = hash33(cell * 1.7 + i * 3.0 + 5.0), k = hash33(cell.zxy * 1.3 + i * 5.0 + 71.0);
+    vec2 e = fract(hash33(cell * 2.3 + 9.0).xy + i * vec2(0.7548777, 0.5698403)); if (e.x + e.y > 1.0) e = 1.0 - e;        // evenly spread: chance alone leaves bald spots
+    float o = inner ? -0.9 * h.z : mix(0.02 + 0.26 * h.z, 0.28 - 1.0 * pow((i + h.z) / min(m, 6.0), 1.4), hollow), wind = (0.10 + 0.16 * rainStrength) * smoothstep(0.1, 0.8, v_lm[0].y); vec3 p = A + (B - A) * e.x + (C - A) * e.y + N0 * max(o, -0.75);        // close by they fill the block
+    float size = (kind == 1 ? 0.41 : 0.39) * (0.75 + 0.5 * k.x) * mix(1.0, 1.55, far1) * fade * smoothstep(0.30, 1.30, length(p)); if (size < 0.02) return false;          // nothing right in front of the eyes
+    vec3 f = normalize(N0 * 0.55 + (k - 0.5) * 2.1 + vec3(sin(t * 1.9 + k.x * 40.0), cos(t * 1.4 + k.y * 40.0), sin(t * 1.6 + k.z * 40.0)) * wind);
+    vec4 tx = texelFetch(gtexture, ivec2(floor((v_sprite[0].xy + (floor(k.yx * 8.0) + 0.5) / 4.0 * v_sprite[0].zw - v_sprite[0].zw) * vec2(textureSize(gtexture, 0)))), 0);
+    leafCard(p, f, normalize(cross(abs(f.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0), f)), size, mix(avg, tx.a < 0.1 ? avg : tx.rgb, 0.45) * v_tint[0].rgb, vec3(k.z, sat(o + 0.72), float(kind) / 16.0), N0); return true;
+}
+#endif
+#ifdef BLADES
+// ---- grass: the small things of a season first, then the cards of blades
+int extra, what; float snow; vec2 wrap, gc; vec3 centre, seed3;
+int grassSetup() {
+    wrap = fract(cameraPosition.xz) + mod(floor(cameraPosition.xz), 128.0); gc = mod(floor(centre.xz + wrap), 128.0); half1 = mid.x - centre.x + (mid.z - centre.z) * 0.37 > 0.0 ? 1.0 : 0.0;
+    float f1 = smoothstep(0.25, 0.85, dist / GRASS_DISTANCE); int n = int(mix(float(CARDS), max(float(CARDS) * 0.34, 3.0), f1) + 0.5); extra = 0; what = 0; snow = snowAmount() * smoothstep(0.80, 0.95, v_lm[0].y); seed3 = hash33(vec3(gc, half1 * 3.0 + 9.0));
+#ifdef SPRIGS
+    vec4 w = seasonWeights() * seasonal;
+    if (dist < 26.0) {
+        if (w.z > 0.15) {          // fallen leaves below trees
+            ivec3 v = ivec3(floor(centre + vec3(0.0, 0.5, 0.0) + fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5)), s = ivec3(sign(seed3.x - 0.5), 0, sign(seed3.y - 0.5)); bool tree = false; for (int i = 2; i < 11 && !tree; i++) tree = voxelAt(v + s * (i & 1) + ivec3(0, i, 0)) == ID_LEAVES;
+            if (tree) { what = 5; extra = w.z > 0.6 ? 3 : 2; }
+        } else if (w.x > 0.4 && seed3.x < 0.13) { what = 6; extra = 1; }          // a flower
+        else if (w.y > 0.4 && seed3.x < 0.070 && half1 > 0.5 && sunDirW.y < -0.04) { what = 8; extra = 1; }           // a firefly
+    }
+#endif
+    return extra + min(n, (CARDS <= 5 ? 7 : CARDS) - extra);
+}
+void grassItem(int j) {
+    float t = frameTimeCounter;
+#ifdef SPRIGS
+    if (j < extra) {
+        vec3 k = hash33(vec3(gc.yx + float(j) * 7.0, half1 * 5.0 + 23.0)), p = vec3(centre.x - 0.5 + k.x, min(A.y, min(B.y, C.y)), centre.z - 0.5 + k.y), f = normalize(vec3(k.z - 0.5, 1.4, k.x - 0.5)), col = vec3(1.0); float size = 0.16;
+        if (what == 5) { p.y += 0.06 + 0.20 * k.z * GRASS_HEIGHT; col = fallColour(k.z); size = 0.095; }
+        else if (what == 6) { size = 0.050 + 0.025 * seed3.y; p.y += GRASS_HEIGHT * (0.55 + 0.35 * k.z); p.xz += vec2(sin(t * 1.6 + k.x * 9.0), cos(t * 1.3 + k.y * 9.0)) * 0.02; col = k.y < 0.4 ? vec3(0.97, 0.96, 0.92) : k.y < 0.65 ? vec3(0.98, 0.84, 0.22) : k.y < 0.85 ? vec3(0.66, 0.52, 0.94) : vec3(0.95, 0.52, 0.66); }
+        else { p += vec3(sin(t * 0.55 + k.x * 30.0) * 0.9 + sin(t * 1.3 + k.y * 20.0) * 0.25, 0.55 + 0.75 * k.z + 0.35 * sin(t * 0.8 + k.z * 25.0), cos(t * 0.47 + k.y * 30.0) * 0.9); f = normalize(-p); }
+        leafCard(p, f, normalize(cross(f, vec3(k.x - 0.5, 0.1, k.y - 0.5) + 1e-3)), size * (0.8 + 0.4 * k.y), col, vec3(k.x, 1.0, float(what) / 16.0), vec3(0.0)); return;
+    }
+#endif
+    float i = float(j - extra), f1 = smoothstep(0.25, 0.85, dist / GRASS_DISTANCE), fd = 1.0 - smoothstep(0.80, 1.0, dist / GRASS_DISTANCE); vec3 h = hash33(vec3(gc + 0.5, i * 2.0 + half1 + 3.0)), k = hash33(vec3(gc.yx + 11.5, i * 2.0 + half1 + 57.0));
+    float r = sqrt(h.x), ang = k.y * TAU; vec3 p = A * (1.0 - r) + B * (r * (1.0 - h.y)) + C * (r * h.y);
+    vec4 nz = textureLod(noisetex, (p.xz + wrap) / 16.0, 0.0); vec3 push = dist < 14.0 ? iaPush(p + vec3(0.0, 0.5, 0.0)) : vec3(0.0);
+    float tall = GRASS_HEIGHT * (0.62 + 0.62 * k.x) * (0.70 + 0.60 * nz.r) * fd * (1.0 - 0.55 * sat(-push.y * 1.8)) * (1.0 - 0.45 * snow), wide = (0.17 + 1.1 / float(CARDS)) * mix(1.0, 1.8, f1);
+    vec3 s = vec3(cos(ang), 0.0, sin(ang)), f = vec3(-s.z, 0.0, s.x); vec2 lean = f.xz * (0.20 + 0.65 * k.z) + (nz.ga - 0.5) * 0.9; float gust = 0.5 + 0.5 * sin(dot(p.xz + wrap, vec2(0.30, 0.21)) - t * 1.5);
+    lean += (vec2(0.16, 0.10) * (0.3 + gust) + vec2(sin(t * 2.3 + ang), cos(t * 1.9 + ang * 1.7)) * 0.035) * (1.0 + 1.8 * rainStrength);
+    vec3 tip = vec3(lean.x * tall, tall, lean.y * tall) + vec3(push.x, 0.0, push.z) * 0.8; tip *= tall * 1.35 / max(length(tip), 1e-3) * step(1e-4, tall);       // blades bend, they do not stretch
+    if (dot(cross(s, tip), -p) < 0.0) s = -s;       // towards the camera: terrain is drawn with back faces culled
+    cP = p - vec3(0.0, 0.02, 0.0); cX = s * wide; cY = tip + vec3(0.0, 0.01, 0.0); cN = normalize(cross(s, tip) + 1e-5); cT = s; cShape = TUFT; cId = ID_BLADE; cCol = v_tint[0].rgb; cData = vec3(h.z, f1, snow);
+}
+#endif
+#ifdef BUILT
+// ---- a campfire built anew: logs that lean against each other over a bed of ash, a ring of stones, flames. The two crossed sprites of the
+// fire, drawn from both sides, are eight triangles; each of them builds one part. The squared logs of the model are dropped
+int part; float sd; vec3 hearth;
+int fireSetup() {
+    if (abs(N0.x) < 0.3 || abs(N0.z) < 0.3) return 0;
+    vec3 lo = min(A, min(B, C)), hi = max(A, max(B, C)), c0 = (lo + hi) * 0.5, cl = floor(c0 + cameraPosition); hearth = vec3(c0.x, floor(lo.y + fract(cameraPosition.y) + 0.02) - fract(cameraPosition.y), c0.z);
+    part = (N0.x > 0.0 ? 4 : 0) + (N0.z > 0.0 ? 2 : 0) + (mid.y > c0.y ? 1 : 0); sd = hash12(mod(cl.xz, 128.0) + cl.y); return part == 7 ? 2 : part == 6 || part == 5 ? 4 : part == 4 || part == 3 ? 6 : 0;
+}
+void fireItem(int j) {
+    bool soul = v_bid[0] == ID_SOULFIRE; float k = float(j * 2 + (part == 7 ? 0 : part & 1)), h = fract(sd * 7.3 + k * 0.618), an = sd * TAU + k * TAU / (part > 4 ? 8.0 : 12.0) + (h - 0.5) * 0.26, low = mod(k, 2.0); vec3 d = vec3(cos(an), 0.0, sin(an)), o = hearth; cCol = vec3(1.0); cShape = PLATE; cId = ID_HEARTH;
+    if (part == 7 && j == 1) { cP = o + vec3(0.0, 0.012, 0.0); cX = vec3(0.0, 0.0, 0.52); cY = vec3(0.52, 0.0, 0.0); cN = vec3(0.0, 1.0, 0.0); cT = vec3(0.0, 0.0, 1.0); cData = vec3(0.0, soul ? 1.0 : 0.0, sd); cK = 1.0; }          // ash
+    else if (part == 7) stick(o + vec3(0.0, 0.94, 0.0), vec3(0.0, 0.84, 0.0), 0.60, ID_FLAME, vec3(1.0), vec3(soul ? 1.0 : 0.0, sd, 0.0));
+    else if (part > 4) {            // logs
+        float R = 0.050 + 0.020 * h; vec3 p = o + d * (0.50 - 0.05 * low) + vec3(0.0, R * 0.9, 0.0), e = o - d * (0.10 + 0.10 * low) + vec3(0.0, mix(0.34, 0.20, low) + 0.06 * h, 0.0); float H = distance(p, e) * 0.5;
+        stick((p + e) * 0.5, (e - p) * 0.5 * (1.0 + R / H), R * 1.25 + 0.015, soul ? ID_BILLET + 1 : ID_BILLET, vec3(1.0), vec3(R * 4.0, H, fract(h * 3.7 + k * 0.21)));
+    } else { float R = 0.085 + 0.045 * h; cP = o + d * (0.50 + 0.04 * h) + vec3(0.0, R * 0.42, 0.0); cN = normalize(-cP); cT = normalize(cross(vec3(0.0, 1.0, 0.0), cN)); cY = cross(cN, cT) * R * 1.02; cX = cT * R * 1.38; cData = vec3(1.0, fract(h * 5.1), h); cK = 1.2; }       // stones
+}
+// ---- pointed dripstone: two crossed sprites become one round stone, see dripSurface in solid.glsl
+bool dripItem() {
+    vec3 lo = min(A, min(B, C)), hi = max(A, max(B, C)), c0 = (lo + hi) * 0.5; if (N0.x < 0.0 || N0.z < 0.0 || mid.y < c0.y) return false;
+    // radius at the top, in the middle and at the bottom: how many texels of those rows are stone
+    vec2 as = vec2(textureSize(gtexture, 0)), n = max(floor(v_sprite[0].zw * as * 2.0 + 0.5), 1.0); ivec2 o = ivec2(floor((v_sprite[0].xy - v_sprite[0].zw) * as + 0.5)); vec3 rad = vec3(0.0); vec4 sum = vec4(0.0);
+    for (int i = 0; i < 96; i++) { int r = i / 32; vec4 t = texelFetch(gtexture, o + ivec2((vec2(i % 16, (r == 0 ? 0 : r == 1 ? 7 : 14) + (i / 16 & 1)) + 0.5) * n / 16.0), 0); if (t.a > 0.1) { rad += vec3(r == 0, r == 1, r == 2) / 32.0; sum += vec4(t.rgb, 1.0); } }
+    c0.y = floor(c0.y + fract(cameraPosition.y)) + 0.5 - fract(cameraPosition.y);         // the whole height of the block: the pieces join
+    stick(c0, vec3(0.0, 0.501, 0.0), 0.5, ID_DRIPCONE, v_tint[0].rgb * sum.rgb / max(sum.a, 1.0), rad); return true;
+}
+#endif
+#ifdef SPIKES
+// ---- crystals on an open side of diamond and emerald ore. They sit where the sprite shows mineral; each half of the side looks at its own texels
+#define SPIKE_DISTANCE 40.0
+vec3 du, dv; int tried;
+int spikeSetup() {
+    if (dist > SPIKE_DISTANCE || dot(N0, mid) > 0.45 * dist) return 0;
+    base = fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5; int up = voxelAt(ivec3(floor(mid + N0 * 0.4 + base))); if (up != 0 && up != ID_PARTIAL && up < ID_EMISSIVE) return 0;
+    vec2 e1 = v_uv[1] - v_uv[0], e2 = v_uv[2] - v_uv[0]; float det = e1.x * e2.y - e1.y * e2.x; if (abs(det) < 1e-12) return 0;          // from a place on the sprite to a place on the side of the block
+    du = ((B - A) * e2.y - (C - A) * e1.y) / det; dv = ((C - A) * e1.x - (B - A) * e2.x) / det; cell = mod(floor(mid - N0 * 0.4 + base) + floor(cameraPosition), 128.0) + N0 * 0.31; half1 = e1.x + e2.x > 0.0 ? 1.0 : 0.0; tried = 0;
+    return int(mix(6.0, 2.0, smoothstep(0.3, 0.8, dist / SPIKE_DISTANCE)) + 0.5);
+}
+bool spikeItem() {
+    vec2 as = vec2(textureSize(gtexture, 0)); vec3 host = v_oreHost[0].rgb; bool outlined = v_oreHost[0].w > 0.5; float fd = 1.0 - smoothstep(0.75, 1.0, dist / SPIKE_DISTANCE);
+    for (; tried < 36; tried++) {
+        vec3 h = hash33(cell * 1.9 + float(tried) * 5.0 + half1 * 190.0 + 21.0); vec2 f = (floor(h.xy * 12.0) + 2.5) / 16.0 * 2.0 - 1.0, t = v_sprite[0].xy + f * v_sprite[0].zw;
+        vec3 x = texelFetch(gtexture, ivec2(floor(t * as)), 0).rgb; float hi = max(x.r, max(x.g, x.b)), lo = min(x.r, min(x.g, x.b)); if (outlined ? hi - lo < 0.16 : distance(x, host) < 0.22 || hi - lo < 0.10) continue;
+        vec3 k = hash33(cell * 2.7 + float(tried) * 11.0 + half1 * 90.0 + 3.0), root = A + du * (t.x - v_uv[0].x) + dv * (t.y - v_uv[0].y) + (du * v_sprite[0].z * (k.x - 0.5) + dv * v_sprite[0].w * (k.y - 0.5)) / 8.0;
+        float tall = (0.07 + 0.17 * k.z * k.z + 0.05 * h.z) * fd; vec3 ax = normalize(N0 + (k - 0.5) * 1.15 + normalize(du) * f.x * 0.22 + normalize(dv) * f.y * 0.22); if (dot(ax, N0) < 0.5) ax = normalize(ax + N0 * 0.6);
+        if (tall < 0.012) return false;
+        stick(root - N0 * 0.02 + ax * (tall + 0.02) * 0.5, ax * (tall + 0.02) * 0.5, 0.016 + 0.11 * tall, ID_SPIKE, vec3(1.0), vec3(v_bid[0] == 131 ? 0.0 : 1.0, h.x, h.z)); tried++; return true;
+    }
+    return false;
+}
+#endif
+#endif
+void main() {
+    uint grown = 0u; int id = v_bid[0], total = 0; bool keep = true;
+#ifdef REALISTIC_MATERIALS
+    A = v_scenePos[0]; B = v_scenePos[1]; C = v_scenePos[2]; mid = (A + B + C) / 3.0; dist = length(mid); N0 = normalize(v_nrm[0] + 1e-9);
+#ifdef BLADES
+    centre = min(A, min(B, C)) + vec3(0.5, 0.0, 0.5);
+    if (id == ID_GRASS && v_nrm[0].y > 0.5 && isTinted(v_tint[0].rgb) && length(centre) < GRASS_DISTANCE) {
+        dist = length(centre); ivec3 v = ivec3(floor(centre + vec3(0.0, 0.5, 0.0) + fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5));
+        int up = any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, VOXEL_DIM)) ? 1 : voxelAt(v); if (up == 0 || (up >= ID_EMISSIVE && up < ID_ORE && up != VX_CAMPFIRE && up != VX_CAMPFIRE + 1)) grown = 1u;        // open above, or just a torch
+    }
+#endif
+#ifdef BUILT
+    bool fire = id == ID_CAMPFIRE || id == ID_SOULFIRE, drip = id == ID_DRIPCONE; keep = !fire && !drip;
+#endif
+#endif
+    if (keep) {
+        for (int i = 0; i < 3; i++) {
+            g0 = vec4(v_scenePos[i], v_lm[i].x); g1 = vec4(v_tint[i].rgb, v_lm[i].y); g2 = v_uv[i];
+            g3 = packFlat(v_bid[2], grown, v_nrm[2], v_tangent[2], v_oreHost[2]); g4 = packSprite(v_sprite[2]);
+            gl_Position = gl_in[i].gl_Position; EmitVertex();
         }
         EndPrimitive();
     }
-}
+#ifdef REALISTIC_MATERIALS
+#ifdef BUILT
+    if (fire) total = fireSetup(); if (drip) total = 1;
 #endif
-void vertexOut(vec3 p, vec2 uv) {
-    g0 = vec4(p, v_lm[0].x); g1 = vec4(v_tint[0].rgb, v_lm[0].y); g2 = uv;
-    gl_Position = gl_ProjectionMatrix * vec4(sceneToView(p), 1.0);
-    gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w;
-    EmitVertex();
-}
+#ifdef SPIKES
+    bool gem = id == 131 || id == 132; if (gem) total = spikeSetup();
 #endif
-void main() {
-    vec3 a = v_scenePos[0], b = v_scenePos[1], c = v_scenePos[2]; uint grown = 0u;
-#ifdef BLADES
-    vec3 lo = min(a, min(b, c)), mid = (a + b + c) / 3.0, centre = lo + vec3(0.5, 0.0, 0.5); float dist = length(centre);
-    if (v_bid[0] == ID_GRASS && v_nrm[0].y > 0.5 && abs(v_tint[0].r - v_tint[0].g) > 0.02 && dist < GRASS_DISTANCE) {
-        ivec3 v = ivec3(floor(centre + vec3(0.0, 0.5, 0.0) + fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5));
-        int up = any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, VOXEL_DIM)) ? 1 : int(texelFetch(voxelSampler, v, 0).r);
-        if (up == 0 || (up >= ID_EMISSIVE && up < ID_ORE)) grown = 1u;        // open above, or just a torch
-    }
-#endif
-    for (int i = 0; i < 3; i++) {
-        g0 = vec4(v_scenePos[i], v_lm[i].x); g1 = vec4(v_tint[i].rgb, v_lm[i].y); g2 = v_uv[i];
-        g3 = packFlat(v_bid[2], grown, v_nrm[2], v_tangent[2], v_oreHost[2]); g4 = packSprite(v_sprite[2]);
-        gl_Position = gl_in[i].gl_Position; EmitVertex();
-    }
-    EndPrimitive();
 #ifdef SPRIGS
-    if (isLeaves(v_bid[0])) { sprout(a, b, c); return; }
+    bool leaves = isLeaves(id); if (leaves) total = leafSetup();
 #endif
 #ifdef BLADES
-    if (grown == 0u) return;
-    vec2 wrap = fract(cameraPosition.xz) + mod(floor(cameraPosition.xz), 128.0), cell = floor(centre.xz + wrap);
-    float far1 = smoothstep(0.25, 0.85, dist / GRASS_DISTANCE), fade = 1.0 - smoothstep(0.80, 1.0, dist / GRASS_DISTANCE), half1 = mid.x - centre.x + (mid.z - centre.z) * 0.37 > 0.0 ? 1.0 : 0.0, t = frameTimeCounter;
-    int n = int(mix(float(CARDS), max(float(CARDS) * 0.34, 3.0), far1) + 0.5);
-    for (int j = 0; j < n; j++) {
-        vec3 h = hash33(vec3(cell + 0.5, float(j) * 2.0 + half1 + 3.0)), k = hash33(vec3(cell.yx + 11.5, float(j) * 2.0 + half1 + 57.0));
-        float r = sqrt(h.x), ang = k.y * TAU; vec3 p = a * (1.0 - r) + b * (r * (1.0 - h.y)) + c * (r * h.y);
-        vec4 nz = textureLod(noisetex, (p.xz + wrap) / 16.0, 0.0); vec3 push = dist < 14.0 ? iaPush(p + vec3(0.0, 0.5, 0.0)) : vec3(0.0);
-        float tall = GRASS_HEIGHT * (0.62 + 0.62 * k.x) * (0.70 + 0.60 * nz.r) * fade * (1.0 - 0.55 * sat(-push.y * 1.8)), wide = (0.17 + 1.1 / float(CARDS)) * mix(1.0, 1.8, far1);
-        vec3 s = vec3(cos(ang), 0.0, sin(ang)), f = vec3(-s.z, 0.0, s.x);
-        vec2 lean = f.xz * (0.20 + 0.65 * k.z) + (nz.ga - 0.5) * 0.9;
-        float gust = 0.5 + 0.5 * sin(dot(p.xz + wrap, vec2(0.30, 0.21)) - t * 1.5);
-        lean += (vec2(0.16, 0.10) * (0.3 + gust) + vec2(sin(t * 2.3 + ang), cos(t * 1.9 + ang * 1.7)) * 0.035) * (1.0 + 1.8 * rainStrength);
-        vec3 tip = vec3(lean.x * tall, tall, lean.y * tall) + vec3(push.x, 0.0, push.z) * 0.8;
-        tip *= tall * 1.35 / max(length(tip), 1e-3) * step(1e-4, tall);       // blades bend, they do not stretch
-        if (dot(cross(s, tip), -p) < 0.0) s = -s;       // towards the camera: terrain is drawn with back faces culled
-        g3 = packFlat(ID_BLADE, 0u, normalize(cross(s, tip) + 1e-5), vec4(s, 1.0), vec4(h.z, far1, 0.0, 0.0)); g4 = packSprite(v_sprite[2]);
-        p.y -= 0.02; s *= wide;
-        vertexOut(p - s * 2.0, vec2(-0.5, 0.0)); vertexOut(p + s * 2.0, vec2(1.5, 0.0)); vertexOut(p + tip * 2.0, vec2(0.5, 2.0));        // just encloses the card
+    if (grown != 0u) total = grassSetup();
+#endif
+    for (int j = 0; j < total; j++) {
+        bool ok = false; cBack = false; cK = 1.0;
+#ifdef BLADES
+        if (grown != 0u) { grassItem(j); ok = true; } else
+#endif
+#ifdef SPRIGS
+        if (leaves) ok = leafItem(j); else
+#endif
+#ifdef SPIKES
+        if (gem) ok = spikeItem(); else
+#endif
+#ifdef BUILT
+        if (fire) { fireItem(j); ok = true; } else if (drip) ok = dripItem();
+#else
+        {}
+#endif
+        if (!ok) continue;
+        g3 = packFlat(cId, 0u, cN, vec4(cT, 1.0), vec4(cData, 0.0)); g4 = packSprite(v_sprite[2]); int count = cShape == ROUND || cShape == TUFT ? 3 : 4;
+        for (int i = 0; i < count; i++) {
+            vec2 q = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0), k = q;
+            if (cShape == ROUND) { q = i == 2 ? vec2(0.0, 2.0) : vec2((i == 0) != cBack ? -1.7320508 : 1.7320508, -1.0); k = q; } else if (cShape == TUFT) { q = i == 2 ? vec2(0.0, 2.0) : vec2(q.x * 2.0, 0.0); k = vec2(q.x * 0.5 + 0.5, q.y); }          // just encloses the card
+            else if (cShape == TWIG) k.y = q.y *= 0.5; else if (cShape == STICK) k.y = q.y * 0.5 + 0.5; else k *= cK;
+            vec3 w = cP + cX * q.x + cY * q.y; g0 = vec4(w, v_lm[0].x); g1 = vec4(cCol, v_lm[0].y); g2 = k;
+            gl_Position = gl_ProjectionMatrix * vec4(sceneToView(w), 1.0); gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w; EmitVertex();
+        }
         EndPrimitive();
     }
 #endif

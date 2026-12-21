@@ -7,19 +7,38 @@ uniform usampler3D voxelSampler;
 uniform sampler3D spriteTop, spriteSide;
 #endif
 
+#if defined INTERACTION && defined COLORED_LIGHT
+#define PRINTS
+// Footprints in loose ground around the camera, written by shadowcomp1: 16 texels per block, every texel belongs to the same spot
+// of a 32 block pattern wherever the camera goes. r: depth, g: height of the ground
+uniform sampler2D printSampler;
+float footprintAt(vec3 scene) {
+    vec2 t = (mod(floor(cameraPosition.xz), 32.0) + fract(cameraPosition.xz) + scene.xz) * 16.0 - 0.5, f = smoothstep(0.0, 1.0, fract(t)); ivec2 i = ivec2(floor(t)); vec4 d; float y = scene.y + cameraPosition.y;
+    for (int k = 0; k < 4; k++) { vec2 s = texelFetch(printSampler, (i + ivec2(k & 1, k >> 1)) & 511, 0).rg; d[k] = abs(s.g - y) < 0.4 ? s.r : 0.0; }
+    return mix(mix(d.x, d.y, f.x), mix(d.z, d.w, f.x), f.y);
+}
+#endif
 // World coordinates are wrapped every 128 blocks: far from the origin floats are too coarse for fine grain.
 // Scales rounded to 1/128 keep the patterns seamless across the wrap.
 #define WRAP 128.0
 #define K(s) (floor((s) * WRAP + 0.5) / WRAP)
 bool isGround(int id) { return isNatural(id) || id == ID_SAND || id == ID_SNOW; }
+#ifdef CUTOUT_PASS      // none of these among grass, leaves and plants
+bool isOre(int id) { return false; }
+#else
 bool isOre(int id) { return id >= ID_ORE && id <= 139 && id != 138; }
+#endif
 bool isMineral(int id) { return id == ID_LAPIS || id == ID_MINERAL || id == 102 || id == 138; }
 // Size of a pixel on the surface. Leaning towards its short side keeps floors and side walls detailed when they are
 // seen at an angle; the long side alone would treat them as if they were far away.
 float footprint(vec2 q) { float a = length(dFdx(q)), b = length(dFdy(q)); return pow(max(min(a, b), 1e-5), 0.72) * pow(max(max(a, b), 1e-5), 0.28); }
 // keeps every line of its sprite: smooth, without warping it
 bool isDrawn(int id) { return (id >= ID_GLAZED && id <= ID_HAY) || id == ID_MARBLE_CUT || isGlowing(id); }
+#ifdef CUTOUT_PASS
+bool isCrafted(int id) { return false; }
+#else
 bool isCrafted(int id) { return id == ID_LOG || id == ID_WOOD || id == ID_MASONRY || id == ID_PLASTER || id == ID_SANDSTONE || isSlab(id) || id == ID_TERRACOTTA || id == ID_STRIPPED || id == ID_WOOL || isDrawn(id) || isMineral(id); }
+#endif
 // Noise as large as a pixel sees it. s: repeats per block along the finer axis, gPx: size of the pixel in blocks.
 // Detail averages out by itself this way and can stay until it really is too small to see: surfaces look the same from near and far
 uniform sampler2D noiseLod;        // sizes 128 to 4, see tools/generate.py

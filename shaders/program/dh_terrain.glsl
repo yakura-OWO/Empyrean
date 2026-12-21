@@ -19,6 +19,8 @@ void main() {
 }
 #endif
 #ifdef FSH
+uniform sampler2D noisetex;
+#include "/lib/season.glsl"
 in vec2 lm;
 in vec4 tint;
 in vec3 nrm;
@@ -40,6 +42,8 @@ int blockId(int m) {
 void main() {
     if (length(scenePos.xz) < far * 0.6) discard;       // vanilla chunks cover this
     vec3 N = normalize(nrm), c = tint.rgb;
+    if (mat == DH_BLOCK_LEAVES || mat == DH_BLOCK_GRASS) c = seasonPlant(c, mat == DH_BLOCK_LEAVES ? ID_LEAVES : ID_GRASS, sat(textureLod(noisetex, floor(scenePos.xz + cameraPosition.xz) / 41.0, 0.0).r * 1.5 - 0.25));
+    if (N.y > 0.5 && (mat == DH_BLOCK_LEAVES || mat == DH_BLOCK_GRASS || mat == DH_BLOCK_DIRT || mat == DH_BLOCK_STONE || mat == DH_BLOCK_SAND)) c = mix(c, vec3(0.91, 0.93, 0.96), snowAmount() * (mat == DH_BLOCK_LEAVES ? 0.55 : 0.97));
     // LODs are flat coloured: bring back texel and block sized variation while it is larger than a pixel
     vec3 wp = scenePos + cameraPosition - N * 0.02;
     float px = length(fwidth(wp));
