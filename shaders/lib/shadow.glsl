@@ -54,7 +54,8 @@ vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, vec2 noise, out float sssDepth
     float bsum = 0.0, bcnt = 0.0, ssum = 0.0;
     float search = 0.9 * SHADOW_SOFTNESS;
     for (int i = 0; i < BN; i++) {
-        float r = sqrt((float(i) + j0) / float(BN)), a = a0 + float(i) * 2.3999632;
+        // the first one straight ahead: thin leaves slip through a ring, and single pixels in their shadow stayed lit
+        float r = i == 0 ? 0.0 : sqrt((float(i) + j0) / float(BN)), a = a0 + float(i) * 2.3999632;
         vec2 o = vec2(cos(a), sin(a)) * r * search * u2c;
         vec2 uv = (c.xy + o) / shadowDistort(c.xy + o) * 0.5 + 0.5;
         float z = textureLod(shadowtex0, uv, 0.0).r;
