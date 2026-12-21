@@ -10,7 +10,7 @@
 #endif
 
 #ifdef VSH
-#if defined GB_TERRAIN       // the geometry stages, terrain_gs.glsl and particle_gs.glsl, hand these on
+#if defined GB_TERRAIN || defined GB_SHEET       // the geometry stages, terrain_gs.glsl and particle_gs.glsl, hand these on
 #define uv v_uv
 #define lm v_lm
 #define tint v_tint
@@ -162,6 +162,9 @@ in vec3 scenePos;
 flat in int bid;
 flat in vec4 sprite;
 in vec4 tangent;
+#ifdef GB_SHEET
+in vec3 corner;
+#endif
 #endif
 uniform sampler2D gtexture;
 uniform sampler2D normals;
@@ -582,6 +585,28 @@ void main() {
     if (splash) { vec2 f = fract(uv * vec2(textureSize(gtexture, 0))) - 0.5; if (dot(f, f) > 0.16) discard; }
 #endif
     float cut = max(alphaTestRef, 0.1);
+#ifdef GB_SHEET
+    // particles have an atlas of their own, much smaller than the one of the blocks. Their transparency becomes a fine dither that TAA resolves
+    bool sheet = textureSize(gtexture, 0).x <= 512 && !drop, spark = corner.z > 0.5; float dth = ditherT(gl_FragCoord.xy);
+    if (spark) {            // fireworks and the like: burning metal salts, white hot at first, glittering while they die
+        float id = sprite.x, life = sat(tint.a), tw = life > 0.80 ? 1.0 : 0.35 + 1.4 * step(0.45, hash12(vec2(id * 1.7, floor(frameTimeCounter * 20.0 + id)))), e, hot; vec2 p = corner.xy;
+        if (corner.z > 1.5) {       // streak
+            float y = p.y, w = mix(0.10, 0.55, y * y), x = abs(p.x), grain = 0.55 + 0.9 * textureLod(noisetex, vec2(id * 0.37, y * 0.55 - frameTimeCounter * 0.10), 0.0).b;
+            float line = smoothstep(w, w * 0.25, x), glow = exp(-x * 3.2) * 0.16, along = smoothstep(0.0, 0.25, y) * mix(0.35, 1.0, y) * mix(grain, 1.0, life); hot = smoothstep(0.93, 0.985, y) * line * smoothstep(1.0, 0.985, y);
+            e = (line * along + glow * along * (1.0 - smoothstep(0.7, 1.0, x))) * mix(0.35, 1.0, life) + hot;
+        } else { float r = length(p); hot = exp(-r * r * 60.0); e = (hot + exp(-r * 5.0) * 0.20) * smoothstep(1.0, 0.6, r); }
+        if (e * 3.0 <= dth) discard;
+        vec3 hue = toLinear(tint.rgb / max(max(tint.r, max(tint.g, tint.b)), 0.01)); outEmit.rgb = mix(hue, vec3(1.0, 0.92, 0.78), max(0.65 * smoothstep(0.80, 1.0, life) * (corner.z > 1.5 ? 1.0 - 0.6 * p.y : 1.0), hot * 0.7)) * (4.0 + 34.0 * e + 90.0 * hot * tw) * (0.25 + 0.75 * life);
+        writeSurface(vec3(0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 0.0, 1.0); return;
+    }
+    if (sheet) {
+        cut = max(dth, 0.01); float grey = 1.0 - smoothstep(0.04, 0.16, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)));
+        if (grey > 0.5 && sprite.x >= 0.0 && length(fwidth(corner.xy)) < 0.25) {       // smoke: the sprite only lends its colour and strength, the shape is a soft ball torn by the wind
+            vec2 q = corner.xy * 0.16 + sprite.x * 0.173; float n = textureLod(noisetex, q - vec2(0.0, frameTimeCounter * 0.020), 0.0).r * 0.62 + textureLod(noisetex, q * 2.7 - vec2(0.0, frameTimeCounter * 0.045), 0.0).a * 0.38;
+            c.a = tint.a * smoothstep(1.05, 0.10, length(corner.xy) + (n - 0.5) * 1.5) * 0.62; c.rgb = vec3(0.60, 0.58, 0.56);
+        }
+    }
+#endif
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
     // a discard would also end the helper pixels beyond the edge, and with them the derivatives used further down
     int matId = materialOf(bid); gPx = length(scenePos) * 1.4 / viewHeight;

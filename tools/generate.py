@@ -13,8 +13,8 @@ P = {
     # the game draws full blocks and cut-out ones (grass, leaves, plants, campfires) apart; neither has to carry the code of the other
     "gbuffers_terrain": ("solid", ["GB_TERRAIN"]), "gbuffers_terrain_solid": ("solid", ["GB_TERRAIN", "SOLID_PASS"]), "gbuffers_terrain_cutout": ("solid", ["GB_TERRAIN", "CUTOUT_PASS"]), "gbuffers_damagedblock": ("solid", ["GB_PARTICLE"]),
     "gbuffers_block": ("solid", ["GB_BLOCK"]), "gbuffers_entities": ("solid", ["GB_ENTITY"]),
-    "gbuffers_hand": ("solid", ["GB_HAND"]), "gbuffers_textured": ("solid", ["GB_PARTICLE"]),
-    "gbuffers_textured_lit": ("solid", ["GB_PARTICLE"]), "gbuffers_basic": ("solid", ["GB_BASIC"]),
+    "gbuffers_hand": ("solid", ["GB_HAND"]), "gbuffers_textured": ("solid", ["GB_PARTICLE", "GB_SHEET"]),
+    "gbuffers_textured_lit": ("solid", ["GB_PARTICLE", "GB_SHEET"]), "gbuffers_basic": ("solid", ["GB_BASIC"]),
     "gbuffers_line": ("solid", ["GB_LINE"]),
     "gbuffers_water": ("water", ["GB_WATER"]), "gbuffers_hand_water": ("water", ["GB_HANDWATER"]),
     "gbuffers_weather": ("water", ["GB_WEATHER"]),
@@ -45,6 +45,7 @@ def stubs():
                 (d / f"{name}.{ext}").write_text("\n".join(lines) + "\n", newline="\n")
             if name.startswith("gbuffers_terrain"):      # plants the grass
                 (d / f"{name}.gsh").write_text(f'#version 430 compatibility\n#define {dim}\n' + "".join(f"#define {x}\n" for x in defs if x.endswith("PASS")) + f'#include "/program/terrain_gs.glsl"\n', newline="\n")
+            if name in ("gbuffers_textured", "gbuffers_textured_lit"): (d / f"{name}.gsh").write_text(f'#version 430 compatibility\n#define {dim}\n#include "/program/particle_gs.glsl"\n', newline="\n")
 
 def fade(t): return t * t * t * (t * (t * 6 - 15) + 10)
 
