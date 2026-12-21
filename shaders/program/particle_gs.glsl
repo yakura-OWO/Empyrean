@@ -30,12 +30,22 @@ void main() {
     vec3 a = v_scenePos[0], b = v_scenePos[1], c = v_scenePos[2]; float ab = distance(a, b), bc = distance(b, c), ca = distance(c, a), h = max(ab, max(bc, ca)) * 0.35355;
     vec3 mid = ab >= bc && ab >= ca ? (a + b) * 0.5 : bc >= ca ? (b + c) * 0.5 : (c + a) * 0.5, right = gbufferModelViewInverse[0].xyz, up = gbufferModelViewInverse[1].xyz; vec4 col = v_tint[0];
     bool spark = textureSize(gtexture, 0).x <= 512 && min(v_lm[0].x, v_lm[0].y) > 0.97 && max(col.r, max(col.g, col.b)) > 0.12 && h < 0.30;
+    bool plain = min(col.r, min(col.g, col.b)) > 0.985;            // no dye is this white: not a piece of a burst
+    if (spark) {            // embers of lava and fires glow just as bright, but their sprite has a colour of its own
+        vec2 lo = min(v_uv[0], min(v_uv[1], v_uv[2])), hi = max(v_uv[0], max(v_uv[1], v_uv[2])); vec3 sum = vec3(0.0);
+        for (int i = 0; i < 16; i++) { vec4 t = textureLod(gtexture, mix(lo, hi, (vec2(i & 3, i >> 2) + 0.5) / 4.0), 0.0); sum += t.rgb * step(0.1, t.a); }
+        float top = max(sum.r, max(sum.g, sum.b)); spark = top > 0.0 && top - min(sum.r, min(sum.g, sum.b)) < 0.12 * top;
+    }
     uv = v_uv[0]; lm = v_lm[0]; tint = col; nrm = v_nrm[0]; bid = v_bid[0]; sprite = vec4(float(gl_PrimitiveIDIn / 2), 0.0, 0.0, 0.0); tangent = v_tangent[0];
     if (!spark) {
         for (int i = 0; i < 3; i++) { vec3 d = v_scenePos[i] - mid; uv = v_uv[i]; lm = v_lm[i]; tint = v_tint[i]; nrm = v_nrm[i]; corner = vec3(vec2(dot(d, right), dot(d, up)) / max(h, 1e-4), 0.0); scenePos = v_scenePos[i]; gl_Position = gl_in[i].gl_Position; EmitVertex(); }
         EndPrimitive(); return;
     }
     if ((gl_PrimitiveIDIn & 1) == 1) return;            // one card per spark
+    if (plain) {            // the tail of a rising rocket: small golden sparks that sink
+        tint = vec4(1.0, 0.62, 0.24, col.a * 0.6); for (int i = 0; i < 4; i++) { vec2 e = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0); put(mid + (right * e.x + up * e.y) * min(h, 0.10) * 1.5, vec3(e, 1.0)); }
+        EndPrimitive(); return;
+    }
     vec3 w = mid + fract(cameraPosition) + mod(floor(cameraPosition), 1024.0), centre = vec3(0.0); int slot = -1; float best = 18.0, n = 0.0;
     for (int i = 0; i < 32; i++) {
         vec4 m = texelFetch(burstSampler, ivec2(i, 0), 0); if (m.w < 0.5) continue;
@@ -47,7 +57,7 @@ void main() {
     imageAtomicAdd(burstImg, ivec2(slot, 3), 1);
     vec3 d = w - centre; float len = length(d), life = sat(col.a), id = hash12(vec2(sprite.x, 3.0));
     if (n < 5.5 || len < 0.35) {            // alone: a point of light
-        for (int i = 0; i < 4; i++) { vec2 e = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0); put(mid + (right * e.x + up * e.y) * h * 6.0, vec3(e, 1.0)); }
+        for (int i = 0; i < 4; i++) { vec2 e = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0); put(mid + (right * e.x + up * e.y) * h * 3.0, vec3(e, 1.0)); }
         EndPrimitive(); return;
     }
     // the way it came: straight from the middle, bent by its own weight, longest while it is fast
