@@ -303,7 +303,7 @@ def grove():
             for y in range(-2, 4):
                 for z in range(-4, 5):
                     if (x / 4.2) ** 2 + (y / (2.6 if y < 0 else 3.4)) ** 2 + (z / 4.2) ** 2 < 1.0 and w[x0+x, 28+y, 30+z] == 0: w[x0+x, 28+y, 30+z] = N[l]
-    for x0, n in ((49, "leaves"), (54, "cherry"), (59, "leaves")):          # small trees, their trunk ends among the leaves
+    for x0, n in ((50, "leaves"), (54, "cherry"), (58, "needles")):          # small trees, their trunk ends among the leaves
         w[x0, 22:28, 38] = N["log"]
         for x in range(-2, 3):
             for y in range(25, 29):
