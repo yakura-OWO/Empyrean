@@ -23,7 +23,7 @@ vec3 sunLight() {
     return lightTransmittance(s) * warmth(s.y) * sunlightScale * rainDim();
 }
 vec3 moonLight() {
-    float ph = 0.30 + 0.70 * abs(float(moonPhase) / 4.0 - 1.0);
+    float ph = 0.14 + 1.06 * pow(abs(float(moonPhase) / 4.0 - 1.0), 1.4);         // a full moon lights the way, a new moon leaves it to the stars
     return vec3(0.50, 0.70, 1.0) * moonlightScale * ph * smoothstep(0.0, 0.16, moonDirW.y) * rainDim();
 }
 vec3 clearSky(vec3 d) {

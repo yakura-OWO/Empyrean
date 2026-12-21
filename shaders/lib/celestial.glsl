@@ -43,7 +43,7 @@ vec3 nightSky(vec3 d) {
     col += mw * 0.15;
     col += starField(c.zxy, 0.45 * core, 210.0) * 0.035;
 #endif
-    return col;
+    return col * mix(1.45, 0.80, abs(float(moonPhase) / 4.0 - 1.0));         // moonlight drowns the faint ones
 }
 vec3 sunDisc(vec3 d, vec3 s, vec3 tint) {
     float a = acos(clamp(dot(d, s), -1.0, 1.0)) / 0.021;
@@ -66,7 +66,7 @@ vec4 moonDisc(vec3 d, vec3 m) {
     float mare = smoothstep(0.40, 0.66, textureLod(noisetex, q, 0.0).r);
     float crater = textureLod(noisetex, q * 5.0, 0.0).g * 0.6 + textureLod(noisetex, q * 2.0, 0.0).g * 0.4;
     float alb = mix(0.95, 0.42, mare) * (0.55 + 0.75 * crater);
-    vec3 c = vec3(1.0, 0.95, 0.86) * alb * (lit + 0.012) * 1.15;
+    vec3 c = vec3(1.0, 0.95, 0.86) * alb * (lit + 0.012 + 0.030 * (1.0 - abs(float(moonPhase) / 4.0 - 1.0)) * vec3(0.7, 0.9, 1.2)) * 1.15;        // earthshine on the dark side
     return vec4(c, smoothstep(1.0, 0.94, r2));
 }
 #if AURORA > 0
