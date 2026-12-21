@@ -3,14 +3,19 @@
 // What the terrain geometry stage hands to the fragment shader: 20 components per vertex, so that enough of them fit.
 // g0: scene position, block light. g1: tint, sky light. g2: uv. g3: id and flags, normal, tangent, ore. g4: sprite rectangle
 #if defined REALISTIC_MATERIALS && defined COLORED_LIGHT
-#if defined LUSH_GRASS && !defined SOLID_PASS
+// Sodium draws faces whose sprite has no holes in the solid pass: the top of the grass block, the logs of a campfire. Other renderers and some
+// graphics cards leave them in the cut-out pass, so both have to know grass
+#ifdef LUSH_GRASS
 #define BLADES
 #endif
 #if defined GEM_SPIKES && !defined CUTOUT_PASS
 #define SPIKES
 #endif
-#if defined LUSH_LEAVES && !defined SOLID_PASS
+#ifdef LUSH_LEAVES
 #define SPRIGS
+#ifndef SOLID_PASS
+#define CROWNS      // leaf blocks
+#endif
 #define CROWN_NEAR min(LEAF_DISTANCE * 0.5, 18.0)        // closer than this leaf blocks are hollow: only sprigs and branches
 #endif
 #endif

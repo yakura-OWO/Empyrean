@@ -611,7 +611,7 @@ void main() {
     // a discard would also end the helper pixels beyond the edge, and with them the derivatives used further down
     int matId = materialOf(bid); gPx = length(scenePos) * 1.4 / viewHeight;
     bool solidGround = (isGround(matId) || isCrafted(matId) || isOre(matId)) && !(bid == ID_GRASS && isTinted(tint.rgb) && abs(nrm.y) < 0.5);
-#ifdef SPRIGS
+#ifdef CROWNS
     // the inside of the crown: dark, a plain backdrop for the sprigs of terrain_gs.glsl
     float crown = isLeaves(bid) ? 1.0 - smoothstep(0.55, 0.95, length(scenePos) / LEAF_DISTANCE) : 0.0;
     if (crown > 0.0) {
@@ -882,7 +882,7 @@ void main() {
         f0 = (GEM_F0 + 3.0) / 255.0; sss = GEM_SSS; emission *= 0.05; seamless = true;
     }
 #endif
-#if defined GB_TERRAIN && defined SPRIGS
+#if defined GB_TERRAIN && defined CROWNS
     if (crown > 0.0) { smoothness = mix(smoothness, 0.08, crown); f0 = mix(f0, 0.010, crown); ao *= mix(1.0, 0.6, crown); sss *= 1.0 - 0.7 * crown; }
 #elif defined GB_TERRAIN && defined REALISTIC_MATERIALS && !defined SOLID_PASS
     if (leaf.hit) {

@@ -78,7 +78,7 @@ bool limbSide(ivec3 c, vec3 o, vec3 n) {
     return false;
 }
 #endif
-#ifdef SPRIGS
+#ifdef CROWNS
 // ---- leaf blocks: a bough, a twig, something that falls, then the sprigs
 float amt, hollow, far1, fade, drop; bool inner; int kind; vec3 avg; vec4 sw;
 int leafSetup() {
@@ -239,6 +239,8 @@ void main() {
 #endif
 #ifdef BUILT
     bool fire = id == ID_CAMPFIRE || id == ID_SOULFIRE, drip = id == ID_DRIPCONE; keep = !fire && !drip;
+#elif defined SOLID_PASS
+    keep = id != ID_CAMPFIRE && id != ID_SOULFIRE;          // the squared logs of the model
 #endif
 #endif
     if (keep) {
@@ -256,7 +258,7 @@ void main() {
 #ifdef SPIKES
     bool gem = id == 131 || id == 132; if (gem) total = spikeSetup();
 #endif
-#ifdef SPRIGS
+#ifdef CROWNS
     bool leaves = isLeaves(id); if (leaves) total = leafSetup();
 #endif
 #ifdef BLADES
@@ -267,7 +269,7 @@ void main() {
 #ifdef BLADES
         if (grown != 0u) { grassItem(j); ok = true; } else
 #endif
-#ifdef SPRIGS
+#ifdef CROWNS
         if (leaves) ok = leafItem(j); else
 #endif
 #ifdef SPIKES
