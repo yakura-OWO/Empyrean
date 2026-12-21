@@ -3,7 +3,7 @@ import numpy as np
 
 T = {n: k for k, n in enumerate("""grass_top grass_side dirt stone sand log log_top leaves planks glass water cobble torch glowstone tallgrass flower
  iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass slime honey copper splash gravel ore_coal ore_iron ore_gold ore_redstone ore_diamond ore_lapis ore_emerald cluster polished quartz amethyst lapis coal raw_iron
- granite diorite deepslate concrete sandstone sbricks vbricks soulsand soulsoil basalt smoothbasalt blackstone moss podzol clay calcite tuff drip nylium bedrock terracotta polgranite stripped stripped_top wool birch crimson_top ore_copper ore_quartz ore_deepdia ore_nethergold ore_deepcoal infested hl smooth pane pane_top cpane_top armour_0 armour_1 armour_2 armour_3 armour_4 armour_5 armour_6 armour_9 sword_0 sword_1 sword_2 sword_3 sword_4 sword_5 sword_7 sword_8 glazed_a glazed_b chiseled pillar melon pumpkin hay hay_top sponge comb wart kelp bone bone_top sealamp froglight magma sculk crying needles cherry dwool""".split())}
+ granite diorite deepslate concrete sandstone sbricks vbricks soulsand soulsoil basalt smoothbasalt blackstone moss podzol clay calcite tuff drip nylium bedrock terracotta polgranite stripped stripped_top wool birch crimson_top ore_copper ore_quartz ore_deepdia ore_nethergold ore_deepcoal infested hl smooth pane pane_top cpane_top armour_0 armour_1 armour_2 armour_3 armour_4 armour_5 armour_6 armour_9 sword_0 sword_1 sword_2 sword_3 sword_4 sword_5 sword_7 sword_8 glazed_a glazed_b chiseled pillar melon pumpkin hay hay_top sponge comb wart kelp bone bone_top sealamp froglight magma sculk crying needles cherry dwool dcone dbase campfire spark smoke""".split())}
 GEAR = {0: (.80, .80, .80), 1: (.95, .80, .25), 2: (.25, .85, .80), 3: (.27, .23, .25), 4: (.55, .55, .57), 5: (.80, .45, .33), 6: (.55, .34, .22), 7: (.50, .38, .18), 8: (.52, .52, .52), 9: (.28, .60, .30)}
 
 # tiles of the atlas that can be taken from a resource pack, see --pack
@@ -126,6 +126,14 @@ def draw_atlas():
     se = noisy((.70, .80, .78), .08); se[(yy % 5 == 0) | ((xx + yy // 5 * 2) % 5 == 0), :3] = (.45, .60, .60); se[(xx % 5 == 2) & (yy % 5 == 2), :3] = (.95, 1, .97); put("sealamp", se); put("froglight", noisy((.96, .90, .72), .04))
     ma = noisy((.35, .12, .05), .25); ma[rng.random((16, 16)) > .72] = (.95, .50, .12, 1); put("magma", ma); sk = noisy((.03, .09, .11), .4); sk[rng.random((16, 16)) > .95] = (.10, .65, .70, 1); put("sculk", sk); cr = noisy((.10, .04, .18), .4); cr[rng.random((16, 16)) > .92] = (.55, .15, .95, 1); put("crying", cr)
     for n, c in (("needles", (.50, .50, .50)), ("cherry", (.90, .68, .78))): lf = noisy(c, .25); lf[..., 3] = rng.random((16, 16)) > .24; put(n, lf)
+    for n, w0, w1 in (("dcone", 1, 6), ("dbase", 6, 12)):           # pointed dripstone hanging down: its point and its root
+        o = np.zeros((16, 16, 4)); t = noisy((.53, .42, .36), .12)
+        for r0 in range(16): hw = (w0 + (w1 - w0) * (15 - r0) / 15 + (r0 % 5 == 0)) / 2; a0, b0 = int(round(8 - hw)), int(round(8 + hw)); o[r0, a0:max(b0, a0 + 1)] = t[r0, a0:max(b0, a0 + 1)]
+        put(n, o)
+    cf = np.zeros((16, 16, 4))
+    for k, hh in enumerate((3, 6, 9, 12, 10, 13, 15, 12, 14, 11, 12, 9, 10, 6, 5, 2)): cf[16-hh:, k] = (.95, .55, .12, 1)
+    put("campfire", cf); sp = np.zeros((16, 16, 4)); dd = np.hypot(xx - 7.5, yy - 7.5); sp[(abs(xx - 7.5) < 1.6) | (abs(yy - 7.5) < 1.6)] = (1, 1, 1, 1); sp[dd > 6] = 0; put("spark", sp)
+    sm = np.zeros((16, 16, 4)); sm[..., :3] = .62; sm[..., 3] = (dd + rng.random((16, 16)) * 2 < 7.2); put("smoke", sm)
     put("dwool", noisy((.91, .92, .92), .04))
     ob = noisy((.06, .04, .10), .4); ob[rng.random((16, 16)) > .82] = (.24, .14, .36, 1); put("obsidian", ob)
     return (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
@@ -151,14 +159,16 @@ BL = [None,
   ("sandstone", 68, "sandstone", "sandstone", 0, 0), *[(n, i, t, s, 0, 0) for n, i, t, s in (("soulsand", 11, "soulsand", "soulsand"), ("soulsoil", 12, "soulsoil", "soulsoil"), ("basalt", 13, "basalt", "basalt"), ("smoothbasalt", 14, "smoothbasalt", "smoothbasalt"), ("blackstone", 15, "blackstone", "blackstone"), ("moss", 16, "moss", "moss"), ("podzol", 17, "podzol", "dirt"),
     ("clay", 18, "clay", "clay"), ("calcite", 19, "calcite", "calcite"), ("tuff", 55, "tuff", "tuff"), ("drip", 56, "drip", "drip"), ("nylium", 57, "nylium", "netherrack"), ("bedrock", 58, "bedrock", "bedrock"), ("terracotta", 140, "terracotta", "terracotta"), ("polgranite", 141, "polgranite", "polgranite"), ("stripped", 143, "stripped_top", "stripped"), ("wool", 147, "wool", "wool"), ("birch", 47, "stripped_top", "birch"),
     ("ore_copper", 135, "ore_copper", "ore_copper"), ("ore_quartz", 139, "ore_quartz", "ore_quartz"), ("ore_deepdia", 131, "ore_deepdia", "ore_deepdia"), ("ore_nethergold", 134, "ore_nethergold", "ore_nethergold"), ("ore_deepcoal", 137, "ore_deepcoal", "ore_deepcoal"), ("infested", 41, "infested", "infested"), ("outlined", 85, "amethyst", "amethyst"), ("smooth", 150, "smooth", "smooth"), ("smooth_slab", 151, "smooth", "smooth"), ("pane", 24, "pane", "pane"), ("cpane", 36, "glass", "glass"), ("falls", 10, "water", "water"))],
-  *[(n, i, t, s, 1 if n in ("needles", "cherry") else 2 if n.startswith("tall_") else 0, l) for n, i, t, s, l in (("glazed_a", 153, "glazed_a", "glazed_a", 0), ("glazed_b", 153, "glazed_b", "glazed_b", 0), ("chiseled", 171, "chiseled", "chiseled", 0), ("pillar", 171, "chiseled", "pillar", 0), ("melon", 155, "melon", "melon", 0), ("pumpkin", 155, "pumpkin", "pumpkin", 0), ("hay", 163, "hay_top", "hay", 0), ("sponge", 156, "sponge", "sponge", 0),
+  *[(n, i, t, s, 1 if n in ("needles", "cherry") else 2 if n.startswith(("tall_", "dcone", "dbase")) else 7 if "camp" in n else 0, l) for n, i, t, s, l in (("glazed_a", 153, "glazed_a", "glazed_a", 0), ("glazed_b", 153, "glazed_b", "glazed_b", 0), ("chiseled", 171, "chiseled", "chiseled", 0), ("pillar", 171, "chiseled", "pillar", 0), ("melon", 155, "melon", "melon", 0), ("pumpkin", 155, "pumpkin", "pumpkin", 0), ("hay", 163, "hay_top", "hay", 0), ("sponge", 156, "sponge", "sponge", 0),
     ("comb", 157, "comb", "comb", 0), ("wart", 158, "wart", "wart", 0), ("kelp", 159, "kelp", "kelp", 0), ("bone", 160, "bone_top", "bone", 0), ("glow2", 122, "glowstone", "glowstone", 15), ("sealamp", 104, "sealamp", "sealamp", 15), ("froglight", 109, "froglight", "froglight", 15), ("magma", 106, "magma", "magma", 3), ("sculk", 123, "sculk", "sculk", 0), ("crying", 124, "crying", "crying", 10),
-    ("needles", 152, "needles", "needles", 0), ("cherry", 168, "cherry", "cherry", 0), ("tall_lo", 52, "tallgrass", "tallgrass", 0), ("tall_up", 53, "flower", "flower", 0), ("dwool", 147, "dwool", "dwool", 0))],
+    ("needles", 152, "needles", "needles", 0), ("cherry", 168, "cherry", "cherry", 0), ("tall_lo", 52, "tallgrass", "tallgrass", 0), ("tall_up", 53, "flower", "flower", 0), ("dcone", 173, "dcone", "dcone", 0), ("dbase", 173, "dbase", "dbase", 0), ("campfire", 175, "log", "log", 15), ("soulcamp", 176, "log", "log", 10), ("dwool", 147, "dwool", "dwool", 0))],
   ("sbricks", 88, "sbricks", "sbricks", 0, 0), ("vbricks", 88, "vbricks", "vbricks", 0, 0),
-  *[(f"{n}_{s}", i, t, t, k, 0) for n, i, t in (("stone", 89, "stone"), ("cobble", 90, "cobble"), ("sbricks", 91, "sbricks"), ("planks", 92, "planks"), ("polished", 93, "polished"), ("quartz", 170, "quartz"), ("deepslate", 65, "deepslate"), ("sandstone", 69, "sandstone")) for s, k in (("slab", 5), ("stairs", 6))]]
+  *[(f"{n}_{s}", i, t, t, k, 0) for n, i, t in (("stone", 89, "stone"), ("cobble", 90, "cobble"), ("sbricks", 91, "sbricks"), ("planks", 92, "planks"), ("polished", 93, "polished"), ("quartz", 170, "quartz"), ("deepslate", 65, "deepslate"), ("snow", 76, "snow"), ("sandstone", 69, "sandstone")) for s, k in (("slab", 5), ("stairs", 6))]]
 N = {b[0]: k for k, b in enumerate(BL) if b}
 kind = np.array([9] + [b[4] for b in BL[1:]]); kind[N["smooth_slab"]] = 5; kind[N["pane"]] = kind[N["cpane"]] = 8; kind[N["falls"]] = 4; opaque = kind == 0
 
+# what the game draws in its cut-out batch
+CUTOUT = [43, 50, 51, 52, 53, 54, 87, 100, 101, 107, 112, 115, 116, 118, 119, 121, 152, 168, 173, 175, 176]
 def fractal(n, f0, octv, seed):
     rng = np.random.default_rng(seed); out = np.zeros((n, n)); x = np.arange(n) / n
     for o in range(octv):
@@ -281,6 +291,11 @@ def grove():
     w = np.zeros((64, 64, 64), np.uint8); w[:, 0:21] = N["stone"]; w[:, 21] = N["grass"]
     w[4:13, 22:27, 46] = N["quartz"]; w[13:15, 22:27, 46] = N["pillar"]; w[15:17, 22:25, 46] = N["chiseled"]; w[4:17, 21, 47:56] = N["quartz"]; w[6:9, 22, 49] = N["quartz_stairs"]; w[10:13, 22, 49] = N["quartz_slab"]        # a marble hall
     for k in range(8): w[26+k, 22, 44] = N["flower"]; w[26+k, 22, 45] = N["tall_lo"]; w[26+k, 23, 45] = N["tall_up"]; w[26+k, 22, 46] = N["tallgrass"]        # flowers to walk through
+    for k, n in enumerate(("ore_diamond", "ore_emerald", "ore_deepdia")): w[44+k*4:46+k*4, 22:24, 50:52] = N[n]
+    w[44:56, 27, 56:60] = N["drip"]
+    for k in range(5): w[45+k*2, 26, 58] = N["dbase"]; w[45+k*2, 25, 58] = N["dcone"]        # gems and hanging dripstone
+    w[18:43, 21, 52:62] = N["sand"]; w[34:43, 21, 52:62] = N["gravel"]; w[18:26, 22, 52:62] = N["snow_slab"]        # to walk on: thin snow, sand, gravel
+    w[12, 22, 38] = N["campfire"]; w[9, 22, 38] = N["soulcamp"]
     for x0, l in ((20, "leaves"), (31, "needles"), (42, "cherry")):
         w[x0, 22:27, 30] = N["log"]
         for x in range(-4, 5):
@@ -431,7 +446,10 @@ def mesh(w, has_sky=True):
                 m = len(idx); before = len(out["translucent"]); emit("translucent", idx, c, n, np.full(m, T[edge]), idx)
                 if len(out["translucent"]) > before:
                     v = out["translucent"][-1]; ty, tx = divmod(T[edge], 16); uu = np.stack([c[:, 2], c[:, 0]], -1); v[..., 10] = (tx + uu[:, 0]) / 16; v[..., 11] = (ty + uu[:, 1]) / 16; v[..., 18:20] = v[:, :, 10:12].mean(1, keepdims=True)
-    for kd, boxes in ((5, [((0, 0, 0), (1, .5, 1))]), (6, [((0, 0, 0), (1, .5, 1)), ((0, .5, 0), (1, 1, .5))])):        # slabs and stairs: faces show part of the sprite
+    idx = np.argwhere(k == 7)        # campfires: four logs and two crossed flames
+    for a0, e0 in (((.0, .0), (1., 1.)), ((1., 1.), (.0, .0)), ((.0, 1.), (1., .0)), ((1., .0), (.0, 1.))):
+        dx, dz = e0[0]-a0[0], e0[1]-a0[1]; emit("solid", idx, [(a0[0], 1.06, a0[1]), (a0[0], .06, a0[1]), (e0[0], .06, e0[1]), (e0[0], 1.06, e0[1])], np.array((-dz, 0, dx)) / np.hypot(dx, dz), np.full(len(idx), T["campfire"]), idx)
+    for kd, boxes in ((7, [((.06, 0, 0), (.31, .25, 1)), ((.69, 0, 0), (.94, .25, 1)), ((0, .19, .06), (1, .44, .31)), ((0, .19, .69), (1, .44, .94))]), (5, [((0, 0, 0), (1, .5, 1))]), (6, [((0, 0, 0), (1, .5, 1)), ((0, .5, 0), (1, 1, .5))])):        # slabs and stairs: faces show part of the sprite
         idx = np.argwhere(k == kd); b = w[tuple(idx.T)]
         for lo, hi in boxes:
             for n, cs in F:

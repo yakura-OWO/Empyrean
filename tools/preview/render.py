@@ -101,7 +101,7 @@ class Renderer:
         s.brick = s.tex3d(16, 8, 32, 0x8232, 0x8D94, 0x1401, None, False, True)
         s.sprites = [s.tex3d(128, 64, 128, 0x805B, 0x1908, 0x1406, None, False, True) for _ in (0, 1)]
         s.fl = [s.tex3d(128, 64, 128, 0x881A, 0x1908, 0x1406, None, False) for _ in (0, 1)]
-        s.wave = s.tex2d(512, 256, 0x881A, 0x1908, 0x1406); s.stir = s.tex2d(256, 256, 0x8236, 0x8D94, 0x1405, near=True)
+        s.wave = s.tex2d(512, 256, 0x881A, 0x1908, 0x1406); s.stir = s.tex2d(256, 256, 0x8236, 0x8D94, 0x1405, near=True); s.prints = s.tex2d(512, 512, 0x822F, 0x8227, 0x1406); s.burst = s.tex2d(32, 8, 0x8235, 0x8D94, 0x1404, near=True); s.bmid = s.tex2d(32, 2, 0x8814, 0x1908, 0x1406, near=True)
         for t in s.fl + s.sprites: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
         s.nrm = s.tex2d(1, 1, 0x8058, 0x1908, 0x1401, np.array([[[128, 128, 255, 255]]], np.uint8)); s.spec = s.tex2d(1, 1, 0x8058, 0x1908, 0x1401, np.zeros((1, 1, 4), np.uint8))
         s.fbo = gen(gl.GenFramebuffers); s.zero()
@@ -126,7 +126,8 @@ class Renderer:
         b = gen(gl.GenBuffers); gl.BindBuffer(target, b); raw = np.ascontiguousarray(a).tobytes(); gl.BufferData(target, len(raw), raw, 0x88E4); return b
     def set_world(s, w, sky):
         s.mesh = {}
-        for k, q in scene.mesh(w, sky).items():
+        m = scene.mesh(w, sky); cut = np.isin(m["solid"][:, 0, 14], scene.CUTOUT); m["cutout"] = m["solid"][cut]; s.faces = m["solid"]; m["solid"] = m["solid"][~cut]
+        for k, q in m.items():
             n = len(q); i = (np.arange(n, dtype=np.uint32)[:, None] * 4 + np.array([0, 1, 2, 0, 2, 3], np.uint32)).ravel()
             s.mesh[k] = [q, s.vbo(q), s.vbo(i, 0x8893), n * 6]
     def set_lods(s, w):
@@ -144,16 +145,16 @@ class Renderer:
         d = {f"colortex{k}": (0xDE1, s.ct[k][s.cur[k]]) for k in s.ct}
         d.update(dhDepthTex0=(0xDE1, s.dhdepth[0]), dhDepthTex1=(0xDE1, s.dhdepth[1]), depthtex0=(0xDE1, s.depth[0]), depthtex1=(0xDE1, s.depth[1]), depthtex2=(0xDE1, s.depth[1]), shadowtex0=(0xDE1, s.sdepth[0]), shadowtex1=(0xDE1, s.sdepth[1]),
                  shadowcolor0=(0xDE1, s.scol), gtexture=(0xDE1, s.atlas), normals=(0xDE1, s.nrm), specular=(0xDE1, s.spec), noisetex=(0xDE1, s.noise), cloudNoise=(0x806F, s.cloud), noiseLod=(0xDE1, s.nlod),
-                 voxelSampler=(0x806F, s.vox), atlasTex=(0xDE1, s.atlas), brickSampler=(0x806F, s.brick), spriteTop=(0x806F, s.sprites[0]), spriteSide=(0x806F, s.sprites[1]), glassSampler=(0xDE1, s.glass), waveSampler=(0xDE1, s.wave), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
+                 voxelSampler=(0x806F, s.vox), atlasTex=(0xDE1, s.atlas), brickSampler=(0x806F, s.brick), spriteTop=(0x806F, s.sprites[0]), spriteSide=(0x806F, s.sprites[1]), glassSampler=(0xDE1, s.glass), waveSampler=(0xDE1, s.wave), printSampler=(0xDE1, s.prints), burstSampler=(0xDE1, s.bmid), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
         return d
     def use(s, p, extra=None):
         gl.UseProgram(p.id); sm = s.samplers(); unit = iu = 0
         for n, (loc, ty) in p.uni.items():
             if n in sm:
                 gl.ActiveTexture(0x84C0 + unit); gl.BindTexture(*sm[n]); gl.Uniform1i(loc, unit); unit += 1; continue
-            im = ("voxelImg", "floodImgA", "floodImgB", "topImg", "sideImg", "brickImg", "glassImg", "waveImg", "stirImg")
+            im = ("voxelImg", "floodImgA", "floodImgB", "topImg", "sideImg", "brickImg", "glassImg", "waveImg", "stirImg", "printImg", "burstImg", "burstMidImg")
             if n in im:
-                k = im.index(n); t = (s.vox, *s.fl, *s.sprites, s.brick, s.glass, s.wave, s.stir)[k]; gl.BindImageTexture(iu, t, 0, 1, 0, 0x88BA, (0x8232, 0x881A, 0x881A, 0x805B, 0x805B, 0x8232, 0x8236, 0x881A, 0x8236)[k]); gl.Uniform1i(loc, iu); iu += 1; continue
+                k = im.index(n); t = (s.vox, *s.fl, *s.sprites, s.brick, s.glass, s.wave, s.stir, s.prints, s.burst, s.bmid)[k]; gl.BindImageTexture(iu, t, 0, 1, 0, 0x88BA, (0x8232, 0x881A, 0x881A, 0x805B, 0x805B, 0x8232, 0x8236, 0x881A, 0x8236, 0x822F, 0x8235, 0x8814)[k]); gl.Uniform1i(loc, iu); iu += 1; continue
             v = (extra or {}).get(n, s.u.get(n))
             if v is None: print("unset uniform", p.name, n); s.u[n] = 0 if ty in (0x1404, 0x1406) else (0,) * 4; continue
             if ty == 0x8B5C: gl.UniformMatrix4fv(loc, 1, 0, np.asarray(v, np.float32).T.tobytes())
@@ -198,6 +199,22 @@ class Renderer:
         gl.DrawElements(4, n, 0x1405, None)
         for l in (11, 12, 13, 14): pass
         gl.ClientActiveTexture(0x84C1); gl.DisableClientState(0x8078); gl.ClientActiveTexture(0x84C0); gl.DisableClientState(0x8075); gl.DisableClientState(0x8076); check("geom " + layer)
+    def particles(s, cam, mv, kind, clock):
+        """Camera facing sprites: a firework that has just burst, or the smoke of a campfire"""
+        rng = np.random.default_rng(4); q = []; rt, up = mv[0, :3], mv[1, :3]
+        def one(p, size, tile, col, light):
+            ty, tx = divmod(scene.T[tile], 16); a = np.zeros((4, 30), np.float32)
+            for k, (x, y) in enumerate(((1, -1), (1, 1), (-1, 1), (-1, -1))): a[k, :3] = p + (rt * x + up * y) * size; a[k, 10:12] = (tx + .5 + x * .5) / 16, (ty + .5 - y * .5) / 16
+            a[:, 3:6] = 0, 1, 0; a[:, 6:10] = col; a[:, 12:14] = light; q.append(a)
+        if "smoke" in kind:
+            for k in range(26): f = k / 26; one(np.array((12.5, 22.9 + f * 5, 38.5)) + rng.normal(0, .08 + f * .25, 3), .28 + .25 * f, "smoke", (1, 1, 1, .9 * (1 - f) ** .5), (60, 240))
+        if "firework" in kind:
+            bt = 1 - math.exp(-4.2 * max(clock - 40.1, 0))
+            for c, r, col in (((31, 47, 18), 7.5, (1., .25, .15)), ((20, 41, 14), 5.5, (.35, .6, 1.)), ((43, 40, 12), 6., (.5, 1., .35))):
+                for k in range(170):
+                    d = rng.normal(0, 1, 3); d /= np.linalg.norm(d); age = rng.random() * .5 if c[0] == 31 else .5 + rng.random() * .5
+                    one(np.array(c) + d * r * bt * rng.uniform(.86, 1.) - (0, r * .16 * bt ** 3, 0), .085, "spark", (*(np.array(col) * rng.uniform(.8, 1.)), 1. if age < .5 else 2 - 2 * age), (240, 240))
+        s.dyn("parts", np.array(q, np.float32).reshape(-1, 4, 30))
     def rain(s, cam, clock):
         """Vanilla-like weather quads around the camera, blue splash sprites and block fragments on the ground"""
         rng = np.random.default_rng(int(clock * 2)); fix = np.random.default_rng(7); q = []; sp = []
@@ -208,7 +225,7 @@ class Renderer:
                 c = np.floor(cam) + (x + .5, 0, z + .5); t = np.array((-z, 0, x)) / r * .5; o = fix.random() - clock * 2.5; a = np.zeros((4, 30), np.float32)
                 for k, (sg, y) in enumerate(((-1, 6), (-1, -4), (1, -4), (1, 6))): a[k, :3] = c + t * sg + (0, y, 0); a[k, 10:12] = (sg + 1) / 2, y * .25 - o
                 a[:, 3:6] = 0, 1, 0; a[:, 6:10] = 1, 1, 1, (1 - (r / 7) ** 2) * .5 + .5; a[:, 13] = 240; q.append(a)
-        ty, tx = divmod(scene.T["splash"], 16); g = s.mesh["solid"][0]; top = g[(g[:, 0, 4] == 1) & (np.abs(g[:, 0, [0, 2]] - cam[[0, 2]]).max(1) < 9) & (g[:, 0, 1] < cam[1]) & (g[:, 0, 13] > 239)]
+        ty, tx = divmod(scene.T["splash"], 16); g = s.faces; top = g[(g[:, 0, 4] == 1) & (np.abs(g[:, 0, [0, 2]] - cam[[0, 2]]).max(1) < 9) & (g[:, 0, 1] < cam[1]) & (g[:, 0, 13] > 239)]
         for f in top[rng.integers(0, max(len(top), 1), 60)] if len(top) else []:
             p = f[0, :3] + (rng.random(), .06, rng.random()); d = cam - p; t = np.array((d[2], 0, -d[0])) / np.hypot(d[0], d[2]) * .07; a = np.zeros((4, 30), np.float32)
             for k, (sg, y) in enumerate(((-1, .14), (-1, 0), (1, 0), (1, .14))): a[k, :3] = p + t * sg + (0, y, 0); a[k, 10:12] = (tx + .25 + (sg + 1) / 4) / 16, (ty + .75 - y / .14 * .5) / 16
@@ -264,12 +281,12 @@ class Renderer:
         spr = np.diag([1 / s.sdist, 1 / s.sdist, -2 / (f2 - n2), 1.]); spr[2, 3] = -(f2 + n2) / (f2 - n2)
         v3 = lambda a: tuple((mv[:3, :3] @ a)); prev = s.u if s.frame else None
         s.u = dict(gbufferModelView=mv, gbufferModelViewInverse=np.linalg.inv(mv), gbufferProjection=pr, gbufferProjectionInverse=np.linalg.inv(pr), shadowModelView=smv, shadowModelViewInverse=np.linalg.inv(smv),
-            shadowProjection=spr, shadowProjectionInverse=np.linalg.inv(spr), cameraPosition=tuple(cam), sunPosition=v3(sunw), moonPosition=v3(-sunw), shadowLightPosition=v3(li),
+            shadowProjection=spr, shadowProjectionInverse=np.linalg.inv(spr), cameraPosition=tuple(cam + np.array(cfg.get("shift", (0, 0, 0)))), sunPosition=v3(sunw), moonPosition=v3(-sunw), shadowLightPosition=v3(li),
             fogColor=cfg.get("fog", (.6, .7, 1.)), skyColor=(.5, .7, 1.), viewWidth=s.w, viewHeight=s.h, aspectRatio=s.w / s.h, near=near, far=far, frameTimeCounter=cfg.get("clock", 40.) + s.frame * dt, frameTime=dt,
             rainStrength=cfg.get("rain", 0.), wetness=cfg.get("wet", cfg.get("rain", 0.)), sunAngle=sunA, nightVision=0., blindness=0., darknessFactor=0., darknessLightFactor=0., screenBrightness=.5,
-            snowyBiome=cfg.get("snowy", 0.), wetLens=cfg.get("wetlens", 0.), frameCounter=s.frame, worldTime=int(t), worldDay=cfg.get("day", 2), moonPhase=cfg.get("phase", 0), isEyeInWater=cfg.get("fluid", 0),
+            snowyBiome=cfg.get("snowy", 0.), seasonal=cfg.get("seasonal", 1.), wetLens=cfg.get("wetlens", 0.), frameCounter=s.frame, worldTime=int(t), worldDay=cfg.get("day", 2), moonPhase=cfg.get("phase", 0), isEyeInWater=cfg.get("fluid", 0),
             heldBlockLightValue=cfg.get("held", 0), heldBlockLightValue2=0, heldItemId=100, heldItemId2=0, eyeBrightnessSmooth=(0, cfg.get("eye", 240)), entityColor=(0,) * 4, currentRenderedItemId=0, alphaTestRef=.1, blockEntityId=0, renderStage=0,
-            centerDepthSmooth=.99, relativeEyePosition=tuple(cam - np.array(cfg["walker"](s.frame * dt) if "walker" in cfg else cam - (0, 60, 0))), dhProjectionInverse=np.linalg.inv(dpr), dhRenderDistance=scene.LOD_R)
+            centerDepthSmooth=.99, relativeEyePosition=cfg["trail"] if "trail" in cfg else tuple(cam - np.array(cfg["walker"](s.frame * dt) if "walker" in cfg else cam - (0, 60, 0))), dhProjectionInverse=np.linalg.inv(dpr), dhRenderDistance=scene.LOD_R)
         s.u["previousCameraPosition"] = prev["cameraPosition"] if prev else s.u["cameraPosition"]
         s.u["gbufferPreviousModelView"] = prev["gbufferModelView"] if prev else mv; s.u["gbufferPreviousProjection"] = prev["gbufferProjection"] if prev else pr
         # shadow + voxels
@@ -278,7 +295,7 @@ class Renderer:
         gl.ClearTexImage(s.glass, 0, 0x8D94, 0x1405, None)
         gl.ClearTexImage(s.vox, 0, 0x8D94, 0x1401, None); gl.Enable(0xB71); gl.DepthFunc(0x203); gl.DepthMask(1); gl.Disable(0xB44); gl.Disable(0xBE2); one = (C.c_float * 4)(1, 1, 1, 1)
         s.target([s.scol], s.sdepth[0], (s.smres,) * 2); gl.ClearBufferfv(0x1801, 0, one); gl.ClearBufferfv(0x1800, 0, one); q = s.begin("shadow")
-        s.use(s.p["shadow"], {"renderStage": STAGES.index("TERRAIN_SOLID")}); s.geom("solid", spr, smv, 0); s.copy(s.sdepth, s.smres, s.smres)
+        s.use(s.p["shadow"], {"renderStage": STAGES.index("TERRAIN_SOLID")}); s.geom("solid", spr, smv, 0); s.geom("cutout", spr, smv, 0); s.copy(s.sdepth, s.smres, s.smres)
         s.use(s.p.get("shadow_water", s.p["shadow"]), {"renderStage": STAGES.index("TERRAIN_TRANSLUCENT")}); s.geom("translucent", spr, smv, 0); s.end(q); gl.MemoryBarrier(0xFFFFFFFF)
         q = s.begin("shadowcomp"); s.use(s.p["shadowcomp"]); gl.DispatchCompute(16, 8, 16); gl.MemoryBarrier(0xFFFFFFFF); s.end(q); q = s.begin("shadowcomp1"); s.use(s.p["shadowcomp1"]); gl.DispatchCompute(32, 32, 1); gl.MemoryBarrier(0xFFFFFFFF); s.end(q); check("compute")
         for k in s.ct:
@@ -289,8 +306,9 @@ class Renderer:
             s.target(g, s.dhdepth[0], (s.w, s.h)); gl.Enable(0xB71); gl.ClearBufferfv(0x1801, 0, one); q = s.begin("dh_terrain"); gl.Enable(0xB44); s.use(s.p["dh_terrain"]); s.geom("lod", dpr, mv, 0); s.end(q)
             gl.ClearTexImage(s.dhdepth[1], 0, 0x1902, 0x1406, None)     # like Iris: not valid before the translucent pass
         s.target(g, s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.ClearBufferfv(0x1801, 0, one)
-        q = s.begin("gbuffers_terrain"); gl.Enable(0xB44); s.use(s.p["gbuffers_terrain"]); s.geom("solid", pr, mv, 0); s.end(q)
+        q = s.begin("gbuffers_terrain"); gl.Enable(0xB44); s.use(s.p.get("gbuffers_terrain_solid", s.p["gbuffers_terrain"])); s.geom("solid", pr, mv, 0); s.use(s.p.get("gbuffers_terrain_cutout", s.p["gbuffers_terrain"])); s.geom("cutout", pr, mv, 0); s.end(q)
         if cfg.get("rain") and s.dim == "world0" and not cfg.get("snowy"): s.rain(cam, s.u["frameTimeCounter"]); s.use(s.p["gbuffers_textured_lit"]); gl.Disable(0xB44); s.geom("splash", pr, mv, 0); gl.Enable(0xB44)
+        if cfg.get("parts"): s.particles(cam, mv, cfg["parts"], s.u["frameTimeCounter"]); s.use(s.p["gbuffers_textured"]); gl.Disable(0xB44); s.geom("parts", pr, mv, 0); gl.Enable(0xB44)
         if cfg.get("gear"): gl.Disable(0xB44); s.gear(cfg, pr, mv); gl.Enable(0xB44)
         if cfg.get("outline"): s.outline(cfg["outline"], pr, mv)
         if cfg.get("hand"): s.hand(cfg["hand"], pr, "solid")
@@ -366,9 +384,11 @@ SCENES = {
     "falls": dict(cam=(69.5, 62.2, 14.5), look=(180, 0), time=4000, world="lab"), "falls_up": dict(cam=(73.4, 61.6, 14.1), look=(188, -42), time=4000, world="lab"), "falls_behind": dict(cam=(71.3, 61.6, 8.4), look=(160, -12), time=9000, world="lab"),
     "raindeck": dict(cam=(147, 46.5, 28.2), look=(170, 8), time=6000, rain=1., world="lab"), "raindeck2": dict(cam=(133, 46.5, 28.2), look=(190, 8), time=6000, rain=1., world="lab"), "raindeck_top": dict(cam=(140, 47.6, 28.2), look=(180, 30), time=6000, rain=1., world="lab"),
     **{f"drawn{k}": dict(cam=(93 + k * 6, 71.4, 144.2), look=(180, 4), time=3500, world="lab") for k in range(4)}, "lamps": dict(cam=(130, 71.4, 144.2), look=(180, 4), time=3500, world="lab"), "lamps_night": dict(cam=(130, 71.4, 144.2), look=(180, 4), time=17000, world="lab"),
-    "trees": dict(cam=(31.5, 25.2, 46.5), look=(180, -6), time=3500, world="grove"), "tree_cherry": dict(cam=(45.0, 23.8, 38.5), look=(160, -32), time=3500, world="grove"), "flowers": dict(cam=(30, 25.4, 49.5), look=(180, 34), time=3500, world="grove", walker=lambda t: (25.5 + 3.2 * t, 23.62, 45.3)), "marble": dict(cam=(10.5, 24.4, 54.5), look=(180, 8), time=3500, world="grove"), "marble_near": dict(cam=(8.0, 24.0, 49.6), look=(196, 6), time=3500, world="grove"), "tree_top": dict(cam=(20.5, 33.2, 34.0), look=(170, 48), time=3500, world="grove"), "tree_edge": dict(cam=(25.6, 29.6, 36.4), look=(152, 12), time=3500, world="grove"), "tree_in": dict(cam=(22.3, 26.9, 33.6), look=(150, -20), time=3500, world="grove"), "tree_oak": dict(cam=(22.5, 23.8, 38.0), look=(170, -30), time=9500, world="grove"), "tree_spruce": dict(cam=(33.5, 24.5, 38.5), look=(168, -18), time=3500, world="grove"), "tree_night": dict(cam=(45.0, 23.8, 38.5), look=(160, -32), time=17000, world="grove", held=14),
+    "trees": dict(cam=(31.5, 25.2, 46.5), look=(180, -6), time=3500, world="grove"), "tree_cherry": dict(cam=(45.0, 23.8, 38.5), look=(160, -32), time=3500, world="grove"), "flowers": dict(cam=(30, 25.4, 49.5), look=(180, 34), time=3500, world="grove", walker=lambda t: (25.5 + 3.2 * t, 23.62, 45.3)), "marble": dict(cam=(10.5, 24.4, 54.5), look=(180, 8), time=3500, world="grove"), "marble_near": dict(cam=(8.0, 24.0, 49.6), look=(196, 6), time=3500, world="grove"), "spikes": dict(cam=(48.5, 24.6, 56.0), look=(186, 14), time=3500, world="grove"), "spikes_near": dict(cam=(46.4, 23.9, 53.6), look=(172, 14), time=3500, world="grove"), "dripcone": dict(cam=(49.5, 24.6, 63.0), look=(180, -14), time=9000, world="grove"), "sand_near": dict(cam=(32.0, 23.9, 57.6), look=(150, 50), time=2600, world="grove", drive=(3.0, 0, 0), trail=(0.0, 0.28, 1.6)), "snow_walk": dict(cam=(25.0, 24.6, 57.6), look=(150, 46), time=2600, world="grove", drive=(3.0, 0, 0), trail=(0.0, 0.605, 1.6)), "ore_spikes": dict(cam=(46.6, 23.6, 53.4), look=(168, 8), time=9500, world="grove"), "sand_walk": dict(cam=(32.0, 25.0, 59.0), look=(180, 46), time=2600, world="grove", drive=(3.0, 0, 0), trail=(0.0, 1.38, 3.0)), "campfire": dict(cam=(11.0, 23.6, 41.6), look=(180, 12), time=13200, world="grove", parts="smoke"), "autumn_floor": dict(cam=(21.5, 24.0, 35.5), look=(190, 26), time=3500, world="grove"), "summer_night": dict(cam=(31, 24.0, 44), look=(180, 4), time=17800, world="grove"), "winter_rain": dict(cam=(31.5, 24.2, 44.5), look=(180, 2), time=4000, rain=1., world="grove"), "campfire_near": dict(cam=(12.9, 23.5, 40.3), look=(192, 24), time=12700, world="grove"), "campfire_day": dict(cam=(12.4, 23.5, 40.6), look=(180, 14), time=5000, world="grove", parts="smoke"), "firework": dict(cam=(31, 24.5, 52), look=(180, -24), time=17500, world="grove", parts="firework"), "tree_top": dict(cam=(20.5, 33.2, 34.0), look=(170, 48), time=3500, world="grove"), "tree_edge": dict(cam=(25.6, 29.6, 36.4), look=(152, 12), time=3500, world="grove"), "tree_in": dict(cam=(22.3, 26.9, 33.6), look=(150, -20), time=3500, world="grove"), "tree_oak": dict(cam=(22.5, 23.8, 38.0), look=(170, -30), time=9500, world="grove"), "tree_spruce": dict(cam=(33.5, 24.5, 38.5), look=(168, -18), time=3500, world="grove"), "tree_night": dict(cam=(45.0, 23.8, 38.5), look=(160, -32), time=17000, world="grove", held=14),
     "leaves_near": dict(cam=(144.5, 71.2, 145.6), look=(180, 6), time=3500, world="lab"), "leaves_low": dict(cam=(141.5, 69.8, 143.4), look=(190, -8), time=3500, world="lab"), "wool_near": dict(cam=(116.2, 71.1, 142.4), look=(184, 4), time=3500, world="lab"), "drawn_side": dict(cam=(95.6, 72.6, 142.0), look=(140, 26), time=3000, world="lab"),
     "marble_far": dict(cam=(10.5, 26.0, 62.0), look=(180, 8), time=3500, world="grove", fov=32), "gems_far": dict(cam=(34, 43.5, 92), look=(180, 3), time=3800, world="lab", fov=34), "gems_near": dict(cam=(34, 42.2, 69), look=(180, 1), time=3800, world="lab"),
+    # the same wall from two places a hair apart, on both sides of a 128 block border
+    **{f"seam{k}{s}": dict(cam=(x + d, y + d, z), look=(180, 6), time=3500, world="lab", shift=(128 - x, 128 - y, 0)) for k, (x, y, z) in enumerate(((8, 61.6, 145.5), (16, 61.6, 145.5), (24, 61.6, 145.5), (32, 61.6, 145.5), (97, 71.2, 144.5), (105, 71.2, 144.5), (113, 71.2, 144.5), (126, 71.2, 144.5), (25, 41.6, 64.5), (35, 41.6, 64.5), (45, 41.6, 64.5), (105, 63.2, 82), (117, 63.2, 82), (42, 61.6, 144), (52, 61.6, 144))) for s, d in (("a", -.0002), ("b", .0002))},
     "end_hole": dict(cam=(80, 68, 46), look=(0, -30), dim="world1", fog=(.02, .01, .03), eye=0, fov=60),
 }
 for _n, _s in (("dh_noon", dict(cam=(112, 118, 112), look=(-60, 12), time=4500)), ("dh_lake", dict(cam=(112, 65.2, 80), look=(160, 2), time=3500)), ("dh_dusk", dict(cam=(112, 96, 112), look=(88, 4), time=12000)),
@@ -409,9 +429,9 @@ def main():
             t = time.time(); world = getattr(scene, c["world"])() if "world" in c else {"world0": scene.ice if c.get("ice") else scene.overworld, "world-1": scene.nether, "world1": scene.end}[dim](); r[d].set_world(world, dim == "world0")
             if dh: r[d].set_lods(world)
             r[d].viewsorted = r[d].mesh["translucent"]; print(dim, f"mesh {time.time()-t:.1f}s")
-        R = r[d]; R.times = {}; R.only = a.frames - 1 if a.last else 0; R.frame = 0; R.zero(); [gl.ClearTexImage(t, 0, 0x1908, 0x1406, None) for t in R.fl + [R.wave]]; gl.ClearTexImage(R.stir, 0, 0x8D94, 0x1405, None)
+        R = r[d]; R.times = {}; R.only = a.frames - 1 if a.last else 0; R.frame = 0; R.zero(); [gl.ClearTexImage(t, 0, 0x1908, 0x1406, None) for t in R.fl + [R.wave, R.prints]]; gl.ClearTexImage(R.stir, 0, 0x8D94, 0x1405, None); gl.ClearTexImage(R.burst, 0, 0x8D94, 0x1404, None); gl.ClearTexImage(R.bmid, 0, 0x1908, 0x1406, None)
         for k in range(a.frames):
-            cc = dict(c); cc["cam"] = tuple(np.array(c["cam"]) + np.array((1, 0, .5)) * a.move * (k - a.frames)); cc["look"] = (c["look"][0] + a.turn * (k - a.frames), c["look"][1] + a.turn * .4 * (k - a.frames)); cc["fov"] = c.get("fov", 70) + a.zoom * (k - a.frames); R.render(cc)
+            cc = dict(c); cc["cam"] = tuple(np.array(c["cam"]) + np.array(c.get("drive", (0, 0, 0))) * (k - a.frames) / 60 + np.array((1, 0, .5)) * a.move * (k - a.frames)); cc["look"] = (c["look"][0] + a.turn * (k - a.frames), c["look"][1] + a.turn * .4 * (k - a.frames)); cc["fov"] = c.get("fov", 70) + a.zoom * (k - a.frames); R.render(cc)
             if a.flicker and k >= a.frames - 24: seq = [] if k == a.frames - 24 else seq; seq.append(R.read().astype(np.float32).mean(-1))
         hdr = R.read(R.ct[0][R.cur[0]] if False else R.ct[5][R.cur[5]], raw=True)[..., :3]; ex = R.read(R.ct[9][R.cur[9]], raw=True)[5, 5, 3]
         Image.fromarray(R.read()).save(OUT / f"{n}{a.suffix}.png"); print(f"{n}: hdr mean {np.nanmean(hdr):.3f} max {np.nanmax(hdr):.1f} nan {int(np.isnan(hdr).sum())} exposure {ex:.3f}")
