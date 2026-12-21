@@ -418,6 +418,11 @@ void bladeSurface() {
 #else
 #define DISSOLVE
 #endif
+#ifdef PRINTS
+#define TROD smoothstep(0.10, 0.55, trod)
+#else
+#define TROD 0.0
+#endif
 #ifdef SPRIGS
 void sprigSurface() {
     vec2 slope; float tone, rib; int kind = int(oreHost.b * 16.0 + 0.5);
@@ -757,9 +762,17 @@ void main() {
         }
 #endif
 #ifdef PRINTS
-        float dent = 0.0;
-        if (soft && (isSoft(id) || bid == ID_MUD || (isNatural(id) && lm.y > 0.80 && snowAmount() > 0.6)) && length(scenePos) < 15.5) {           // sunk below the surface: looked up once more along the line of sight
-            dent = footprintAt(scenePos); vec3 e0 = normalize(eyeOffset() - scenePos); dent = footprintAt(scenePos - vec3(e0.x, 0.0, e0.z) / max(e0.y, 0.30) * 0.055 * dent) * (1.0 - smoothstep(13.0, 15.5, length(scenePos)));
+        float trod = 0.0, sunk = 1.0; vec2 tilt = vec2(0.0);
+        if (soft && (isSoft(id) || bid == ID_MUD || (isNatural(id) && lm.y > 0.80 && snowAmount() > 0.6)) && length(scenePos) < 15.5) {           // the track is a real hollow: looked up along the line of sight
+            vec3 e0 = normalize(eyeOffset() - scenePos), at = scenePos + vec3(nz(q * K(0.085), 0.085).r - 0.5, 0.0, nz(q * K(0.27), 0.27).r - 0.5) * 0.10, sh = -vec3(e0.x, 0.0, e0.z) / max(e0.y, 0.22) * TRACK_DEEP;      // sand slides: no edge stays straight
+            if (trackAt(at).x + trackAt(at + sh * 0.5).x + trackAt(at + sh).x > 0.01) {
+                float t = 0.0, t0 = 0.0, h = trackHeight(at), h0 = h, away = 1.0 - smoothstep(12.0, 15.5, length(scenePos));
+                for (int n = 1; n <= 8 && h < -TRACK_DEEP * t; n++) { t0 = t; h0 = h; t = float(n) / 8.0; h = trackHeight(at + sh * t); }
+                float a = -TRACK_DEEP * t0 - h0, b = h + TRACK_DEEP * t; t = mix(t0, t, a + b > 1e-5 ? sat(a / (a + b)) : 0.0) * away;
+                at += sh * t; h = trackHeight(at) * away; tilt = vec2(trackHeight(at + vec3(0.03, 0.0, 0.0)) * away - h, trackHeight(at + vec3(0.0, 0.0, 0.03)) * away - h) / 0.03;
+                vec3 L = lightDirW; float over = 0.0; if (L.y > 0.05) for (int n = 1; n <= 4; n++) { float z = float(n) * 0.038; over = max(over, trackHeight(at + vec3(L.x, 0.0, L.z) / max(L.y, 0.15) * z) * away - h - z); }
+                sunk = 1.0 - smoothstep(0.0, 0.022, over); trod = sat(-h / TRACK_DEEP); q += sh.xz * t;
+            }
         }
 #endif
         vec2 wr = (textureLod(noisetex, q * K(0.9), 0.0).ra - 0.5) * (crafted ? (id == ID_LOG || isMineral(id) ? 1.6 : 0.35) : 2.4);      // bends the pixel grid
@@ -773,7 +786,7 @@ void main() {
         vec3 host = oreHost.rgb, e = normalize(eyeOffset() - scenePos);
         bool rimmed = ore && oreHost.w > 0.5;
 #ifdef PARALLAX
-        float full = reliefDepth(id), close = 1.0 - smoothstep(10.0, 18.0, length(scenePos)), depth = full * close;
+        float full = reliefDepth(id) * (1.0 - TROD), close = 1.0 - smoothstep(10.0, 18.0, length(scenePos)), depth = full * close;
         if (solidGround && full > 0.001 && px < 0.30 && !(id == ID_GRASS && top)) {
             vec2 qx = dFdx(q), qy = dFdy(q), fx = dFdx(fq), fy = dFdy(fq), sc = crafted || ore ? (qx * fx + qy * fy) / max(qx * qx + qy * qy, vec2(1e-12)) : vec2(1.0);
             vec3 L = lightDirW; mat3 F = mat3(mT, mB, gN);
@@ -846,7 +859,12 @@ void main() {
             if (sn > 0.0) { vec4 M1 = nz(q * K(1.0 / 2.6), 0.385), F1 = nz(q * K(1.4), 1.4); white = smoothstep(0.0, 0.16, sn * 1.35 - M1.r * 0.8 - F1.r * 0.25); m = mix(m, snowCol * (0.92 + 0.10 * M1.a), white); hgt = mix(hgt, M1.r * 0.050 + F1.r * 0.006, white); smoothness = mix(smoothness, 0.30, white); lt = mix(lt, vec3(min(max(lt.r, max(lt.g, lt.b)) / 0.50, 1.0)), white); emission *= 1.0 - white; }
         }
 #ifdef PRINTS
-        hgt += 0.030 * smoothstep(0.02, 0.20, dent) * (1.0 - smoothstep(0.20, 0.45, dent)) - 0.085 * smoothstep(0.18, 0.75, dent); m *= 1.0 - 0.50 * smoothstep(0.15, 0.70, dent); ao *= 1.0 - 0.45 * smoothstep(0.2, 0.8, dent);
+        if (trod > 0.0) {           // trodden: stones pressed into the fine stuff between them, ripples wiped out
+            float c = smoothstep(0.10, 0.55, trod); vec4 F1 = nz(q * K(2.6), 2.6), F2 = nz(q * K(6.3), 6.3); float grit = F1.r * 0.35 + F2.a * 0.40 + F2.r * 0.25;
+            if (id == ID_GRAVEL) { m = mix(m, mix(mean * (0.20 + 1.10 * grit) * vec3(1.03, 1.0, 0.95), m, white), c * 0.92); hgt = mix(hgt, grit * 0.022, c); } else { m *= 1.0 - 0.10 * c; hgt = mix(hgt, hgt * 0.35 + grit * 0.010, c); }
+            ao *= 1.0 - 0.32 * trod;
+        }
+        m *= mix(0.42, 1.0, sunk);
 #endif
         if (fringe) { float sn = snowAmount() * smoothstep(0.80, 0.95, lm.y); m = mix(m, snowCol, sn); lt = mix(lt, vec3(1.0), sn); }
         if (id == 102) emission = 0.16 * smoothstep(0.10, 0.45, tx.r);       // glow without the pixels of the sprite
@@ -860,6 +878,9 @@ void main() {
         vec3 bn = normalize(abs(det) * gN - g * SURFACE_BUMP * mix(1.0, 0.65, smoothstep(0.010, 0.050, px)));         // slopes average out with distance
         N = !solidGround ? gN : dot(bn, gN) > 0.2 ? bn : normalize(bn + gN);
         N = normalize(N + oreN);
+#ifdef PRINTS
+        N = normalize(N - vec3(tilt.x, 0.0, tilt.y));
+#endif
         seamless = true;
 #ifdef BLADES
         if (id == ID_GRASS && top && isTinted(tn)) alb *= mix(vec3(0.46, 0.36, 0.30), vec3(1.0), max(white, 0.0) + (1.0 - white) * smoothstep(0.30, 0.95, length(scenePos) / GRASS_DISTANCE));       // shaded by the blades

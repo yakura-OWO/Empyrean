@@ -9,13 +9,21 @@ uniform sampler3D spriteTop, spriteSide;
 
 #if defined INTERACTION && defined COLORED_LIGHT
 #define PRINTS
-// Footprints in loose ground around the camera, written by shadowcomp1: 16 texels per block, every texel belongs to the same spot
-// of a 32 block pattern wherever the camera goes. r: depth, g: height of the ground
+// Tracks in loose ground around the camera, written by shadowcomp1: 16 texels per block, every texel belongs to the same spot
+// of a 32 block pattern wherever the camera goes. r: 1 on the path, 0 at 0.75 blocks from it, g: height of the ground, b: how much is left.
+// Read with a quadratic spline, plain bilinear filtering shows its texels as ribs on the slopes
 uniform sampler2D printSampler;
-float footprintAt(vec3 scene) {
-    vec2 t = (mod(floor(cameraPosition.xz), 32.0) + fract(cameraPosition.xz) + scene.xz) * 16.0 - 0.5, f = smoothstep(0.0, 1.0, fract(t)); ivec2 i = ivec2(floor(t)); vec4 d; float y = scene.y + cameraPosition.y;
-    for (int k = 0; k < 4; k++) { vec2 s = texelFetch(printSampler, (i + ivec2(k & 1, k >> 1)) & 511, 0).rg; d[k] = abs(s.g - y) < 0.4 ? s.r : 0.0; }
-    return mix(mix(d.x, d.y, f.x), mix(d.z, d.w, f.x), f.y);
+vec2 trackAt(vec3 scene) {
+    vec2 t = (mod(floor(cameraPosition.xz), 32.0) + fract(cameraPosition.xz) + scene.xz) * 16.0, f = fract(t) - 0.5; ivec2 i = ivec2(floor(t)); float y = scene.y + cameraPosition.y; vec3 d = vec3(0.0);
+    vec2 w[3] = vec2[3](0.5 * (0.5 - f) * (0.5 - f), 0.75 - f * f, 0.5 * (0.5 + f) * (0.5 + f));
+    for (int k = 0; k < 9; k++) { ivec2 o = ivec2(k % 3, k / 3); vec3 s = texelFetch(printSampler, (i + o - 1) & 511, 0).rgb; if (s.b > 0.0 && abs(s.g - y) < 0.4) d += vec3(s.r, s.b, 1.0) * w[o.x].x * w[o.y].y; }
+    return vec2(d.x, d.y / max(d.z, 1e-3));
+}
+// flat floor, slopes as steep as loose ground holds, and what was pushed out of the way as a bank on both sides
+#define TRACK_DEEP 0.12
+float trackHeight(vec3 scene) {
+    vec2 t = trackAt(scene); float d = (1.0 - t.x) * 0.75;
+    return t.x < 0.005 ? 0.0 : (0.045 * smoothstep(0.30, 0.49, d) * (1.0 - smoothstep(0.50, 0.74, d)) - TRACK_DEEP * (1.0 - smoothstep(0.16, 0.46, d))) * t.y;
 }
 #endif
 // World coordinates are wrapped every 128 blocks: far from the origin floats are too coarse for fine grain.

@@ -10,7 +10,7 @@ uniform usampler3D voxelSampler;
 uniform vec3 relativeEyePosition;
 layout(rgba16f) uniform image2D waveImg;
 layout(r32ui) readonly uniform uimage2D stirImg;
-layout(rg16f) uniform image2D printImg;
+layout(rgba16f) uniform image2D printImg;
 layout(r32i) uniform iimage2D burstImg;
 layout(rgba32f) writeonly uniform image2D burstMidImg;
 
@@ -40,28 +40,26 @@ float softGround(vec3 scene) {
     v.y = int(floor(top - cameraPosition.y - 0.5 + g.y)); int id = int(texelFetch(voxelSampler, v, 0).r), up = int(texelFetch(voxelSampler, v + ivec3(0, 1, 0), 0).r);
     return (id == VX_SAND || id == VX_SNOW || id == ID_SOULSAND || id == ID_GRAVEL || id == ID_CLAY || (isNatural(id) && snowAmount() > 0.6)) && (up == 0 || up == ID_PARTIAL) && y - top < 0.12 ? top : -9999.0;
 }
-// a boot: sole and heel. p: from the middle of the foot, y towards the toes
-float boot(vec2 p) { float sole = length(vec2(p.x / 0.092, (p.y - 0.060) / 0.145)), heel = length(vec2(p.x / 0.076, (p.y + 0.145) / 0.075)); return 1.0 - smoothstep(0.60, 1.40, min(sole, heel)); }
+// Loose ground gives way along the path of the body. Kept is not the shape but the way to the path, 1 on it and 0 at TRACK_WIDE: trackHeight() in
+// terrain.glsl makes a smooth trough with banks of it. b: how much of it is left
+#define TRACK_WIDE 0.75
 void prints(ivec2 gid) {
     ivec2 now = ivec2(floor(cameraPosition.xz)) * 16 + ivec2(floor(fract(cameraPosition.xz) * 16.0)), was = ivec2(floor(previousCameraPosition.xz)) * 16 + ivec2(floor(fract(previousCameraPosition.xz) * 16.0));
     vec3 eye = -relativeEyePosition, move = cameraPosition - previousCameraPosition; float feet = eye.y - 1.62 + cameraPosition.y, ground = -9999.0, speed = length(move.xz) / max(frameTime, 1e-3);
-    bool walks = speed > 0.6 && speed < 12.0; vec2 dir = normalize(move.xz + vec2(1e-6, 0.0)), side = vec2(-dir.y, dir.x), foot = vec2(0.0);
-    if (walks) {            // every step leaves one print that stays where it is until the next
-        float stride = speed > 5.0 ? 0.95 : 0.72, phase = dot(mod(floor(cameraPosition.xz), 128.0) + fract(cameraPosition.xz) + eye.xz, dir) / stride, k = floor(phase);
-        foot = eye.xz + dir * (k + 0.5 - phase) * stride + side * (mod(k, 2.0) < 0.5 ? 0.13 : -0.13); ground = softGround(vec3(foot.x, feet - cameraPosition.y, foot.y)); walks = ground > -9000.0;
-    }
+    bool walks = speed > 0.6 && speed < 12.0;
+    if (walks) { ground = softGround(vec3(eye.x, feet - cameraPosition.y, eye.z)); walks = ground > -9000.0; }
     float keep = exp(-min(frameTime, 0.1) / mix(60.0, 12.0, rainStrength));
     for (int s = 0; s < 4; s++) {
-        ivec2 t = gid * 2 + ivec2(s & 1, s >> 1), w = now - 256 + ((t - now + 256) & 511); vec2 d = imageLoad(printImg, t).rg;
-        if (any(lessThan(w, was - 256)) || any(greaterThanEqual(w, was + 256))) d = vec2(0.0);          // this texel stood for another place a moment ago
-        vec2 xz = (vec2(w - ivec2(floor(cameraPosition.xz)) * 16) + 0.5) / 16.0 - fract(cameraPosition.xz); d.r *= keep; if (d.r < 0.01) d.r = 0.0;
-        if (walks) { vec2 o = xz - foot; if (dot(o, o) < 0.12) { float b = boot(vec2(dot(o, side), dot(o, dir))); if (b > d.r || (b > 0.1 && abs(d.g - ground) > 0.5)) d = vec2(b, ground); } }
+        ivec2 t = gid * 2 + ivec2(s & 1, s >> 1), w = now - 256 + ((t - now + 256) & 511); vec3 d = imageLoad(printImg, t).rgb;
+        if (any(lessThan(w, was - 256)) || any(greaterThanEqual(w, was + 256))) d = vec3(0.0);          // this texel stood for another place a moment ago
+        vec2 xz = (vec2(w - ivec2(floor(cameraPosition.xz)) * 16) + 0.5) / 16.0 - fract(cameraPosition.xz); d.b *= keep; if (d.b < 0.02) d = vec3(0.0);
+        if (walks) { float b = 1.0 - length(xz - eye.xz) / TRACK_WIDE; if (b > 0.0 && (b >= d.r * d.b || abs(d.g - ground) > 0.5)) d = vec3(b, ground, 1.0); }
         vec2 c = (xz + move.xz) * IA_S + fract(previousCameraPosition.xz * IA_S) + float(IA_N / 2);         // hooves and paws, see stir() in solid.glsl
         if (all(greaterThanEqual(c, vec2(0.0))) && all(lessThan(c, vec2(IA_N)))) {
             uint m = imageLoad(stirImg, ivec2(c)).r;
-            if (m != 0u && (m & 65535u) == (uint(frameCounter) + 65535u & 65535u)) { float g = softGround(vec3(xz.x, float(m >> 16) / 16.0 - 512.0 - cameraPosition.y, xz.y)); if (g > -9000.0) d = vec2(max(d.r, 0.60), g); }
+            if (m != 0u && (m & 65535u) == (uint(frameCounter) + 65535u & 65535u)) { float g = softGround(vec3(xz.x, float(m >> 16) / 16.0 - 512.0 - cameraPosition.y, xz.y)); if (g > -9000.0) d = vec3(max(d.r, 0.70), g, 1.0); }
         }
-        imageStore(printImg, t, vec4(d, 0.0, 0.0));
+        imageStore(printImg, t, vec4(d, 0.0));
     }
 }
 #endif

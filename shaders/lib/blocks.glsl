@@ -100,7 +100,7 @@
 #define ID_MARBLE_CUT 171    // chiselled, pillars, bricks
 #define ID_SPIKE 172         // crystals on diamond and emerald ore, set by the geometry shader
 #define ID_DRIPCONE 173      // pointed dripstone
-#define ID_MUD 174           // clay that keeps footprints
+#define ID_MUD 174           // clay that keeps tracks
 #define ID_CAMPFIRE 175      // burning; in the voxel grid they shine like torches
 #define ID_SOULFIRE 176
 #define ID_FLAME 177         // 177..180: set by the geometry shader
@@ -207,7 +207,7 @@ int materialOf(int id) {       // cut shapes use the material of their block
 }
 // ground that keeps its id in the voxel grid
 bool isNatural(int id) { return (id >= ID_SOULSAND && id <= ID_CALCITE) || (id >= ID_STONE && id <= ID_NETHER) || (id >= ID_TUFF && id <= ID_BEDROCK) || (id >= ID_GRANITE && id <= ID_PORE); }
-// loose ground that keeps footprints
+// loose ground that keeps tracks
 bool isSoft(int id) { return id == ID_SAND || id == ID_SNOW || id == ID_SOULSAND || id == ID_GRAVEL; }
 int voxelKind(int id) {
     if (id == ID_SAND) return VX_SAND;
