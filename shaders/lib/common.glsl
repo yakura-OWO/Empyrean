@@ -61,6 +61,10 @@ float hash12(vec2 p) {
     q += dot(q, q.yzx + 33.33);
     return fract((q.x + q.y) * q.z);
 }
+// Number of a cell within the pattern. A plain mod(n, n) may give n instead of 0 on the graphics card, which changes the cells at the wrap
+float cellOf(float c, float n) { return mod(c + 0.5, n) - 0.5; }
+vec2 cellOf(vec2 c, vec2 n) { return mod(c + 0.5, n) - 0.5; }
+vec3 cellOf(vec3 c, vec3 n) { return mod(c + 0.5, n) - 0.5; }
 vec3 hash33(vec3 p) {
     p = fract(p * vec3(0.1031, 0.1030, 0.0973));
     p += dot(p, p.yxz + 33.33);

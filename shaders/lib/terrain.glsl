@@ -54,7 +54,7 @@ vec2 grassUV(vec2 q, float a, vec2 s) { float c = cos(a), n = sin(a); return vec
 vec3 stones(vec2 p, float period) {
     vec2 c = floor(p), id = c, o = vec2(0.0); float d1 = 9.0, d2 = 9.0;
     for (int i = 0; i < 9; i++) {
-        vec2 k = c + vec2(i % 3 - 1, i / 3 - 1), w = mod(k, period), r = k + 0.12 + 0.76 * vec2(hash12(w + 3.7), hash12(w + 41.3)) - p;
+        vec2 k = c + vec2(i % 3 - 1, i / 3 - 1), w = cellOf(k, vec2(period)), r = k + 0.12 + 0.76 * vec2(hash12(w + 3.7), hash12(w + 41.3)) - p;
         float l = length(r);
         if (l < d1) { d2 = d1; d1 = l; id = w; } else d2 = min(d2, l);
     }
@@ -86,8 +86,8 @@ void terrainMaterial(int id, vec3 tex, vec3 mean, vec2 q, bool top, float px, in
         h = body * 0.034 + smoothstep(0.0, 0.12, s.x) * 0.003 * v;
         smoothness = 0.24 + (0.30 * mica + 0.16 * pale) * v;
     } else if (id == ID_SLATE) {                    // thin layers that break off in steps
-        float bend = (L.r - 0.5) * 1.5 + (M.r - 0.5) * 0.20, y = top ? bend * 2.0 + dot(q, vec2(K(0.31), K(0.47))) : q.y + bend * 0.35;
-        float a = nz(vec2(q.x * K(0.11) + y * 0.2, y * 0.75), 0.75).r, b = nz(vec2(q.x * K(0.33), y * 2.3), 2.30).a;
+        float bend = (L.r - 0.5) * 1.5 + (M.r - 0.5) * 0.20, y = top ? bend * 2.0 + dot(q, vec2(0.25, 0.5)) : q.y + bend * 0.35;
+        float a = nz(vec2(q.x * K(0.11) + y * 0.1875, y * 0.75), 0.75).r, b = nz(vec2(q.x * K(0.33), y * 2.3125), 2.30).a;
         float step1 = mix(0.5, smoothstep(0.40, 0.47, a) * 0.5 + smoothstep(0.54, 0.61, a) * 0.5, mid), lay = mix(0.5, b, fine);
         alb = mean * mix(vec3(1.0), rel, 0.30) * (0.62 + 0.34 * step1 + 0.30 * lay + 0.22 * M.r) * (0.90 + 0.20 * L.g) * (1.0 + grain * 0.10);
         h = step1 * 0.046 + lay * 0.007 + M.r * 0.010;
@@ -115,7 +115,7 @@ void terrainMaterial(int id, vec3 tex, vec3 mean, vec2 q, bool top, float px, in
         float rib, y = 0.5, tone;
         if (top) { vec3 s = (mid = min(mid, cellVis(K(3.5)))) > 0.0 ? stones(q * K(3.5), K(3.5) * WRAP) : vec3(0.5); rib = smoothstep(0.02, 0.14, s.x); tone = s.y; }
         else {
-            float x = q.x * K(3.5) + (nz(vec2(q.x * K(0.25), q.y * K(0.12)), 0.25).r - 0.5) * 0.5, c = fract(x); tone = hash12(vec2(mod(floor(x), K(3.5) * WRAP), 7.0));
+            float x = q.x * K(3.5) + (nz(vec2(q.x * K(0.25), q.y * K(0.12)), 0.25).r - 0.5) * 0.5, c = fract(x); tone = hash12(vec2(cellOf(floor(x), K(3.5) * WRAP), 7.0));
             rib = sqrt(sat(4.0 * c * (1.0 - c))); y = smoothstep(0.0, 0.06, abs(fract(q.y * K(0.7) + tone * 7.0 + (M.r - 0.5) * 0.12) - 0.5));       // cross joints
         }
         rib = mix(0.75, rib, mid); y = mix(1.0, y, mid * 0.6);
@@ -348,8 +348,8 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, boo
         h = a * 0.008 * mid + F.r * 0.0016 - pin * 0.005;
         smoothness = 0.30 + 0.12 * a;
     } else if (id == ID_SANDSTONE) {        // beds of sand, some harder than others
-        float y = (ends ? dot(q, vec2(K(0.35), K(0.22))) : q.y) + (M.r - 0.5) * 0.10 + (L - 0.5) * 0.30;
-        float bed = nz(vec2(q.x * K(0.06), y * 0.62), 0.62).r, lam = mix(0.5, nz(vec2(q.x * K(0.16), y * 2.6), 2.60).a, mid), grain = (nz(q * K(3.1), 3.10).b - 0.5) * fine;
+        float y = (ends ? dot(q, vec2(0.375, 0.25)) : q.y) + (M.r - 0.5) * 0.10 + (L - 0.5) * 0.30;
+        float bed = nz(vec2(q.x * K(0.06), y * 0.625), 0.62).r, lam = mix(0.5, nz(vec2(q.x * K(0.16), y * 2.625), 2.60).a, mid), grain = (nz(q * K(3.1), 3.10).b - 0.5) * fine;
         float hard = mix(0.5, smoothstep(0.40, 0.56, bed), mid);
         alb = mix(mean, tex, 0.60) * (0.74 + 0.22 * hard + 0.28 * lam) * mix(vec3(1.05, 0.97, 0.88), vec3(1.0), hard) * (1.0 + grain * 0.22);
         h = hard * 0.020 + lam * 0.006 + min(rl, 1.15) * 0.016 + grain * 0.0012;
@@ -395,7 +395,7 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, boo
             alb = tex * (0.74 + 0.34 * M.r + 0.16 * F.r) * (1.0 - 0.62 * big) * (1.0 - 0.42 * small);
             h = lv * 0.014 - big * 0.040 - small * 0.008 + M.r * 0.016; smoothness = 0.12 + 0.4 * smoothstep(0.30, 0.15, mean.r - mean.b) * step(mean.b, 0.2) * 0.3;
         } else if (id == ID_COMB) {         // six-sided wax cells, some filled with honey
-            vec2 p = q * K(7.0), s = vec2(1.0, 1.7320508), a = mod(p, s) - s * 0.5, b = mod(p - s * 0.5, s) - s * 0.5, c = dot(a, a) < dot(b, b) ? a : b, id2 = mod(floor(p - c + 0.25), K(7.0) * WRAP); c = abs(c);
+            vec2 p = q * K(7.0), s = vec2(1.0, 896.0 / 517.0), a = mod(p, s) - s * 0.5, b = mod(p - s * 0.5, s) - s * 0.5, c = dot(a, a) < dot(b, b) ? a : b, id2 = cellOf(floor(p - c + 0.25), vec2(K(7.0) * WRAP)); c = abs(c);
             float e = 0.5 - max(c.x, c.x * 0.5 + c.y * 0.8660254), v = 1.0 - smoothstep(0.018, 0.050, px), wall = mix(0.4, 1.0 - smoothstep(0.05, 0.13, e), v), full = step(0.55, hash12(id2 + 3.0));
             alb = mix(mean, tex, 0.60) * mix(mix(0.46, 0.92, full), 1.22, wall) * mix(vec3(1.0), vec3(1.10, 0.86, 0.55), full * (1.0 - wall) * v) * (0.86 + 0.28 * F.r);
             h = wall * 0.030 + full * (1.0 - wall) * 0.016 + F.r * 0.002; smoothness = mix(0.36, 0.82, full * (1.0 - wall) * v);
@@ -413,8 +413,8 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, boo
             float s1, d1;
             if (ends) { vec3 a = (fine = min(fine, cellVis(17.0))) > 0.0 ? stones(q * K(17.0), K(17.0) * WRAP) : vec3(0.5, 0.5, 0.4); s1 = mix(0.6, smoothstep(0.02, 0.20, a.x) * (0.55 + 0.45 * smoothstep(0.06, 0.26, a.z)), fine); d1 = mix(0.5, a.y, fine); }
             else {
-                float x = q.x * K(20.0) + (nz(vec2(q.x * K(0.9), q.y * K(0.33)), 0.90).r - 0.5) * 3.2, c = fract(x), row = mod(floor(x), K(20.0) * WRAP), v = 1.0 - smoothstep(0.014, 0.036, px);
-                s1 = mix(0.6, sqrt(sat(4.0 * c * (1.0 - c))), v); d1 = mix(0.5, hash12(vec2(row, floor(q.y * 1.5 + hash12(vec2(row, 3.0)) * 9.0))), v);
+                float x = q.x * K(20.0) + (nz(vec2(q.x * K(0.9), q.y * K(0.33)), 0.90).r - 0.5) * 3.2, c = fract(x), row = cellOf(floor(x), K(20.0) * WRAP), v = 1.0 - smoothstep(0.014, 0.036, px);
+                s1 = mix(0.6, sqrt(sat(4.0 * c * (1.0 - c))), v); d1 = mix(0.5, hash12(vec2(row, cellOf(floor(q.y * 1.5 + hash12(vec2(row, 3.0)) * 9.0), 192.0))), v);
             }
             alb = mix(mean, tex, 0.85) * (0.42 + 0.62 * s1) * (0.72 + 0.56 * d1) * (0.88 + 0.24 * F.r);
             h = s1 * 0.014 + d1 * 0.012 + lv * 0.010; smoothness = 0.26 + 0.16 * d1;
@@ -476,7 +476,7 @@ float drawnHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec3 mean) {
         float c = fract(q.x * K(20.0) + (nz(vec2(q.x * K(0.9), q.y * K(0.33)), 0.90).r - 0.5) * 3.2); return sqrt(sat(4.0 * c * (1.0 - c)));
     }
     if (id == ID_COMB) {
-        vec2 p = q * K(7.0), s = vec2(1.0, 1.7320508), a = mod(p, s) - s * 0.5, b = mod(p - s * 0.5, s) - s * 0.5, d = dot(a, a) < dot(b, b) ? a : b, c = abs(d), id2 = mod(floor(p - d + 0.25), K(7.0) * WRAP);
+        vec2 p = q * K(7.0), s = vec2(1.0, 896.0 / 517.0), a = mod(p, s) - s * 0.5, b = mod(p - s * 0.5, s) - s * 0.5, d = dot(a, a) < dot(b, b) ? a : b, c = abs(d), id2 = cellOf(floor(p - d + 0.25), vec2(K(7.0) * WRAP));
         return mix(0.62, max(1.0 - smoothstep(0.05, 0.13, 0.5 - max(c.x, c.x * 0.5 + c.y * 0.8660254)), step(0.55, hash12(id2 + 3.0)) * 0.55), 1.0 - smoothstep(0.018, 0.050, gPx));
     }
     bool sponge = id == ID_SPONGE, wart = id == ID_WART || id == 108, glow = id == ID_GLOWSTONE, magma = id == 106;
@@ -503,7 +503,7 @@ float reliefHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec4 host) {
     if (id == ID_MINERAL && luma(toLinear(mean)) > 0.05) return 1.0 - sq(min(stones(q * K(4.5) + (M.rg - 0.5) * 0.7, K(4.5) * WRAP).z * 1.25, 1.0));
     if (id == ID_MINERAL || id == 102 || id == 138) return smoothstep(0.0, 0.10, stones(q * K(3.6) + (M.rg - 0.5) * 0.5, K(3.6) * WRAP).x);
     if (id == ID_SLATE && !ends) {
-        float L = nz(q * K(1.0 / 13.0), 0.08).r, y = q.y + ((L - 0.5) * 1.5 + (M.r - 0.5) * 0.20) * 0.35, a = nz(vec2(q.x * K(0.11) + y * 0.2, y * 0.75), 0.75).r;
+        float L = nz(q * K(1.0 / 13.0), 0.08).r, y = q.y + ((L - 0.5) * 1.5 + (M.r - 0.5) * 0.20) * 0.35, a = nz(vec2(q.x * K(0.11) + y * 0.1875, y * 0.75), 0.75).r;
         return smoothstep(0.40, 0.47, a) * 0.5 + smoothstep(0.54, 0.61, a) * 0.5;
     }
     if (id == ID_SOULSOIL) return smoothstep(0.015, 0.085, stones(q * K(2.3) + (M.rg - 0.5) * 0.30, K(2.3) * WRAP).x);

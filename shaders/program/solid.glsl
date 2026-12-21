@@ -216,30 +216,31 @@ vec3 portalStars(vec3 V) {
 #if (defined GB_TERRAIN || defined GB_HAND || defined GB_ENTITY) && defined CONNECTED_BLOCKS
 #define MATERIALS
 // One cell of a fractured solid around p. Returns its random direction. o: from p to its centre, edge: distance to the next cell
-vec3 shard(vec3 p, out vec3 o, out float edge) {
-    vec3 b = floor(p - 0.5), id = b; float d1 = 9.0, d2 = 9.0;
+// s: cells per block, off: shift of the whole pattern. It repeats every 128 blocks, like the coordinates
+vec3 shard(vec3 p, vec3 s, vec3 off, out vec3 o, out float edge) {
+    s = floor(s * 128.0 + 0.5) / 128.0; p = p * s + off; vec3 b = floor(p - 0.5), id = b; float d1 = 9.0, d2 = 9.0;
     for (int i = 0; i < 8; i++) {
-        vec3 c = b + vec3(i & 1, (i >> 1) & 1, i >> 2), d = c + 0.2 + hash33(c + 17.0) * 0.6 - p;
+        vec3 c = b + vec3(i & 1, (i >> 1) & 1, i >> 2), w = cellOf(c, s * 128.0), d = c + 0.2 + hash33(w + 17.0) * 0.6 - p;
         float l = length(d);
-        if (l < d1) { d2 = d1; d1 = l; id = c; o = d; } else d2 = min(d2, l);
+        if (l < d1) { d2 = d1; d1 = l; id = w; o = d; } else d2 = min(d2, l);
     }
     edge = d2 - d1;
     return normalize(hash33(id + 5.0) - 0.5);
 }
-float facet(vec3 p, vec3 V, vec3 L, out float spark) {
-    vec3 o; float e; vec3 n = shard(p, o, e);
+float facet(vec3 p, vec3 s, float off, vec3 V, vec3 L, out float spark) {
+    vec3 o; float e; vec3 n = shard(p, s, vec3(off), o, e);
     spark = pow(abs(dot(n, normalize(V + L))), 24.0);
     return abs(dot(n, V)) * 0.6 + abs(dot(n, L)) * 0.4;
 }
 // Cut crystal: broken surface planes, then facets flashing at three depths inside
 void crystalMaterial(vec3 mean, vec3 wp, vec3 size, vec3 gN, vec3 V, vec3 r, vec3 L, float near1, float tilt, inout vec3 alb, inout vec3 N, inout float smoothness) {
     vec3 o; float e, s, sp = 0.0, b = 0.5;
-    vec3 n = shard(wp * size * 1.35, o, e), deep = pow(mean, vec3(1.45));
+    vec3 n = shard(wp, size * 1.35, vec3(0.0), o, e), deep = pow(mean, vec3(1.45));
     N = normalize(gN + (n - gN * dot(n, gN)) * tilt);
     if (near1 > 0.0) {
-        b  = facet((wp + r * 0.10) * size * 2.3, V, L, s) * 0.46;        sp += s;
-        b += facet((wp + r * 0.45) * size * 2.9 + 9.0, V, L, s) * 0.32;  sp += s * 0.7;
-        b += facet((wp + r * 0.95) * size * 3.7 + 31.0, V, L, s) * 0.22; sp += s * 0.4;
+        b  = facet(wp + r * 0.10, size * 2.3, 0.0, V, L, s) * 0.46;        sp += s;
+        b += facet(wp + r * 0.45, size * 2.9, 9.0, V, L, s) * 0.32;  sp += s * 0.7;
+        b += facet(wp + r * 0.95, size * 3.7, 31.0, V, L, s) * 0.22; sp += s * 0.4;
         b = mix(0.5, b, near1);
     }
     vec3 fire = 0.6 + 0.4 * cos(TAU * (n.x * 1.3 + vec3(0.0, 0.33, 0.67)));       // colours split by the cut
@@ -277,7 +278,7 @@ Leaf foliage(vec2 p, bool needles, float grow) {
     for (int l = 0; l < 2 && !r.hit; l++) {         // the second layer only shows through gaps of the first
         float s = needles ? 4.0 : 5.0, top = -1.0; vec2 o = vec2(0.37, 0.71) * float(l), P = p * s + o, b = floor(P);
         for (int i = 0; i < 9; i++) {
-            vec2 c = b + vec2(i % 3 - 1, i / 3 - 1), w = mod(c, s * WRAP) + float(l) * 57.0; float h1 = hash12(w + 1.7), h2 = hash12(w + 23.1), h3 = hash12(w + 51.9);
+            vec2 c = b + vec2(i % 3 - 1, i / 3 - 1), w = cellOf(c, vec2(s * WRAP)) + float(l) * 57.0; float h1 = hash12(w + 1.7), h2 = hash12(w + 23.1), h3 = hash12(w + 51.9);
             vec2 ctr = c + 0.5 + (vec2(h1, h2) - 0.5) * 0.75, d = P - ctr; float a = (h3 - 0.5) * 4.6, ca = cos(a), sa = sin(a);
             d = vec2(ca * d.x + sa * d.y, ca * d.y - sa * d.x) / (0.82 + 0.36 * h2); float z = fract(h1 * 7.3 + h3);
             float u = d.y / (needles ? 1.05 : 0.78), av = abs(d.x);
@@ -322,7 +323,7 @@ void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, flo
     }
     vec4 n = NZ(q * 0.046875, 0.05);
     if (id == ID_OBSIDIAN) {    // volcanic glass: black, broken into curved shards with shell-like ripples
-        vec3 o; float e; vec3 c = shard(wp * 1.9 + (n.rga - 0.5) * 0.5, o, e), tl = c - gN * dot(c, gN), cv = o - gN * dot(o, gN);
+        vec3 o; float e; vec3 c = shard(wp, vec3(1.9), (n.rga - 0.5) * 0.5, o, e), tl = c - gN * dot(c, gN), cv = o - gN * dot(o, gN);
         float d = length(cv), rip = sin(d * 46.0 + n.r * 9.0) * smoothstep(0.15, 0.5, d) * near1;
         N = normalize(gN + tl * 0.30 + cv * 0.34 + cv / max(d, 1e-3) * rip * 0.035);
         float edge = smoothstep(0.045, 0.0, e) * near1;
