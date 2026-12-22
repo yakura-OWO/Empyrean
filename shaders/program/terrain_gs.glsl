@@ -257,27 +257,39 @@ bool spikeItem() {
 }
 #endif
 #endif
+// Nothing within r blocks of this place can be seen: it is behind the camera or beside the picture
+bool away(vec3 p, float r) { vec4 c = gl_ProjectionMatrix * vec4(sceneToView(p), 1.0); return any(greaterThan(abs(c.xy), vec2(c.w) + r * (1.1 + abs(vec2(gl_ProjectionMatrix[0][0], gl_ProjectionMatrix[1][1]))))); }
+// The same for a triangle, or it shows its back
+bool hidden() {
+    vec4 a = gl_in[0].gl_Position, b = gl_in[1].gl_Position, c = gl_in[2].gl_Position; vec3 w = vec3(a.w, b.w, c.w), x = vec3(a.x, b.x, c.x), y = vec3(a.y, b.y, c.y);
+    return determinant(mat3(x, y, w)) <= 0.0 || all(lessThan(x, -w)) || all(greaterThan(x, w)) || all(lessThan(y, -w)) || all(greaterThan(y, w));
+}
 void main() {
     uint grown = 0u; int id = v_bid[0], total = 0; bool keep = true;
 #ifdef REALISTIC_MATERIALS
     A = v_scenePos[0]; B = v_scenePos[1]; C = v_scenePos[2]; mid = (A + B + C) / 3.0; dist = length(mid); N0 = normalize(v_nrm[0] + 1e-9);
 #ifdef BLADES
     centre = min(A, min(B, C)) + vec3(0.5, 0.0, 0.5);
-    if (id == ID_GRASS && v_nrm[0].y > 0.5 && isTinted(v_tint[0].rgb) && length(centre) < GRASS_DISTANCE) {
+    if (id == ID_GRASS && v_nrm[0].y > 0.5 && isTinted(v_tint[0].rgb) && length(centre) < GRASS_DISTANCE && !away(centre, 1.7)) {
         dist = length(centre); ivec3 v = ivec3(floor(centre + vec3(0.0, 0.5, 0.0) + fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5));
         int up = any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, VOXEL_DIM)) ? 1 : voxelAt(v); if (up == 0 || (up >= ID_EMISSIVE && up < ID_ORE && up != VX_CAMPFIRE && up != VX_CAMPFIRE + 1)) grown = 1u;        // open above, or just a torch
     }
 #endif
 #ifdef BUILT
-    bool fire = id == ID_CAMPFIRE || id == ID_SOULFIRE, drip = id == ID_DRIPCONE; keep = !fire && !drip;
+    bool fire = id == ID_CAMPFIRE || id == ID_SOULFIRE, drip = id == ID_DRIPCONE; keep = !fire && !drip; if ((fire || drip) && away(mid, 2.0)) return;
 #elif defined SOLID_PASS
     keep = id != ID_CAMPFIRE && id != ID_SOULFIRE;          // the squared logs of the model
 #endif
 #endif
 #ifdef CROWNS
-    bool leaves = isLeaves(id), curved = leaves && dist < LEAF_DISTANCE * 1.15 && dot(N0, mid) < 0.35 * dist; Nc = N0;
+    bool leaves = isLeaves(id), off = leaves && away(mid, 2.4), curved = leaves && !off && dist < LEAF_DISTANCE * 1.15 && dot(N0, mid) < 0.35 * dist; Nc = N0;
     if (curved && dist > CROWN_NEAR && v_oreHost[0].r > 0.97) curved = voxelAt(ivec3(floor(mid + N0 * 0.4 + fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5))) != ID_LEAVES;          // deep in the crown nobody sees the shape
     if (curved) { Nc = N0 * 0.6; A = roundCrown(A, Nc); B = roundCrown(B, Nc); C = roundCrown(C, Nc); Nc = normalize(Nc + N0 * 1e-3); }
+#endif
+#ifdef CROWNS
+    if (leaves ? off : hidden()) keep = false;
+#else
+    if (hidden()) keep = false;
 #endif
     if (keep) {
         for (int i = 0; i < 3; i++) {
@@ -296,10 +308,10 @@ void main() {
     if (fire) total = fireSetup(); if (drip) total = 1;
 #endif
 #ifdef SPIKES
-    bool gem = id == 131 || id == 132; if (gem) total = spikeSetup();
+    bool gem = id == 131 || id == 132; if (gem && !away(mid, 1.5)) total = spikeSetup();
 #endif
 #ifdef CROWNS
-    if (leaves) total = leafSetup();
+    if (leaves && (!off || N0.y < -0.5)) total = leafSetup();
 #endif
 #ifdef BLADES
     if (grown != 0u) total = grassSetup();
