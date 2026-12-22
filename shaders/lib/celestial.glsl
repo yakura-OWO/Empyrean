@@ -47,9 +47,10 @@ vec3 nightSky(vec3 d) {
 }
 vec3 sunDisc(vec3 d, vec3 s, vec3 tint) {
     float a = acos(clamp(dot(d, s), -1.0, 1.0)) / 0.021;
-    if (a > 1.0) return vec3(0.0);
+    vec3 c = tint * (0.60 * exp(-0.70 * max(a - 1.0, 0.0)) + 0.10 / (1.0 + 0.020 * a * a));         // the haze around it shines, most of all right at its edge
+    if (a > 1.0) return c;
     float mu = sqrt(1.0 - a * a);
-    return tint * 42.0 * pow(vec3(mu), vec3(0.35, 0.45, 0.6)) * smoothstep(1.0, 0.93, a);
+    return c + tint * 42.0 * pow(vec3(mu), vec3(0.35, 0.45, 0.6)) * smoothstep(1.0, 0.85, a);
 }
 // returns colour + coverage (hides stars behind the dark limb)
 vec4 moonDisc(vec3 d, vec3 m) {

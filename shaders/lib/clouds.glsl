@@ -31,10 +31,12 @@ float cloudDensity(vec3 p, bool detail) {
     float d = remap(shape * profile, 1.0 - cov * 0.84, 1.0, 0.0, 1.0);
     if (d <= 0.0) return 0.0;
     if (detail) {
-        float e = textureLod(cloudNoise, (q + cloudWind() * 0.4) / 230.0, 0.0).g * 0.62
-                + textureLod(cloudNoise, q / 71.0, 0.0).g * 0.38;
-        e = mix(e, 1.0 - e, sat(h * 4.0));
-        d = remap(d, e * 0.68, 1.0, 0.0, 1.0);
+        float e = textureLod(cloudNoise, (q + cloudWind() * 0.4) / 230.0, 0.0).g * 0.42
+                + textureLod(cloudNoise, q / 71.0, 0.0).g * 0.33 + textureLod(cloudNoise, q / 26.0, 0.0).g * 0.25;
+        e = sat(0.5 + (mix(e, 1.0 - e, sat(h * 4.0)) - 0.5) * 2.0);
+        float thin = 1.0 - smoothstep(0.05, 0.45, cov);         // small clouds are about to dissolve: frayed and see-through instead of round and solid
+        d += (textureLod(cloudNoise, q / 260.0, 0.0).r - 0.62) * 1.2 * thin;
+        d = remap(d, e * (0.72 + 0.2 * thin), 1.0, 0.0, 1.0) * (1.0 - 0.7 * thin);
     }
     return sat(d * 4.2) * mix(0.6, 1.3, h);
 }
@@ -109,9 +111,9 @@ vec4 cirrus(vec3 ro, vec3 rd, vec3 ld, vec3 lcol, vec3 amb) {
     float t = (3200.0 - ro.y) / rd.y;
     vec2 p = (ro.xz + rd.xz * t + cloudWind().xz * 3.0) / 14000.0;
     vec2 warp = vec2(textureLod(noisetex, p * 0.7, 0.0).r, textureLod(noisetex, p * 0.7 + 0.37, 0.0).a) - 0.5;
-    p = rot(0.6) * p + warp * 0.07;
+    p = rot(0.6) * p + warp * 0.03;
     float a = textureLod(noisetex, p * vec2(0.45, 1.9), 0.0).r;
-    float b = textureLod(noisetex, p * vec2(1.3, 6.3) + warp * 0.12, 0.0).a * 0.6 + textureLod(noisetex, p * vec2(3.1, 17.0) + warp * 0.2, 0.0).r * 0.4;
+    float b = textureLod(noisetex, p * vec2(1.3, 7.3) + warp * 0.05, 0.0).a * 0.6 + textureLod(noisetex, p * vec2(2.3, 23.0) + warp * 0.08, 0.0).r * 0.4;
     float m = textureLod(noisetex, p * 0.35 + 0.11, 0.0).a;
     float d = sat((a * 0.55 + b * 0.45) * 1.6 - 0.82 + (m - 0.5) * 0.9);
     d *= d * smoothstep(0.02, 0.22, rd.y) * (1.0 - rainStrength);
