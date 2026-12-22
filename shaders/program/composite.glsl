@@ -56,6 +56,11 @@ void main() {
 #else
     vec3 amb = toLinear(fogColor);
 #endif
+    // on the shadow map and in the voxel grid the ray is a straight line too
+    vec3 sc0 = shadowClip(o), scd = mat3(shadowProjection) * (mat3(shadowModelView) * rd);
+#ifdef COLORED_LIGHT
+    vec3 vx0 = sceneToVoxel(o);
+#endif
 #ifdef DIM_OW
     // Where the water ends above us: every block of it takes one level of sky light. Without any of that, the height of the sea has to do
     float surfaceY = cameraPosition.y + (1.0 - eyeSky) * 15.0; surfaceY = mix(max(surfaceY, 62.9), surfaceY, smoothstep(0.0, 0.15, eyeSky));
@@ -84,10 +89,10 @@ void main() {
         float n = textureLod(cloudNoise, (wp + vec3(frameTimeCounter * 0.9, 0.0, 0.0)) / 130.0, 0.0).r;
         float dens = 0.011 * smoothstep(0.35, 0.8, n) * exp(-sq((wp.y - 52.0) / 26.0)) * FOG_DENSITY + 0.0004;
         sig = vec3(dens);
-        S = (lc * phase * (t < shadowDistance ? shadowHard(p) : vec3(1.0)) + amb) * dens;
+        S = (lc * phase * (t < shadowDistance ? shadowHardClip(sc0 + scd * t) : vec3(1.0)) + amb) * dens;
 #else
         if (water) {
-            vec3 sh = t < shadowDistance ? shadowHard(p) : vec3(eyeSky);
+            vec3 sh = t < shadowDistance ? shadowHardClip(sc0 + scd * t) : vec3(eyeSky);
             float depthBelow = max(surfaceY - wp.y, 0.0);
             sig = waterExt;
             S = waterScatter * (lc * sh * phase * 2.6 * exp(-waterExt * depthBelow * 0.8) + amb * 1.5 * exp(-waterExt * depthBelow * 0.9));      // bright under the surface, deep blue below
@@ -96,7 +101,7 @@ void main() {
             float n = textureLod(cloudNoise, (wp + cloudWind() * 0.15) / vec3(210.0, 90.0, 210.0), 0.0).r;
             float dens = baseD * (exp(-max(h, 0.0) / 38.0) * (0.5 + 1.8 * smoothstep(0.3, 0.75, n)) + 0.22 * exp(-max(h, 0.0) / 220.0));
             vec3 ray0 = vec3(0.6, 1.4, 3.3) * 5.5e-5 * FOG_DENSITY;      // blue aerial perspective
-            vec3 sh = shadowFade(p) < 1.0 ? mix(shadowHard(p), vec3(1.0), shadowFade(p)) : vec3(1.0);
+            float far1 = shadowFade(p); vec3 sh = far1 < 1.0 ? mix(shadowHardClip(sc0 + scd * t), vec3(1.0), far1) : vec3(1.0);
             if (i % 3 == 0 && i < VL_STEPS) cs = cloudShadow(wp, ld);
             sh *= cs;
             sig = dens + ray0;
@@ -105,7 +110,7 @@ void main() {
 #endif
 #ifdef COLORED_LIGHT
         if (LIGHT_GLOW > 0.0) {
-            vec3 v = sceneToVoxel(p);
+            vec3 v = vx0 + rd * t;
             if (inVoxel(v)) {
                 vec3 f = sampleFlood(v);
                 #ifdef DIM_NETHER

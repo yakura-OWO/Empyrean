@@ -23,17 +23,20 @@ vec3 shadowTint(vec2 uv, float depthBlocks) {
     uint d = texelFetch(glassSampler, ivec2(uv * float(min(shadowMapResolution, 2048))), 0).r;     // all panes on the way
     return d != 0u ? exp2(-vec3(d & 1023u, (d >> 10) & 1023u, d >> 20) / 32.0) : c.rgb * c.rgb;
 }
-vec3 shadowHard(vec3 scenePos) {    // one tap, used by fog and forward passes
-    vec3 uv = shadowUV(shadowClip(scenePos));
+vec3 shadowHardClip(vec3 c) {       // one tap, used by fog and forward passes
+    vec3 uv = shadowUV(c);
     if (any(greaterThan(abs(uv - 0.5), vec3(0.5)))) return vec3(1.0);
-    float b = 0.00015;
-    float s1 = step(uv.z - b, textureLod(shadowtex1, uv.xy, 0.0).r);
+    float z = uv.z - 0.00015;
 #ifdef COLORED_SHADOWS
-    float z0 = textureLod(shadowtex0, uv.xy, 0.0).r;
-    if (s1 > 0.5 && uv.z - b > z0) return shadowTint(uv.xy, (uv.z - z0) * shadowZBlocks());
+    float z0 = textureLod(shadowtex0, uv.xy, 0.0).r;            // water and glass included: what is lit here needs no second look
+    if (z <= z0) return vec3(1.0);
+    if (z > textureLod(shadowtex1, uv.xy, 0.0).r) return vec3(0.0);
+    return shadowTint(uv.xy, (uv.z - z0) * shadowZBlocks());
+#else
+    return vec3(step(z, textureLod(shadowtex1, uv.xy, 0.0).r));
 #endif
-    return vec3(s1);
 }
+vec3 shadowHard(vec3 scenePos) { return shadowHardClip(shadowClip(scenePos)); }
 // PCSS. out sssDepth = average occluder thickness in blocks (for translucency)
 vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, vec2 noise, out float sssDepth) {
     float dist = length(scenePos);
@@ -64,6 +67,7 @@ vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, vec2 noise, out float sssDepth
         if (zRef - bias > z) { bsum += d; bcnt += 1.0; }
     }
     sssDepth = ssum / float(BN);
+    if (ndl <= 0.0) return vec3(0.0);        // facing away: only the depth was of interest
     if (bcnt < 0.5) return vec3(1.0);
     float pen = clamp(bsum / bcnt * 0.024 * SHADOW_SOFTNESS * (1.0 + rainStrength * 3.0), max(texel * 1.6, 0.03), search);
 
@@ -75,13 +79,12 @@ vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, vec2 noise, out float sssDepth
         vec2 o = vec2(cos(a), sin(a)) * r * pen * u2c;
         vec2 uv = (c.xy + o) / shadowDistort(c.xy + o) * 0.5 + 0.5;
         float z = zRef - bias - r * pen * 0.35 / zb;
-        float s1 = step(z, textureLod(shadowtex1, uv, 0.0).r);
-        vec3 s = vec3(s1);
 #ifdef COLORED_SHADOWS
         float z0 = textureLod(shadowtex0, uv, 0.0).r;
-        if (s1 > 0.5 && z > z0) s = shadowTint(uv, (z - z0) * zb);
+        if (z <= z0) sum += 1.0; else if (z <= textureLod(shadowtex1, uv, 0.0).r) sum += shadowTint(uv, (z - z0) * zb);
+#else
+        sum += step(z, textureLod(shadowtex1, uv, 0.0).r);
 #endif
-        sum += s;
     }
     return sum / float(taps);
 }
