@@ -42,14 +42,23 @@ int blockId(int m) {
 void main() {
     CUT_OUTSIDE
     if (length(scenePos.xz) < far * 0.6) discard;       // vanilla chunks cover this
-    vec3 N = normalize(nrm), c = tint.rgb;
+    vec3 N = normalize(nrm), c = tint.rgb; bool plain = true;
+#ifdef DISTANT_HORIZONS_TEXTURES
+    // Iris 1.12 hands on the sprites of Distant Horizons: each texel relative to the average colour, half grey is no change. This also cuts out plants
+    if (dh_hasTexture()) { vec4 s = dh_sampleTexture(); c = mix(c, sat(c * s.rgb * 2.0), s.a); plain = false; }
+#endif
     if (mat == DH_BLOCK_LEAVES || mat == DH_BLOCK_GRASS) c = seasonPlant(c, mat == DH_BLOCK_LEAVES ? ID_LEAVES : ID_GRASS, sat(textureLod(noisetex, floor(scenePos.xz + cameraPosition.xz) / 41.0, 0.0).r * 1.5 - 0.25));
+    if (mat == DH_BLOCK_GRASS && N.y > 0.5) {           // the drier patches of the lawn go on, see naturalMaterial
+        vec2 q = (scenePos.xz + fract(cameraPosition.xz) + mod(floor(cameraPosition.xz), 128.0)) * 10.0 / 128.0; float far1 = smoothstep(2.0, 8.0, length(fwidth(scenePos)));
+        vec3 l = toLinear(c); l = mix(vec3(luma(l)), l, 0.80) * vec3(0.99, 0.87, 0.88);
+        c = toSrgb(l * mix(vec3(0.90, 1.0, 0.86), vec3(1.42, 1.04, 0.70), smoothstep(0.36, 0.78, mix(textureLod(noisetex, q, 0.0).r, 0.5, far1) * 0.7 + 0.15)));
+    }
     if (N.y > 0.5 && (mat == DH_BLOCK_LEAVES || mat == DH_BLOCK_GRASS || mat == DH_BLOCK_DIRT || mat == DH_BLOCK_STONE || mat == DH_BLOCK_SAND)) c = mix(c, vec3(0.91, 0.93, 0.96), snowAmount() * (mat == DH_BLOCK_LEAVES ? 0.55 : 0.97));
-    // LODs are flat coloured: bring back texel and block sized variation while it is larger than a pixel
+    // LODs without a sprite are flat coloured: bring back texel and block sized variation while it is larger than a pixel
     vec3 wp = scenePos + cameraPosition - N * 0.02;
     float px = length(fwidth(wp));
     float g = (hash33(floor(wp * 4.0)).x - 0.5) * smoothstep(0.35, 0.10, px) + (hash33(floor(wp)).y - 0.5) * smoothstep(1.4, 0.4, px);
-    c = sat(c * (1.0 + g * (mat == DH_BLOCK_LEAVES ? 0.34 : 0.16)));
+    if (plain) c = sat(c * (1.0 + g * (mat == DH_BLOCK_LEAVES ? 0.34 : 0.16)));
 
     float smoothness = 0.10, f0 = 0.028, emission = 0.0, sss = 0.0;
     int id = blockId(mat);
