@@ -96,7 +96,7 @@ void main() {
     vec3 view = (gl_ModelViewMatrix * gl_Vertex).xyz;
     nrm = mat3(gbufferModelViewInverse) * normalize(gl_NormalMatrix * gl_Normal);
 #ifdef HAS_TANGENT
-    tangent = vec4(mat3(gbufferModelViewInverse) * normalize(gl_NormalMatrix * at_tangent.xyz), at_tangent.w);
+    tangent = vec4(mat3(gbufferModelViewInverse) * normalize(gl_NormalMatrix * at_tangent.xyz + 1e-9), at_tangent.w);
 #endif
     scenePos = viewToScene(view);
 #ifdef GB_TERRAIN
