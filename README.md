@@ -10,9 +10,9 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 
 ## Requirements
 
-- Iris 1.7 or newer (OptiFine is not supported)
-- A graphics card with OpenGL 4.3 on Windows or Linux (macOS stops at 4.1 and cannot run it)
-- Works with Distant Horizons for far terrain (optional, a vanilla render distance of 10 to 16 is recommended); Voxy is not supported
+- Iris 1.7 or newer (OptiFine is not supported). Every program is checked with the shader translator of Iris 1.12.5 for Minecraft 26.4.1, for Vulkan and for OpenGL
+- A graphics card with OpenGL 4.3 or Vulkan on Windows or Linux (macOS stops at 4.1 and cannot run it)
+- Works with Distant Horizons for far terrain (optional, a vanilla render distance of 10 to 16 is recommended). Its block textures are used where Iris passes them on; Voxy is not supported
 
 ## Installation
 
@@ -52,6 +52,7 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 - **Ores**: minerals stand out of the rock and glow faintly in the dark; gems are translucent. Coloured outlines that redstone or x-ray style resource packs draw around ores are kept as a raised frame
 - **Crystals on ores**: crystals grow out of diamond and emerald ore exactly where the texture shows the mineral
 - **Campfires, dripstone**: campfires become leaning logs in a ring of stones with real flames, pointed dripstone becomes round stone
+- **Blocks of Minecraft 26**: sulfur, cinnabar and bricks of ice have their own materials, icicles and sulfur spikes are round, ice crystals grow as clear prisms, cracks show in brittle ice
 - **Metal, gems, ice and glass**: reflect the blocks around them, even off screen; you can see through diamond, emerald, amethyst and ice
 - **Armour and weapons**: keep their textures and gain reflections
 - LabPBR resource packs are supported, puddles form in the rain
@@ -63,7 +64,7 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 ### Light and sky
 - Soft shadows, coloured shadows of stained glass, light through plants, screen-space global illumination, coloured block light that spreads
 - Atmospheric scattering, volumetric clouds and cirrus, moon phases, Milky Way, aurora, rainbows
-- Fireworks burst into long streaks from their centre
+- **Fireworks**: more than twice as large, and every kind becomes a shell of a real display: chrysanthemum with a coloured core (small ball), golden willow (large ball), double star, creeper with a golden waterfall, crossette (burst), long glittering tails (trail) and strobes (twinkle)
 - Volumetric fog and pulsing lava in the Nether; a black hole with gravitational lensing and nebulae in the End
 
 ![Sunset, aurora, rainbow, moonlight, the Nether and the black hole in the End](docs/sky.jpg)
@@ -73,10 +74,11 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 
 ## Performance
 
-The settings menu is available in English and Traditional Chinese, with five presets: Low, Medium, High, Ultra and Cinema. If it runs slowly, try these first:
+The settings menu is available in English and Traditional Chinese, with six presets: Turbo, Low, Medium, High, Ultra and Cinema. Turbo keeps all effects of High, with thinner grass, and calculates the picture at half the width and height. If it runs slowly, try these first:
 
 | Setting | Notes |
 |---|---|
+| Camera → Internal Resolution | Calculates the picture smaller and puts it together at full size over several frames. Helps everywhere; fine detail gets softer |
 | Grass and Leaves → Lush Grass | The most expensive one. Shorten its distance, lower its density or turn it off (off in Low, less dense in Medium) |
 | Grass and Leaves → Lush Leaves | Costs time when you stand close to or inside a tree. Shorten its distance or turn it off |
 | Surfaces → Deep Relief | Only costs much when you stand close to brick walls or stone |
@@ -88,7 +90,7 @@ GPU time measured in the offline previewer on an RTX 4070 at 1440p: about 7.8 ms
 
 ```
 python tools/generate.py                        # regenerate the per-dimension stubs and noise textures
-python tools/ids.py                             # regenerate block.properties / item.properties
+python tools/ids.py                             # regenerate block, item and particle.properties
 python tools/preview/render.py --check          # compile every program
 python tools/preview/render.py --matrix         # compile with every option toggled
 python tools/preview/render.py noon night       # render scenes offline to build/preview
@@ -100,11 +102,12 @@ Needs Python 3, numpy and Pillow. The previewer runs on Windows only and uses a 
 
 ### Test map
 
-`tools/testmap.py` writes `build/EmpyreanTest.zip`, a data pack for Minecraft 1.21.4 that builds a test map inside the game: walls of every material, stairs and slabs, lawns, pools, coloured glass, a dark cave with ores and lights, redstone, armour and tools. Best used in a new creative superflat world.
+`tools/testmap.py` writes `build/EmpyreanTest.zip`, a data pack for Minecraft 26.4 that builds a test map inside the game: walls of every material, stairs and slabs, lawns, pools, coloured glass, a dark cave with ores and lights, redstone, armour and tools, the blocks of Minecraft 26. Best used in a new creative superflat world.
 
 1. Put the zip into the `datapacks` folder of the world and run `/reload`.
-2. Run `/function empyrean:start` and click the button. **It replaces everything within 112 blocks east and 150 blocks south of you and cannot be undone.**
+2. Run `/function empyrean:start` and click the button. **It replaces everything within 112 blocks east and 178 blocks south of you and cannot be undone.**
 3. `/function empyrean:tour` shows a menu that takes you to each part, `/function empyrean:clear` removes the map.
+4. `/function empyrean:fireworks` sets off every kind of firework one after the other in front of you, also without the map. `/function empyrean:fireworks_stop` ends it.
 
 ## Credits
 
