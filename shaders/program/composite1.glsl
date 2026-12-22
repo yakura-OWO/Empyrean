@@ -1,4 +1,4 @@
-// Water volume, refraction, screen-space reflections, fog resolve
+// Water volume, refraction, mirrors (traced in reflections.glsl), fog resolve
 #include "/lib/common.glsl"
 #include "/lib/blocks.glsl"
 #ifdef VSH
@@ -6,7 +6,7 @@
 #endif
 #ifdef FSH
 in vec2 texcoord;
-uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex8, colortex10, colortex12, colortex13, colortex14;
+uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex10, colortex12, colortex13, colortex14, traceSampler;
 #include "/lib/depth.glsl"
 #include "/lib/clouds.glsl"
 #include "/lib/skymap.glsl"
@@ -14,155 +14,14 @@ uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex8, colorte
 #include "/lib/shadow.glsl"
 #include "/lib/voxel.glsl"
 #include "/lib/lighting.glsl"
+#include "/lib/mirror.glsl"
 #if defined REFLECTIONS && defined VOXEL_REFLECTIONS && defined COLORED_LIGHT
 #define TRACE_VOXELS
 #include "/lib/voxeltrace.glsl"
 #endif
-const bool colortex0MipmapEnabled = true;
 /* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 outCol;
 
-// Marches the half-resolution view depth and only refines plausible hits against the full-resolution buffer.
-// s.z holds 1 / view depth: linear on screen and valid under both the vanilla and the LOD projection.
-bool traceSSR(vec3 view, vec3 dir, vec3 n, float dither, out vec3 hit) {
-    float reach = max(far * 1.5, viewFar), maxLen = dir.z > 0.0 ? min((-near * 1.5 - view.z) / dir.z, reach) : reach;
-    vec3 e = view + dir * max(maxLen, 0.01);
-    vec3 a = vec3(viewToScreen(view).xy, -1.0 / view.z), dl = vec3(viewToScreen(e).xy, -1.0 / e.z) - a;
-    vec2 lim = (step(0.0, dl.xy) - a.xy) / (dl.xy + vec2(equal(dl.xy, vec2(0.0))) * 1e-6), hs = floor(viewSize * 0.5);
-    dl *= min(1.0, min(abs(lim.x), abs(lim.y)));
-    float pt = 0.0, pr = -view.z;
-    // plane of the reflecting surface for (screen xy, 1) * view depth
-    vec2 f = vec2(gbufferProjection[0][0], gbufferProjection[1][1]);
-    vec4 pl = vec4(n.xy * 2.0 / f, -n.z - dot(n.xy, 1.0 / f), dot(view, n) + 0.02 - view.z * 0.002);
-    for (int i = 0; i < SSR_STEPS; i++) {
-        float x = (float(i) + dither + 0.15) / float(SSR_STEPS);
-        float t = x * mix(x, 1.0, 0.25);
-        if (t > 1.0) break;
-        vec3 s = a + dl * t;
-        float sc = texelFetch(colortex8, ivec2(min(s.xy * hs, hs - 1.0)), 0).x, ray = 1.0 / s.z;
-        // negative: hand. The ray must have crossed the surface during this step, not long before
-        // and anything in the plane of the mirror is the mirror itself, seen at a grazing angle
-        if (sc > 0.0 && ray * 0.9998 > sc && min(pr, ray) < sc * 1.05 + 0.5 && dot(pl.xyz, vec3(s.xy, 1.0)) * sc > pl.w) {
-            float lo = pt, hi = t;
-            for (int k = 0; k < 10; k++) {
-                float m = 0.5 * (lo + hi);
-                vec3 q = a + dl * m;
-                if (1.0 / q.z > linDepth(depth1(q.xy))) hi = m; else lo = m;
-            }
-            hit = a + dl * hi;
-            float hd = depth1(hit.xy);
-            ray = 1.0 / hit.z; sc = linDepth(hd);
-            hit.z = hd;
-            // Near the camera the voxel grid can take over, so only exact hits count: a loose test smears silhouettes
-            if (abs(ray - sc) < (ray < 48.0 ? 0.04 + ray * 0.006 : ray * 0.03) && hd > 0.56 && hd < SKY_D) return true;
-            ray = 1.0 / s.z;
-        }
-        pt = t; pr = ray;
-    }
-    return false;
-}
-vec3 skyReflect(vec3 d) {
-#ifdef DIM_OW
-    vec3 sky = skyCloudy(vec3(d.x, max(d.y, 0.005), d.z));
-    // rays that leave the screen downwards see lit terrain, not more sky
-    if (d.y > 0.014) return sky;
-    vec4 g = texelFetch(colortex4, ivec2(8, 1027), 0);
-    vec3 ground = g.rgb * (skyData(0) * sat(lightDirW.y) * 0.55 + skyData(4) * 0.8) / PI;
-    if (g.a > 0.01) ground = mix(ground, skyCloudy(vec3(d.x, max(-d.y, 0.005), d.z)), g.a);
-    return mix(ground, sky, smoothstep(-0.10, 0.015, d.y));
-#else
-    return skyCloudy(d);
-#endif
-}
-// the sky that is visible on screen is sharper than the sky map
-vec3 skySharp(vec3 d, float rough) {
-#ifndef DIM_NETHER
-    vec3 v = mat3(gbufferModelView) * d;
-    if (v.z < -0.05 && rough < 0.04) {
-        vec2 p = vec2(gbufferProjection[0][0], gbufferProjection[1][1]) * v.xy / -v.z * 0.5 + 0.5 + taaJitter(frameCounter);
-        vec2 e = smoothstep(0.0, 0.12, p) * smoothstep(1.0, 0.88, p);
-        float w = e.x * e.y * smoothstep(0.04, 0.01, rough);
-        if (w > 0.0 && depth1(p) >= SKY_D) {
-            vec3 c = min(sanitize(textureLod(colortex0, p, 0.0).rgb), vec3(30.0));
-            return w > 0.99 ? c : mix(skyReflect(d), c, w);
-        }
-    }
-#endif
-    return skyReflect(d);
-}
-// what a mirror seen in a mirror shows
-vec3 secondBounce(vec3 d, vec3 n, float skyVis) { return skyReflect(reflect(d, n)) * skyVis + minAmbient() * 0.35; }
-vec3 hitReflection(vec2 uv, vec3 dir, vec3 ss) {     // on-screen colours were lit before reflections were added
-    ivec2 p = ivec2(uv * viewSize);
-    vec4 A = texelFetch(colortex1, p, 0), B = texelFetch(colortex2, p, 0), W = texelFetch(colortex3, p, 0);
-    vec2 b0 = unpack8(B.z), a0 = unpack8(A.x);
-    vec3 n = octDecode(unpack8(B.w));
-    float sv = smoothstep(0.35, 0.92, unpack8(A.z).y);
-#ifndef DIM_OW
-    sv = 1.0;
-#endif
-    if (b0.y > 0.898) ss += toLinear(vec3(a0, unpack8(A.y).x)) * secondBounce(dir, n, sv) * smoothstep(0.42, 0.62, b0.x);
-    else if (floor(b0.y * 255.0 + 0.5) == 77.0) ss = mix(ss, secondBounce(dir, n, sv), iceMirror(abs(dot(dir, n))));
-    if (W.a > 0.5 && isEyeInWater == 0) {
-        float dw = texelFetch(colortex14, p, 0).r;
-        if (abs(dw) < depth1(p)) {
-            n = octDecode(W.xy); float c = abs(dot(dir, n));
-            ss = mix(ss, secondBounce(dir, n, sv), dw < 0.0 ? clearIceMirror(c) : 0.02 + 0.98 * pow5(1.0 - c));
-        }
-    }
-    return ss;
-}
-// water: ripples smaller than a pixel spread the reflected sky over a small cone. Close by there are none left out:
-// a wide cone turned the clouds into fog lying on the water
-vec3 skySoft(vec3 d, float dither, float dist) {
-    float wide = mix(0.012, 0.13, smoothstep(6.0, 70.0, dist));
-    vec3 t = normalize(cross(d, vec3(0.31, 0.17, 0.93))), b = cross(d, t), c = vec3(0.0);
-    for (int i = 0; i < 6; i++) {
-        float r = sqrt((float(i) + 0.5) / 6.0) * wide, a = (float(i) + dither) * 2.3999632;
-        c += skyReflect(normalize(d + (t * cos(a) + b * sin(a)) * r));
-    }
-    return c / 6.0;
-}
-vec3 reflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither, float rough, float weight, bool soft) {
-    vec3 hit, ss = vec3(0.0);
-    float conf = 0.0;
-#ifdef REFLECTIONS
-    if (traceSSR(view, normalize(mat3(gbufferModelView) * dir), mat3(gbufferModelView) * gN, dither, hit)) {
-        vec2 e = smoothstep(0.0, 0.10, hit.xy) * smoothstep(1.0, 0.90, hit.xy);
-        conf = e.x * e.y;
-        // pre-blurred lookup: cone footprint instead of per-pixel noise
-        float zh = linDepth(depth1(hit.xy));
-        float cone = rough * 1.3 * distance(screenToView(hit), view) / max(zh, 0.1) * gbufferProjection[1][1] * 0.5 * viewHeight;
-        ss = sanitize(textureLod(colortex0, hit.xy, clamp(log2(max(cone, 1.0)), 0.0, 5.0)).rgb);
-        ss = hitReflection(hit.xy, dir, ss);
-        if (conf > 0.99) return ss;
-    }
-#endif
-    float skyVis = 1.0;
-#ifdef DIM_OW
-    skyVis = smoothstep(0.35, 0.92, lm.y);
-#endif
-    vec3 fb = (soft ? skySoft(dir, dither, -view.z) : skySharp(dir, rough)) * skyVis;
-    if (skyVis < 1.0) fb += (minAmbient() + blockLightHue(scene, gN) * blockCurve(lm.x) * 0.5) * 0.35 * (1.0 - skyVis);
-#ifdef TRACE_VOXELS
-    vec3 vh, vn; vec4 va; int id;
-    if (inVoxel(sceneToVoxel(scene)) && traceVoxels(scene + gN * 0.02, dir, rough, int(mix(12.0, 48.0, sat(weight * 8.0)) * (1.0 - 0.5 * sat(-view.z / 64.0))), vh, vn, va, id)) {
-        if (id == ID_WATER) fb = mix(waterScatter / waterExt * (skyData(0) * 0.05 + skyData(4) * 0.3), skyReflect(reflect(dir, vn)), 0.02 + 0.98 * pow5(1.0 - sat(dot(-dir, vn)))) * skyVis;
-        else {
-            bool metal = id == VX_METAL || id == VX_GOLD || id == VX_METAL_TEX;
-            float nv = abs(dot(dir, vn));
-            vec3 F = metal ? va.rgb : vec3(id == ID_ICE ? iceMirror(nv) : isVxGem(id) ? 0.18 + 0.82 * pow5(1.0 - nv) : 0.0);
-            fb = shadeVoxelHit(vh, vn, va.rgb, id, skyCurve(lm.y)) * (metal ? vec3(METAL_DIFFUSE) : 1.0 - F);
-            if (F.r > 0.0) fb += F * secondBounce(dir, vn, skyVis);
-        }
-    }
-#endif
-    if (isEyeInWater == 1) {        // the underside of the surface mirrors the water: pale towards the horizon and the sun, dark below
-        vec3 lit = waterScatter * (skyData(4) / PI + skyData(0) * 0.06) * skyVis;
-        fb = lit * mix(5.0, 34.0, smoothstep(-0.75, 0.05, dir.y)) + waterScatter * skyData(0) * skyVis * 2.4 * pow4(sat(dot(vec3(dir.x, abs(dir.y), dir.z), lightDirW)));
-    }
-    return mix(fb, ss, conf);
-}
 vec4 upsampleFog(float ld) {
     vec2 hs = floor(viewSize * 0.5), q = texcoord * hs - 0.5, f = fract(q);
     ivec2 b = ivec2(floor(q));
@@ -176,19 +35,32 @@ vec4 upsampleFog(float ld) {
     }
     return s / ws;
 }
-// The full trace is expensive and divergent, so every pixel queues at most one and runs it at a single call site.
-vec3 rqView = vec3(0.0), rqScene = vec3(0.0), rqN = vec3(0.0), rqDir = vec3(0.0), rqWeight = vec3(0.0);
-vec2 rqLm = vec2(0.0);
-float rqDither = 0.0, rqRough = 0.0;
-bool rqSoft = false;
-void queueReflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither, float rough, vec3 weight) {
-    rqView = view; rqScene = scene; rqN = gN; rqDir = dir; rqLm = lm; rqDither = dither; rqRough = rough; rqWeight = weight; rqSoft = false;
-}
 vec3 cheapReflection(vec3 dir, vec2 lm) {       // surfaces behind a pane
 #ifdef DIM_OW
     return skyReflect(dir) * smoothstep(0.35, 0.92, lm.y);
 #else
     return skyReflect(dir);
+#endif
+}
+// the trace that belongs to this pixel, or to the one beside it
+vec4 traceAt(ivec2 px) {
+#ifdef FAST_REFLECTIONS
+    px.x >>= 1;
+#endif
+    return texelFetch(traceSampler, px, 0);
+}
+// the traced mirror at this pixel. Where another one had its turn: the mean of the four around it, above all of those at the same distance
+vec3 traced(ivec2 px, float dist, vec3 dir, vec2 lm) {
+#ifdef FAST_REFLECTIONS
+    if (((px.x + px.y + frameCounter) & 1) == 0) { vec4 c = texelFetch(traceSampler, ivec2(px.x >> 1, px.y), 0); if (c.a * dist > 0.0) return c.rgb; }
+    vec4 s = vec4(0.0); ivec2 mx = ivec2(viewSize) - 1;
+    for (int i = 0; i < 4; i++) {
+        ivec2 q = clamp(px + ivec2[4](ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1))[i], ivec2(0), mx); vec4 c = texelFetch(traceSampler, ivec2(q.x >> 1, q.y), 0);
+        if (c.a * dist > 0.0) s += vec4(c.rgb, 1.0) / (0.004 + abs(c.a / dist - 1.0));
+    }
+    return s.a > 0.0 ? s.rgb / s.a : cheapReflection(dir, lm);
+#else
+    vec4 c = texelFetch(traceSampler, px, 0); return c.a * dist > 0.0 ? c.rgb : cheapReflection(dir, lm);
 #endif
 }
 #ifdef TRACE_VOXELS
@@ -207,7 +79,7 @@ void main() {
     vec3 s0 = viewToScene(v0), rd = normalize(viewDirToScene(v0)), V = -rd;
     vec3 col = texelFetch(colortex0, px, 0).rgb;
     float dith = ditherT(gl_FragCoord.xy + 31.0);
-    uint rs = seed(uvec2(px) + 77u);
+    vec3 rqDir = vec3(0.0), rqWeight = vec3(0.0); vec2 rqLm = vec2(0.0); float rqDist = 1.0;          // the mirror, and how much of it is seen
 
     vec4 W = texelFetch(colortex3, px, 0);
     vec4 G = texelFetch(colortex12, px, 0), tintL = texelFetch(colortex13, px, 0);
@@ -252,7 +124,7 @@ void main() {
         vec3 sh = shadowHard(s0 + N * 0.06) * cloudShadow(s0 + cameraPosition, lightDirW);
         sh = mix(sh, vec3(smoothstep(0.80, 0.96, lm.y)), shadowFade(s0));
         col += min(skyData(0) * sh * specGGX(N, V, lightDirW, vec3(0.04), 0.006), vec3(260.0));
-        queueReflection(v0 + mat3(gbufferModelView) * N * 0.02, s0, N, reflect(rd, N), lm, dith, 0.0, vec3(f));
+        rqDir = reflect(rd, N); rqLm = lm; rqWeight = vec3(f); rqDist = -v0.z;
     } else if (isWater) {
         v0 = screenToView(vec3(texcoord, dw)); s0 = viewToScene(v0);
         vec3 N = octDecode(W.xy);
@@ -340,20 +212,13 @@ void main() {
 #endif
         }
         // reflection + fresnel (total internal reflection from below)
-        float nv = max(dot(N, V), 0.0), F;
-        if (under) {
-            float s2 = 1.333 * 1.333 * (1.0 - nv * nv);
-            F = s2 >= 1.0 ? 1.0 : 0.02 + 0.98 * pow5(1.0 - sqrt(1.0 - s2));
-        } else F = (0.02 + 0.98 * pow5(1.0 - nv)) * (1.0 - 0.75 * falls);
-        vec3 R = reflect(-V, N);
-        if (!under && abs(N.y) > 0.5) R.y = abs(R.y);
-        R = normalize(R);
+        float F = waterFresnel(max(dot(N, V), 0.0), under) * (1.0 - 0.75 * falls);
         col *= 1.0 - F;
         if (under) {        // daylight gathered by the waves overhead
             vec3 rt = refract(rd, N, 1.333);
             if (dot(rt, rt) > 0.5) { float g = sat(dot(rt, L)); col += lc * sh * vec3(0.55, 0.90, 1.0) * (0.10 * pow4(g) + 1.6 * pow(g, 90.0)) * (1.0 - F); }
         }
-        queueReflection(v0, s0, vec3(0.0, sign(N.y), 0.0), R, lm, dith, 0.032, vec3(F));     rqSoft = true;
+        rqDir = waterMirror(V, N); rqLm = lm; rqWeight = vec3(F); rqDist = dist;
         if (!under) col += min(lc * sh * specGGX(N, V, L, vec3(0.02), 0.006 + sat(dist / 300.0) * 0.02), vec3(260.0));
     } else if (d1 < SKY_D && (d0 == d1 || isGlass)) {
         v0 = screenToView(vec3(texcoord, d1)); s0 = viewToScene(v0);
@@ -366,23 +231,12 @@ void main() {
             vec2 a0 = unpack8(A.x), a1 = unpack8(A.y);
             vec3 F0 = mix(vec3(max(b0.y, 0.02)), toLinear(vec3(a0, a1.x)), metal);
             float a = max(sq(1.0 - b0.x), 0.001);
-            vec3 H = N;
-            if (a > 0.004) {
-                float u = rnd(rs) * 0.22 * smoothstep(0.025, 0.09, a), ph = TAU * rnd(rs);
-                float ct = sqrt((1.0 - u) / (1.0 + (a * a - 1.0) * u)), st = sqrt(max(1.0 - ct * ct, 0.0));
-                H = normalize(basis(N) * vec3(st * cos(ph), st * sin(ph), ct));
-            }
-            vec3 R = reflect(-V, H);
-            if (dot(R, gN) < 0.02) R = normalize(R + gN * (0.04 - dot(R, gN)));
             float nv = max(dot(N, V), 0.0);
             // relief that leans away would count as seen edge-on and light up as white lines; it is mostly hidden in reality
             if (metal < 0.5) nv = max(nv, dot(gN, V));
-            vec3 f = envBRDF(F0, a, nv) * REFLECTION_STRENGTH;
-            if (floor(b0.y * 255.0 + 0.5) == 77.0) f = vec3(mix(0.50, 0.98, sq(1.0 - nv)) * REFLECTION_STRENGTH);
-            f = min(f, vec3(1.0)) * cut * (1.0 - metal * METAL_DIFFUSE * 0.7);
+            vec3 f = solidMirror(b0, metal, F0, a, nv) * cut;
             col *= 1.0 - f * (1.0 - metal);          // reflected light replaces, not adds
-            float ao = unpack8(A.w).y;
-            queueReflection(v0 + mat3(gbufferModelView) * gN * 0.02, s0, gN, R, unpack8(A.z), dith, a, f * ao);
+            rqDir = reflect(-V, N); rqLm = unpack8(A.z); rqWeight = f * unpack8(A.w).y; rqDist = -v0.z;
         }
     }
     v0 = vG; s0 = sG;
@@ -412,16 +266,11 @@ void main() {
         vec3 f = envBRDF(vec3(0.085), 0.002, nv) * REFLECTION_STRENGTH;
         f = min(f, vec3(1.0));
         col *= 1.0 - f; rqWeight *= 1.0 - f;
-        // one full trace per pixel: the stronger mirror gets it, the other one reflects the sky only
-        vec3 R = reflect(-V, N);
-        if (luma(rqWeight) > luma(f)) col += cheapReflection(R, vec2(0.0, gd.x)) * f;
-        else {
-            if (luma(rqWeight) > 0.002) col += cheapReflection(rqDir, rqLm) * rqWeight;
-            queueReflection(v0, s0, N, R, vec2(0.0, gd.x), dith, 0.0, f);
-        }
-    }
-    float rqL = luma(rqWeight);
-    if (rqL > 0.002) col += min(reflection(rqView, rqScene, rqN, rqDir, rqLm, rqDither, rqRough, rqL, rqSoft), vec3(30.0)) * rqWeight;
+        // the pane or what is behind it, see reflections.glsl: only one of the two was traced
+        vec3 R = reflect(-V, N); vec4 own = traceAt(px); bool pane = own.a < 0.0; vec2 plm = vec2(0.0, gd.x);
+        col += (pane ? traced(px, v0.z, R, plm) : cheapReflection(R, plm)) * f;
+        if (luma(rqWeight) > 0.002) col += (pane ? cheapReflection(rqDir, rqLm) : traced(px, rqDist, rqDir, rqLm)) * rqWeight;
+    } else if (luma(rqWeight) > 0.002) col += traced(px, rqDist, rqDir, rqLm) * rqWeight;
 
 #ifdef VOLUMETRIC_FOG
     vec4 fog = upsampleFog(linDepth(noSky(d0)));

@@ -16,6 +16,7 @@ in vec2 texcoord;
 #else
 #define FOG_TAIL 0
 #endif
+const bool colortex0MipmapEnabled = true;            // for reflections.glsl and composite1, which come next
 /* RENDERTARGETS: 10 */
 layout(location = 0) out vec4 outFog;
 void main() {

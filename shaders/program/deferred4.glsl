@@ -6,7 +6,7 @@
 #endif
 #ifdef FSH
 in vec2 texcoord;
-uniform sampler2D colortex0, colortex1, colortex2, colortex7, colortex8, colortex11;
+uniform sampler2D colortex0, colortex1, colortex2, colortex7, colortex8, colortex11, traceSampler;
 #define DEFERRED_STAGE
 #include "/lib/depth.glsl"
 #include "/lib/clouds.glsl"
@@ -133,6 +133,9 @@ void main() {
 #endif
     vec3 col = shadeDiffuse(s, scene, -rd, sh, thick, gi, ao);
     col += max(texelFetch(colortex0, ivec2(gl_FragCoord.xy), 0).rgb, 0.0);
+#if defined VOXEL_REFLECTIONS && defined COLORED_LIGHT
+    if (d < 1.0 && crystalKind(b0.y, a3.x / 0.94) >= 0) { vec4 c = texelFetch(traceSampler, ivec2(gl_FragCoord.xy), 0); col = col * c.a + c.rgb; }          // what shines through, see crystals.glsl
+#endif
 #if defined BORDER_FOG && defined DIM_OW
     float bf = smoothstep(BORDER_START, 0.99, length(scene.xz) / viewFar);
     if (bf > 0.0) {

@@ -1,14 +1,12 @@
 // Crystals: diamond, emerald, amethyst and dense ice. These blocks are opaque to the game, so nothing behind them is
 // ever drawn. The refracted view ray continues through the voxel grid to whatever stands there instead.
-// A pass of its own: the trace is large and would slow down every other pixel of the reflection pass.
+// Runs right before deferred4, which adds the result to the surface. rgb: what shines through, a: how much of the surface itself stays
 #include "/lib/common.glsl"
 #include "/lib/blocks.glsl"
-#ifdef VSH
-#include "/program/fullscreen.glsl"
-#endif
-#ifdef FSH
-in vec2 texcoord;
-uniform sampler2D colortex0, colortex1, colortex2;
+layout(local_size_x = 8, local_size_y = 8) in;
+const vec2 workGroupsRender = vec2(1.0, 1.0);
+uniform sampler2D colortex1, colortex2;
+layout(rgba16f) writeonly uniform image2D traceImg;
 #define DEFERRED_STAGE
 #include "/lib/depth.glsl"
 #include "/lib/clouds.glsl"
@@ -22,23 +20,18 @@ uniform sampler2D colortex0, colortex1, colortex2;
 #define TRACE_INSIDE
 #include "/lib/voxeltrace.glsl"
 #endif
-/* RENDERTARGETS: 0 */
-layout(location = 0) out vec4 outCol;
 void main() {
-    ivec2 px = ivec2(gl_FragCoord.xy);
-    vec3 col = texelFetch(colortex0, px, 0).rgb;
-    outCol = vec4(col, 1.0);
 #ifdef TRACE_VOXELS
-    float d = depth0(px);
-    if (d >= 1.0) return;
-    vec4 A = texelFetch(colortex1, px, 0), B = texelFetch(colortex2, px, 0);
-    float code = floor(unpack8(B.z).y * 255.0 + 0.5);
-    bool hand = d < 0.56, ice = code == 77.0;
-    if (!ice && (code < GEM_F0 || code > GEM_F0 + 3.5 || !(hand || abs(unpack8(A.w).x - GEM_SSS * 0.94) < 0.004))) return;
-    vec3 scene = viewToScene(screenToView(vec3(texcoord, d))), rd = normalize(scene - eyeOffset()), n = octDecode(unpack8(B.w));
-    if (!inVoxel(sceneToVoxel(scene - n * 0.05))) return;       // a point in the block: its face may lie right on the border of the grid
-    int kind = ice ? 3 : code > GEM_F0 + 2.5 ? 4 : int(code - GEM_F0), own = kind == 0 ? VX_GEM : kind == 1 ? VX_EMERALD : kind == 2 ? VX_AMETHYST : kind == 4 ? ID_CLUSTER : ID_ICE;
-    vec2 lm = unpack8(A.z);
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    vec4 B = texelFetch(colortex2, px, 0); vec2 b0 = unpack8(B.z);
+    if (crystalKind(b0.y, GEM_SSS) < 0) return;
+    vec4 A = texelFetch(colortex1, px, 0); int kind = crystalKind(b0.y, unpack8(A.w).x / 0.94);
+    float d = depth0(px); if (kind < 0 || d >= 1.0) return;
+    bool hand = d < 0.56, ice = kind == 3;
+    vec3 scene = viewToScene(screenToView(vec3((vec2(px) + 0.5) * texelSize, d))), rd = normalize(scene - eyeOffset()), n = octDecode(unpack8(B.w));
+    if (!inVoxel(sceneToVoxel(scene - n * 0.05))) { imageStore(traceImg, px, vec4(0.0, 0.0, 0.0, 1.0)); return; }       // a point in the block: its face may lie right on the border of the grid
+    int own = kind == 0 ? VX_GEM : kind == 1 ? VX_EMERALD : kind == 2 ? VX_AMETHYST : kind == 4 ? ID_CLUSTER : ID_ICE;
+    vec2 lm = unpack8(A.z); vec4 o;
     if (dot(n, rd) > 0.0) n = -n;
     vec3 nf = ice ? n : octDecode(B.xy);            // every surface plane bends the view its own way
     if (dot(nf, rd) > 0.0) nf = n;
@@ -62,12 +55,8 @@ void main() {
     if (kind >= 2 && !ice) {        // amethyst: pale zones are cloudy, violet ones clear
         vec3 a = toLinear(vec3(unpack8(A.x), unpack8(A.y).x)), hue = a / max(max(a.r, a.g), max(a.b, 1e-3));
         float milk = smoothstep(0.35, 0.85, hue.g);
-        col = col * mix(0.42, 0.80, milk) + min(back, vec3(30.0)) * hue * mix(0.62, 0.30, milk) * exp(-0.35 * inner);
-        outCol = vec4(sanitize(col), 1.0);
-        return;
-    }
-    col = col * (ice ? 0.28 + 0.50 * (1.0 - exp(-inner * 0.22)) : 0.34 + 0.30 * (1.0 - exp(-inner * 0.30))) + min(back, vec3(30.0)) * exp(-crystalExt(kind) * (0.25 + inner)) * 0.85;
-    outCol = vec4(sanitize(col), 1.0);
+        o = vec4(min(back, vec3(30.0)) * hue * mix(0.62, 0.30, milk) * exp(-0.35 * inner), mix(0.42, 0.80, milk));
+    } else o = vec4(min(back, vec3(30.0)) * exp(-crystalExt(kind) * (0.25 + inner)) * 0.85, ice ? 0.28 + 0.50 * (1.0 - exp(-inner * 0.22)) : 0.34 + 0.30 * (1.0 - exp(-inner * 0.30)));
+    imageStore(traceImg, px, vec4(sanitize(o.rgb), o.a));
 #endif
 }
-#endif

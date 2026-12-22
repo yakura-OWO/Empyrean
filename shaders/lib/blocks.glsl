@@ -182,6 +182,11 @@ bool isVxGem(int id) { return id == VX_GEM || id == VX_EMERALD || id == VX_AMETH
 vec3 crystalExt(int k) { return k == 0 ? vec3(1.50, 0.42, 0.20) : k == 1 ? vec3(2.8, 0.52, 1.9) : k == 2 || k == 4 ? vec3(0.95, 2.2, 0.40) : vec3(0.62, 0.19, 0.09); }
 const float GEM_F0 = 43.0;       // 43..46 / 255 together with GEM_SSS marks the crystals in the G-buffer
 const float GEM_SSS = 0.50;
+// which crystal a stored surface is: 0 diamond, 1 emerald, 2 amethyst, 3 dense ice, 4 amethyst cluster, -1 none. flag: as stored, more than 1 in the hand
+int crystalKind(float f0, float flag) {
+    float c = floor(f0 * 255.0 + 0.5); if (c == 77.0) return 3;
+    return c < GEM_F0 || c > GEM_F0 + 3.5 || (flag < 1.0 && abs(flag - GEM_SSS) > 0.0045) ? -1 : c > GEM_F0 + 2.5 ? 4 : int(c - GEM_F0);
+}
 bool isMetal(int id) { return (id >= ID_IRON && id <= ID_COPPER) || id == ID_METAL_PART || id == ID_COPPER_PLAIN || id == ID_METAL_THIN; }
 // grain of the sprite relative to its average colour, at reduced contrast
 vec3 spriteGrain(vec3 c, vec3 mean, float k) { return mix(vec3(1.0), clamp(c / max(mean, vec3(0.02)), 0.35, 1.8), k); }

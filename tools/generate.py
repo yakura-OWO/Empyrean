@@ -26,11 +26,14 @@ P = {
     "deferred": ("deferred", []), "deferred1": ("deferred1", []),
     "deferred2": ("atrous", ["ATROUS_SRC colortex6", "ATROUS_STEP 1.6"]),
     "deferred3": ("atrous", ["ATROUS_SRC colortex11", "ATROUS_STEP 3.7"]),
-    "deferred4": ("deferred4", []), "deferred5": ("deferred5", []),
+    "deferred4": ("deferred4", []),
     "composite": ("composite", []), "composite1": ("composite1", []), "composite2": ("composite2", []),
     "composite3": ("composite3", []), "composite4": ("bloom", ["BLOOM_H"]), "composite5": ("bloom", ["BLOOM_V"]),
     "composite6": ("composite6", []), "final": ("final", []),
 }
+
+# compute programs that run right before the pass of the same name
+BEFORE = {"deferred4": "crystals", "composite1": "reflections"}
 
 def stubs():
     for folder, dim in DIMS.items():
@@ -43,6 +46,7 @@ def stubs():
                 lines += [f"#define {x}" for x in defs]
                 lines.append(f'#include "/program/{src}.glsl"')
                 (d / f"{name}.{ext}").write_text("\n".join(lines) + "\n", newline="\n")
+            if name in BEFORE: (d / f"{name}.csh").write_text(f'#version 430 compatibility\n#define {dim}\n#define CSH\n#include "/program/{BEFORE[name]}.glsl"\n', newline="\n")
             if name.startswith("gbuffers_terrain"):      # plants the grass
                 (d / f"{name}.gsh").write_text(f'#version 430 compatibility\n#define {dim}\n' + "".join(f"#define {x}\n" for x in defs if x.endswith("PASS")) + f'#include "/program/terrain_gs.glsl"\n', newline="\n")
             if name in ("gbuffers_textured", "gbuffers_textured_lit"): (d / f"{name}.gsh").write_text(f'#version 430 compatibility\n#define {dim}\n#include "/program/particle_gs.glsl"\n', newline="\n")
