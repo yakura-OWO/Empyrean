@@ -488,9 +488,11 @@ void dripSurface() {
     vec3 rd = f * sqrt(max(1.0 - x * x, 0.0)) + s * x; float ph = atan(rd.x, rd.z) / TAU;
     gPx = length(scenePos) * 1.4 / viewHeight; float fold = nz(vec2(ph * 2.0, wp.y * 0.0546875), 1.0).r, ring = nz(vec2(ph * 1.0 + 0.3, wp.y * 1.3984375), 1.4).r, fine = nz(vec2(ph * 3.0, wp.y * 0.8984375), 1.0).a;
     vec3 alb = toLinear(tint.rgb) * (0.52 + 0.62 * smoothstep(0.25, 0.75, fold)) * (0.80 + 0.36 * ring) * (0.86 + 0.28 * fine) * mix(vec3(1.0), vec3(1.14, 1.0, 0.84), ring);
-    float hgt = fold * 0.050 + ring * 0.016 + fine * 0.005; vec3 sx = dFdx(scenePos), sy = dFdy(scenePos), r1 = cross(sy, rd), r2 = cross(rd, sx); float det = dot(sx, r1), lim = gPx * 0.8;
+    bool icy = bid == ID_ICICLE; if (icy) alb = mix(vec3(0.34, 0.52, 0.70), vec3(0.80, 0.90, 0.97), sat(0.55 * ring + 0.35 * fold + 0.45 * x * x)) * (0.90 + 0.20 * fine);         // clear in the middle, white at the edge and in the ribs
+    float hgt = icy ? fold * 0.012 + ring * 0.020 : fold * 0.050 + ring * 0.016 + fine * 0.005; vec3 sx = dFdx(scenePos), sy = dFdy(scenePos), r1 = cross(sy, rd), r2 = cross(rd, sx); float det = dot(sx, r1), lim = gPx * 0.8;
     vec3 bn = normalize(abs(det) * rd - sign(det) * (clamp(dFdx(hgt), -lim, lim) * r1 + clamp(dFdy(hgt), -lim, lim) * r2) * SURFACE_BUMP); vec3 N = dot(bn, rd) > 0.2 ? bn : rd, V = normalize(eyeOffset() - scenePos); float nv = dot(N, V); if (nv < 0.05) N = normalize(N + V * (0.05 - nv));
-    writeSurface(alb, N, f, 0.40 + 0.22 * fold, 0.035, 0.0, 0.0, mix(0.65, 1.0, smoothstep(0.2, 0.6, fold)));
+    if (icy) writeSurface(alb, N, f, 0.92, 0.020, 0.0, 0.70, 1.0);
+    else writeSurface(alb, N, f, 0.40 + 0.22 * fold, 0.035, 0.0, 0.0, mix(0.65, 1.0, smoothstep(0.2, 0.6, fold)));
 }
 #endif
 #endif
@@ -562,7 +564,7 @@ void main() {
     if (bid == ID_SPIKE) { spikeSurface(); DISSOLVE return; }
 #endif
 #ifdef BUILT
-    if (bid == ID_DRIPCONE) { dripSurface(); DISSOLVE return; }
+    if (bid == ID_DRIPCONE || bid == ID_ICICLE) { dripSurface(); DISSOLVE return; }
     if (bid == ID_FLAME) { flameSurface(); DISSOLVE return; }
     if (bid == ID_BILLET || bid == ID_BILLET + 1) { billetSurface(); DISSOLVE return; }
     if (bid == ID_HEARTH) { hearthSurface(); DISSOLVE return; }
@@ -595,11 +597,11 @@ void main() {
 #endif
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
     Prism prism = Prism(false, vec2(0.0), 0.0, 1.0, 0.0);
-    if (bid == ID_CLUSTER) {        // the coverage of the sprite tells buds from grown clusters
+    bool frost = bid == ID_FROST; if (bid == ID_CLUSTER || frost) {        // the coverage of the sprite tells buds from grown clusters
         vec2 l = (uv - sprite.xy) / sprite.zw * 0.5; vec3 cell = floor(scenePos + fract(cameraPosition) + mod(floor(cameraPosition), WRAP) + 0.001); cell = mod(cell, WRAP);
         prism = prisms(vec2(l.x + 0.5, 0.5 - l.y), clamp(sqrt(textureLod(gtexture, sprite.xy, spriteLod(sprite.zw)).a / 0.26), 0.35, 1.0), hash12(cell.xz + cell.y * 3.1) * 50.0 + (nrm.x * nrm.z > 0.0 ? 11.0 : 0.0));
         if (!prism.hit) discard;
-        c = vec4(0.62, 0.45, 0.85, 1.0);
+        c = frost ? vec4(0.66, 0.80, 0.95, 1.0) : vec4(0.62, 0.45, 0.85, 1.0);
     }
 #endif
 #ifdef GB_PARTICLE
@@ -924,19 +926,19 @@ void main() {
     }
 #endif
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS && defined MATERIALS
-    if (bid == ID_CLUSTER) {
+    if (bid == ID_CLUSTER || frost) {
         vec3 e = eyeOffset() - scenePos; float dist = length(e), near1 = 1.0 - smoothstep(12.0, 40.0, dist); e /= dist;
         vec3 mT = normalize(tangent.xyz), up = cross(mT, gN); up *= sign(dot(up, vec3(0.013, 1.0, 0.017)) + 1e-4);
         N = normalize(gN * (dot(gN, e) < 0.0 ? -1.0 : 1.0) + mT * prism.n.x + up * prism.n.y);
         vec2 l = (uv - sprite.xy) / sprite.zw * 0.5;
         float veil = textureLod(noisetex, vec2(l.x * 1.9 + prism.seed, l.y * 0.55 + prism.seed * 0.37), 0.0).r, wisp = textureLod(noisetex, l * vec2(3.1, 1.7) + prism.seed, 0.0).a;
         float violet = smoothstep(0.10, 0.95, prism.y + (veil - 0.5) * 0.55), L1 = abs(dot(N, lightDirW));
-        alb = mix(vec3(0.74, 0.71, 0.84), vec3(0.20, 0.075, 0.43), violet);          // milky root, violet point
+        alb = frost ? mix(vec3(0.80, 0.87, 0.92), vec3(0.30, 0.54, 0.80), violet) : mix(vec3(0.74, 0.71, 0.84), vec3(0.20, 0.075, 0.43), violet);          // milky root, violet or blue point
         alb = mix(alb, vec3(0.82, 0.80, 0.90), smoothstep(0.60, 0.80, wisp) * 0.45 * (1.0 - 0.6 * violet) * near1);      // healed fractures
         alb *= 0.62 + 0.55 * L1;
-        alb += vec3(0.42, 0.38, 0.52) * smoothstep(1.0, 0.0, prism.edge) * 0.55 * near1;
+        alb += (frost ? vec3(0.40, 0.46, 0.50) : vec3(0.42, 0.38, 0.52)) * smoothstep(1.0, 0.0, prism.edge) * 0.55 * near1;
         smoothness = 0.94;
-        f0 = (GEM_F0 + 3.0) / 255.0; sss = GEM_SSS; emission *= 0.05; seamless = true;
+        f0 = frost ? 0.030 : (GEM_F0 + 3.0) / 255.0; sss = frost ? 0.70 : GEM_SSS; emission *= 0.05; seamless = true;
     }
 #endif
 #if defined GB_TERRAIN && defined CROWNS

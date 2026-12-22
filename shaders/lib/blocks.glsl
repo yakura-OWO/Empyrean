@@ -36,9 +36,9 @@
 #define ID_NYLIUM 57
 #define ID_BEDROCK 58
 #define ID_PARTIAL 60
-#define ID_GRANITE 61        // granite, diorite, andesite
+#define ID_GRANITE 61        // granite, diorite, andesite, cinnabar
 #define ID_SLATE 62          // deepslate
-#define ID_PORE 63           // end stone
+#define ID_PORE 63           // end stone, sulfur
 #define ID_GRANITE_PART 64   // stairs, slabs and walls
 #define ID_BLACKSTONE_PART 65
 #define ID_TUFF_PART 66
@@ -106,6 +106,12 @@
 #define ID_FLAME 177         // 177..180: set by the geometry shader
 #define ID_BILLET 178        // its logs, 179 with soul fire
 #define ID_HEARTH 180        // stones and ash
+#define ID_PLASTER_PART 181  // 181..184: stairs, slabs and walls again
+#define ID_CALCITE_PART 182
+#define ID_PORE_PART 183     // sulfur
+#define ID_GLAZED_PART 184   // bricks of ice
+#define ID_ICICLE 185
+#define ID_FROST 128         // ice crystal
 #define ID_GLOWSTONE 122     // 122..125: light sources that are told apart by their surface
 #define ID_SCULK 123
 #define ID_CRYING 124
@@ -158,6 +164,7 @@ vec3 emitColor(int id) {        // light emitted into the voxel grid
     if (id == 114 || id == ID_CRYING) return vec3(0.58, 0.16, 1.0) * 0.8;    // nether portal, crying obsidian
     if (id == 115) return vec3(0.48, 1.0, 0.72) * 0.35;   // glow lichen
     if (id == 116) return vec3(0.72, 0.40, 1.0) * 0.4;    // amethyst
+    if (id == ID_FROST) return vec3(0.50, 0.78, 1.0) * 0.25;
     if (id == 117 || id == ID_SCULK) return vec3(0.05, 0.80, 0.90) * 0.4;   // sculk
     if (id == 118) return vec3(1.0, 0.62, 0.20) * 0.8;    // glow berries, candles
     if (id == 119) return vec3(0.35, 1.0, 0.42);          // copper torch / lantern
@@ -194,7 +201,7 @@ vec3 spriteGrain(vec3 c, vec3 mean, float k) { return mix(vec3(1.0), clamp(c / m
 #define METAL_DIFFUSE 0.26      // brushed metal scatters part of the light instead of mirroring it
 // drawn as one continuous piece of material instead of a repeated sprite
 bool isSeamless(int id) { return id == ID_IRON || id == ID_GOLD || id == ID_COPPER_PLAIN || id == ID_OBSIDIAN || isGem(id); }
-bool isPart(int id) { return (id >= ID_STONE_PART && id <= ID_FRAMED_PART) || (id >= ID_GRANITE_PART && id <= ID_TUFF_PART) || id == ID_SANDSTONE_PART || id == ID_CRYSTALLINE_PART || id == ID_SMOOTH_PART || id == ID_WOOL_PART || id == ID_MARBLE_PART || id == ID_DRIPCONE; }
+bool isPart(int id) { return (id >= ID_STONE_PART && id <= ID_FRAMED_PART) || (id >= ID_GRANITE_PART && id <= ID_TUFF_PART) || id == ID_SANDSTONE_PART || id == ID_CRYSTALLINE_PART || id == ID_SMOOTH_PART || id == ID_WOOL_PART || id == ID_MARBLE_PART || id == ID_DRIPCONE || (id >= ID_PLASTER_PART && id <= ID_ICICLE); }
 bool isLeaves(int id) { return id == ID_LEAVES || id == ID_NEEDLES || id == ID_BLOSSOM; }
 // light sources with a surface of their own, see craftedMaterial
 bool isGlowing(int id) { return id == 104 || id == 106 || (id >= 108 && id <= 111) || (id >= ID_GLOWSTONE && id <= ID_LANTERN); }
@@ -205,6 +212,7 @@ int materialOf(int id) {       // cut shapes use the material of their block
     if (id == ID_CRYSTALLINE_PART) return ID_CRYSTALLINE;
     if (id == ID_SMOOTH_PART) return ID_SMOOTH;
     if (id == ID_WOOL_PART) return ID_WOOL;
+    if (id >= ID_PLASTER_PART && id <= ID_GLAZED_PART) return id == ID_PLASTER_PART ? ID_PLASTER : id == ID_CALCITE_PART ? ID_CALCITE : id == ID_PORE_PART ? ID_PORE : ID_GLAZED;
     if (id == ID_MUD) return ID_CLAY;
     if (id == ID_MARBLE_PART) return ID_MARBLE;
     if (id >= ID_BONE && id < ID_WOOL_PART) return id < ID_HAY ? ID_BONE : ID_HAY;
@@ -262,7 +270,7 @@ void builtinMaterial(int bid, vec3 alb, inout float smoothness, inout float f0, 
                                         emission = smoothstep(0.52, 0.86, mx) * smoothstep(0.30, 0.62, l + 0.1);
         else if (id == 102)             emission = smoothstep(0.45, 0.9, alb.r) * smoothstep(0.3, 0.7, satu) * 0.16;
         else if (id == 114 || id == 117 || id == ID_CRYING || id == ID_SCULK) emission = smoothstep(0.35, 0.75, mx) * satu * 0.7;
-        else if (id == 115 || id == 116 || id == 121) emission = smoothstep(0.35, 0.9, l) * 0.25;
+        else if (id == 115 || id == 116 || id == 121 || id == ID_FROST) emission = smoothstep(0.35, 0.9, l) * 0.25;
         else                            emission = 0.35 + 0.65 * smoothstep(0.35, 0.95, l);
     }
 }

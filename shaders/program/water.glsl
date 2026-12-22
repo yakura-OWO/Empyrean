@@ -146,6 +146,9 @@ void main() {
 #if defined GB_WATER || defined GB_HANDWATER
     if (bid == ID_ICE) {        // shares the layer with water; a negative depth marks it
         outCol = vec4(0.0);
+        if (texture(gtexture, uv).a > 0.80) {           // cracks of ice that is about to break: denser in the sprite. Seen through the surface like everything below
+            vec3 E = skyData(4) * skyCurve(lm.y) + skyData(0) * cloudShadow(wp, lightDirW) * smoothstep(0.80, 0.96, lm.y) * 0.5 + minAmbient() + blockLightHue(scenePos, N) * blockCurve(lm.x) * 3.0; outCol = vec4(E / PI * vec3(0.80, 0.90, 0.96), 0.60);
+        }
         outWater = vec4(octEncode(N), pack8(lm), 1.0);
         outDepth = vec4(-gl_FragCoord.z, 0.0, 0.0, 1.0);
         return;

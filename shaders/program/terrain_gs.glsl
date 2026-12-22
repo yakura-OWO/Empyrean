@@ -222,14 +222,15 @@ void fireItem(int j) {
         stick((p + e) * 0.5, (e - p) * 0.5 * (1.0 + R / H), R * 1.10, soul ? ID_BILLET + 1 : ID_BILLET, vec3(1.0), vec3(R * 4.0, H, fract(h * 3.7 + k * 0.21))); cShape = TUBE;
     } else { float R = 0.085 + 0.045 * h; cP = o + d * (0.50 + 0.04 * h) + vec3(0.0, R * 0.42, 0.0); cN = normalize(-cP); cT = normalize(cross(vec3(0.0, 1.0, 0.0), cN)); cY = cross(cN, cT) * R * 1.75; cX = cT * R * 1.75; cP += cN * R * 0.5; cData = vec3(1.0, fract(h * 5.1), h); }       // stones
 }
-// ---- pointed dripstone: two crossed sprites become one round stone, see dripSurface in solid.glsl
+// ---- pointed dripstone, sulfur spikes, icicles: two crossed sprites become one round body, see dripSurface in solid.glsl
 bool dripItem() {
     vec3 lo = min(A, min(B, C)), hi = max(A, max(B, C)), c0 = (lo + hi) * 0.5; if (N0.x < 0.0 || N0.z < 0.0 || mid.y < c0.y) return false;
     // radius at the top, in the middle and at the bottom: how many texels of those rows are stone
     vec2 as = vec2(textureSize(gtexture, 0)), n = max(floor(v_sprite[0].zw * as * 2.0 + 0.5), 1.0); ivec2 o = ivec2(floor((v_sprite[0].xy - v_sprite[0].zw) * as + 0.5)); vec3 rad = vec3(0.0); vec4 sum = vec4(0.0);
     for (int i = 0; i < 96; i++) { int r = i / 32; vec4 t = texelFetch(gtexture, o + ivec2((vec2(i % 16, (r == 0 ? 0 : r == 1 ? 7 : 14) + (i / 16 & 1)) + 0.5) * n / 16.0), 0); if (t.a > 0.1) { rad += vec3(r == 0, r == 1, r == 2) / 32.0; sum += vec4(t.rgb, 1.0); } }
+    if ((B.y - A.y) * (v_uv[1].y - v_uv[0].y) + (C.y - A.y) * (v_uv[2].y - v_uv[0].y) > 0.0) rad = rad.zyx;         // icicles that grow upwards are the same sprite upside down
     c0.y = floor(c0.y + fract(cameraPosition.y)) + 0.5 - fract(cameraPosition.y);         // the whole height of the block: the pieces join
-    stick(c0, vec3(0.0, 0.501, 0.0), 0.5, ID_DRIPCONE, v_tint[0].rgb * sum.rgb / max(sum.a, 1.0), rad); return true;
+    stick(c0, vec3(0.0, 0.501, 0.0), 0.5, v_bid[0], v_tint[0].rgb * sum.rgb / max(sum.a, 1.0), rad); return true;
 }
 #endif
 #ifdef SPIKES
@@ -265,9 +266,10 @@ bool hidden() {
     return determinant(mat3(x, y, w)) <= 0.0 || all(lessThan(x, -w)) || all(greaterThan(x, w)) || all(lessThan(y, -w)) || all(greaterThan(y, w));
 }
 void main() {
-    uint grown = 0u; int id = v_bid[0], total = 0; bool keep = true;
+    uint grown = 0u; int id = v_bid[0], face = id, total = 0; bool keep = true;
 #ifdef REALISTIC_MATERIALS
     A = v_scenePos[0]; B = v_scenePos[1]; C = v_scenePos[2]; mid = (A + B + C) / 3.0; dist = length(mid); N0 = normalize(v_nrm[0] + 1e-9);
+    bool fringe = id == ID_ICICLE && min(abs(N0.x), abs(N0.z)) < 0.3; if (fringe) face = ID_PARTIAL;         // the ice around the root of an icicle keeps its sprites
 #ifdef BLADES
     centre = min(A, min(B, C)) + vec3(0.5, 0.0, 0.5);
     if (id == ID_GRASS && v_nrm[0].y > 0.5 && isTinted(v_tint[0].rgb) && length(centre) < GRASS_DISTANCE && !away(centre, 1.7)) {
@@ -276,7 +278,7 @@ void main() {
     }
 #endif
 #ifdef BUILT
-    bool fire = id == ID_CAMPFIRE || id == ID_SOULFIRE, drip = id == ID_DRIPCONE; keep = !fire && !drip; if ((fire || drip) && away(mid, 2.0)) return;
+    bool fire = id == ID_CAMPFIRE || id == ID_SOULFIRE, drip = id == ID_DRIPCONE || id == ID_ICICLE && !fringe; keep = !fire && !drip; if ((fire || drip) && away(mid, 2.0)) return;
 #elif defined SOLID_PASS
     keep = id != ID_CAMPFIRE && id != ID_SOULFIRE;          // the squared logs of the model
 #endif
@@ -294,7 +296,7 @@ void main() {
     if (keep) {
         for (int i = 0; i < 3; i++) {
             g0 = vec4(v_scenePos[i], v_lm[i].x); g1 = vec4(v_tint[i].rgb, v_lm[i].y); g2 = v_uv[i];
-            g3 = packFlat(v_bid[2], grown, v_nrm[2], v_tangent[2], v_oreHost[2]); g4 = packSprite(v_sprite[2]);
+            g3 = packFlat(face, grown, v_nrm[2], v_tangent[2], v_oreHost[2]); g4 = packSprite(v_sprite[2]);
             gl_Position = toPart(gl_in[i].gl_Position);
 #ifdef CROWNS
             if (curved) { vec3 w = i == 0 ? A : i == 1 ? B : C; g0.xyz = w; gl_Position = gl_ProjectionMatrix * vec4(sceneToView(w), 1.0); gl_Position = toPart(jittered(gl_Position)); }
