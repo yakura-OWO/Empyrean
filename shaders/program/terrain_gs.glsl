@@ -335,14 +335,14 @@ void main() {
         {}
 #endif
         if (!ok) continue;
-        g3 = packFlat(cId, 0u, cN, vec4(cT, 1.0), vec4(cData, 0.0)); g4 = packSprite(v_sprite[2]); int count = cShape == ROUND || cShape == TUFT ? 3 : cShape == TUBE ? 10 : 4;
+        uvec4 f3 = packFlat(cId, 0u, cN, vec4(cT, 1.0), vec4(cData, 0.0)); uvec2 f4 = packSprite(v_sprite[2]); int count = cShape == ROUND || cShape == TUFT ? 3 : cShape == TUBE ? 10 : 4;
         for (int i = 0; i < count; i++) {
             vec2 q = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0), k = q;
             if (cShape == ROUND) { q = i == 2 ? vec2(0.0, 2.0) : vec2((i == 0) != cBack ? -1.7320508 : 1.7320508, -1.0); k = q; } else if (cShape == TUFT) { q = i == 2 ? vec2(0.0, 2.0) : vec2(q.x * 2.0, 0.0); k = vec2(q.x * 0.5 + 0.5, q.y); }          // just encloses the card
             else if (cShape == TWIG) k.y = q.y *= 0.5; else if (cShape == STICK) k.y = q.y * 0.5 + 0.5; else k *= cK;
             vec3 w = cP + cX * q.x + cY * q.y;
             if (cShape == TUBE) { float an = (float(i >> 1) * 0.25 - 0.5) * PI; q = vec2(sin(an), (i & 1) == 0 ? 1.0 : -1.0); k = vec2(q.x, q.y * 0.5 + 0.5); w = cP + cX * q.x + cN * length(cX) * cos(an) + cY * q.y; }
-            g0 = vec4(w, v_lm[0].x); g1 = vec4(cCol, v_lm[0].y); g2 = k;
+            g0 = vec4(w, v_lm[0].x); g1 = vec4(cCol, v_lm[0].y); g2 = k; g3 = f3; g4 = f4;          // all of them for every vertex: EmitVertex() leaves the outputs undefined, and only OpenGL drivers happen to keep them
             gl_Position = gl_ProjectionMatrix * vec4(sceneToView(w), 1.0); gl_Position = toPart(jittered(gl_Position)); EmitVertex();
         }
         EndPrimitive();

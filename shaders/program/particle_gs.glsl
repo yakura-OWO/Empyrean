@@ -27,7 +27,11 @@ out vec3 corner;            // z 0: position on the sprite, right and up, -1..1.
 uniform sampler2D gtexture;
 layout(r32i) uniform iimage2D burstImg;
 uniform sampler2D burstSampler;
-void put(vec3 p, vec3 k) { corner = k; scenePos = p; gl_Position = gl_ProjectionMatrix * vec4(sceneToView(p), 1.0); gl_Position = toPart(jittered(gl_Position)); EmitVertex(); }
+// Every vertex needs all of its values: EmitVertex() leaves the outputs undefined, and only OpenGL drivers happen to keep them
+vec4 dye, data;             // tint and sprite of what is sent out next
+void put(vec3 p, vec3 k) {
+    uv = v_uv[0]; lm = v_lm[0]; tint = dye; nrm = v_nrm[0]; bid = v_bid[0]; sprite = data; tangent = v_tangent[0]; corner = k; scenePos = p; gl_Position = gl_ProjectionMatrix * vec4(sceneToView(p), 1.0); gl_Position = toPart(jittered(gl_Position)); EmitVertex();
+}
 void streak(vec3 a, vec3 b, float wide, float kind) {
     vec3 ax = b - a, sd = normalize(cross(ax, -(a + b) * 0.5) + 1e-6) * clamp(wide, length(b) * 0.0024, length(b) * 0.0060); b += normalize(ax + 1e-6) * 0.10;
     put(a - sd, vec3(-1.0, 0.0, kind)); put(a + sd, vec3(1.0, 0.0, kind)); put(b - sd, vec3(-1.0, 1.0, kind)); put(b + sd, vec3(1.0, 1.0, kind)); EndPrimitive();
@@ -52,9 +56,9 @@ void main() {
     }
 #endif
     bool plain = min(col.r, min(col.g, col.b)) > 0.985;            // the tail of a rising rocket, or a burst of pure white
-    uv = v_uv[0]; lm = v_lm[0]; tint = col; nrm = v_nrm[0]; bid = v_bid[0]; sprite = vec4(float(gl_PrimitiveIDIn / 2), 0.0, 0.0, 0.0); tangent = v_tangent[0];
+    dye = col; data = vec4(float(gl_PrimitiveIDIn / 2), 0.0, 0.0, 0.0);
     if (!spark) {
-        for (int i = 0; i < 3; i++) { vec3 d = v_scenePos[i] - mid; uv = v_uv[i]; lm = v_lm[i]; tint = v_tint[i]; nrm = v_nrm[i]; corner = vec3(vec2(dot(d, right), dot(d, up)) / max(h, 1e-4), 0.0); scenePos = v_scenePos[i]; gl_Position = toPart(gl_in[i].gl_Position); EmitVertex(); }
+        for (int i = 0; i < 3; i++) { vec3 d = v_scenePos[i] - mid; uv = v_uv[i]; lm = v_lm[i]; tint = v_tint[i]; nrm = v_nrm[i]; bid = v_bid[0]; sprite = data; tangent = v_tangent[0]; corner = vec3(vec2(dot(d, right), dot(d, up)) / max(h, 1e-4), 0.0); scenePos = v_scenePos[i]; gl_Position = toPart(gl_in[i].gl_Position); EmitVertex(); }
         EndPrimitive(); return;
     }
     if ((gl_PrimitiveIDIn & 1) == 1) return;            // one card per spark
@@ -77,16 +81,16 @@ void main() {
         imageAtomicAdd(burstImg, ivec2(slot, 3), 1);
     }
     if (tail) {            // of a rising rocket: small golden sparks that sink
-        tint = vec4(1.0, 0.62, 0.24, col.a * 0.6); for (int i = 0; i < 4; i++) { vec2 e = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0); put(mid + (right * e.x + up * e.y) * min(h, 0.10) * 1.5, vec3(e, 1.0)); }
+        dye = vec4(1.0, 0.62, 0.24, col.a * 0.6); for (int i = 0; i < 4; i++) { vec2 e = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0); put(mid + (right * e.x + up * e.y) * min(h, 0.10) * 1.5, vec3(e, 1.0)); }
         EndPrimitive(); return;
     }
-    vec3 d = w - centre; float len = length(d), life = sat(col.a), id = hash12(floor(d.xz / max(len, 0.01) * 9.0 + 0.5) + floor(d.y / max(len, 0.01) * 9.0 + 0.5) * 17.0); sprite.x = id * 97.0;         // told from where it flies: its number changes whenever another spark goes out
+    vec3 d = w - centre; float len = length(d), life = sat(col.a), id = hash12(floor(d.xz / max(len, 0.01) * 9.0 + 0.5) + floor(d.y / max(len, 0.01) * 9.0 + 0.5) * 17.0); data.x = id * 97.0;         // told from where it flies: its number changes whenever another spark goes out
     if (n < 5.5 || len < 0.35) {            // alone: a point of light
         for (int i = 0; i < 4; i++) { vec2 e = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0); put(mid + (right * e.x + up * e.y) * h * 3.0, vec3(e, 1.0)); }
         EndPrimitive(); return;
     }
     vec4 info = texelFetch(burstSampler, ivec2(slot, 3), 0); int kinds = int(info.z) >> 1;
-    bool trail = kind.z > 0.5; sprite.y = kind.w; sprite.z = kind.z * 0.45; sprite.w = 1.0 - clamp(170.0 / max(info.w, 1.0), 0.30, 1.0);           // the more sparks lie over each other, the fainter each of them
+    bool trail = kind.z > 0.5; data.y = kind.w; data.z = kind.z * 0.45; data.w = 1.0 - clamp(170.0 / max(info.w, 1.0), 0.30, 1.0);           // the more sparks lie over each other, the fainter each of them
     // while the stars of a rocket change their colours these may cross. How far a spark has flown still tells where it belongs
     if (!fresh && bitCount(kinds & 62) > 1) {
         float q = len / ((1.0 - pow(0.91, max(age, 1.0))) / 0.09 * 0.5);
@@ -94,13 +98,13 @@ void main() {
     }
     // the sparks that others have shed on their way: only a glimmer, the tail itself is drawn with the spark that leads it
     if ((trail || (kinds & 1) == 1) && !fresh && life < 0.985 - max(age - 24.0, 0.0) / 44.0) {
-        vec3 p = mid + d * 1.4; float r = clamp(0.05, length(p) * 0.0010, length(p) * 0.0018); sprite.z = 0.6;
+        vec3 p = mid + d * 1.4; float r = clamp(0.05, length(p) * 0.0010, length(p) * 0.0018); data.z = 0.6;
         for (int i = 0; i < 4; i++) { vec2 e = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0); put(p + (right * e.x + up * e.y) * r, vec3(e, 1.0)); }
         EndPrimitive(); return;
     }
     float big = (what == 2 ? 2.3 : what == 5 ? 2.5 : 2.4) * (what == 3 || what == 4 ? 1.0 : 0.90 + 0.20 * id), old = sat((1.0 - life) * 2.0), gold = trail ? 3.0 : 2.0;          // old: 0 until half of its time is over, then up to 1
     if (length(mid) < 14.0) big = mix(1.3, big, smoothstep(3.0, 14.0, length(mid)));            // not all over somebody who stands in it
-    vec3 D = d * big, C = mid - d, P = C + D; float L = len * big, w1 = 0.085 * mix(1.0, 1.5, sat(big - 1.0)); vec4 hue = tint;
+    vec3 D = d * big, C = mid - d, P = C + D; float L = len * big, w1 = 0.085 * mix(1.0, 1.5, sat(big - 1.0)); vec4 hue = dye;
     if (what == 2) {            // brocade crown: the tail follows the arc the spark has flown, and hangs lower and lower
         float f0 = trail ? mix(0.10, 0.42, smoothstep(2.0, 18.0, age)) : mix(0.45, 0.16, old), sag = L * (0.14 + 0.80 * old * old); vec3 a = C + D * f0 - vec3(0.0, sag * f0 * f0, 0.0), v = -normalize(C + D * 0.5);
         for (int i = 0; i <= 5; i++) {
@@ -110,7 +114,7 @@ void main() {
         EndPrimitive();
     } else if (what == 3) {
         streak(P - D * (trail ? mix(0.60, 0.35, old) : 0.16), P, w1, gold); dot1(P, 0.30);
-        tint = vec4(mix(hue.rgb, hue.brg, 0.75), hue.a); dot1(C + D * 0.52, 0.20);            // the inner star
+        dye = vec4(mix(hue.rgb, hue.brg, 0.75), hue.a); dot1(C + D * 0.52, 0.20);            // the inner star
     } else if (what == 4) {
         dot1(P, 0.36); float fall = (0.25 + 2.6 * old + (trail ? 1.0 : 0.0)) * (0.5 + 0.8 * id); streak(P - vec3(0.0, fall * 0.12, 0.0), P - vec3(0.0, fall, 0.0), w1 * 0.8, 3.0);
     } else if (what == 5) {
@@ -122,6 +126,6 @@ void main() {
         }
     } else {
         float part = (trail ? 0.80 : 0.62) * mix(1.0, 0.45, old) * (0.75 + 0.35 * id), sag = L * 0.30 * old * old, f0 = 1.0 - part; streak(C + D * f0 - vec3(0.0, sag * f0 * f0, 0.0), P - vec3(0.0, sag, 0.0), w1, gold);
-        if (id < 0.40 && !trail && what == 1) { tint = vec4(mix(hue.gbr, vec3(1.0), 0.25), hue.a); streak(C + D * 0.12, C + D * 0.42, w1 * 0.9, 2.0); }           // the core
+        if (id < 0.40 && !trail && what == 1) { dye = vec4(mix(hue.gbr, vec3(1.0), 0.25), hue.a); streak(C + D * 0.12, C + D * 0.42, w1 * 0.9, 2.0); }           // the core
     }
 }
