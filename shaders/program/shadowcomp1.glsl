@@ -38,7 +38,11 @@ float softGround(vec3 scene) {
     if (any(lessThan(v, ivec3(1))) || any(greaterThanEqual(v, VOXEL_DIM - 1))) return -9999.0;
     if (int(texelFetch(voxelSampler, v, 0).r) == VX_SNOW) return y;
     v.y = int(floor(top - cameraPosition.y - 0.5 + g.y)); int id = int(texelFetch(voxelSampler, v, 0).r), up = int(texelFetch(voxelSampler, v + ivec3(0, 1, 0), 0).r);
-    return (id == VX_SAND || id == VX_SNOW || id == ID_SOULSAND || id == ID_GRAVEL || id == ID_CLAY || (isNatural(id) && snowAmount() > 0.6)) && (up == 0 || up == ID_PARTIAL) && y - top < 0.12 ? top : -9999.0;
+    bool loose = id == VX_SAND || id == VX_SNOW || id == ID_SOULSAND || id == ID_GRAVEL || id == ID_CLAY || (isNatural(id) && snowAmount() > 0.6);
+    if (!loose || (up != 0 && up != ID_PARTIAL) || y - top >= 0.12) return -9999.0;
+    // not under water. Only its surface is in the voxel grid, everything below looks like air: go up to the first thing there is
+    for (int i = 2; i < 40 && v.y + i < VOXEL_DIM.y; i++) { int o = int(texelFetch(voxelSampler, v + ivec3(0, i, 0), 0).r); if (o == ID_WATER) return -9999.0; if (o != 0 && o != ID_PARTIAL) break; }
+    return top;
 }
 // Loose ground gives way along the path of the body. Kept is not the shape but the way to the path, 1 on it and 0 at TRACK_WIDE: trackHeight() in
 // terrain.glsl makes a smooth trough with banks of it. b: how much of it is left
