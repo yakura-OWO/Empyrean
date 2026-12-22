@@ -1,14 +1,14 @@
 """Builds build/EmpyreanTest.zip, a data pack that puts up a test map for the shaders inside the game. Run: python tools/testmap.py
 
-Put the zip into <world>/datapacks, /reload, then /function empyrean:start. Made for Minecraft 1.21.4.
+Put the zip into <world>/datapacks, /reload, then /function empyrean:start. Made for Minecraft 26.4.
 Blocks are placed through macros: a block the game version does not know is skipped instead of breaking the whole function.
 """
 import json, zipfile
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent; OUT = R / "build" / "EmpyreanTest.zip"
 DYES = "white light_gray gray black brown red orange yellow lime green cyan light_blue blue purple magenta pink".split()
-WOODS = "oak spruce birch jungle acacia dark_oak mangrove cherry pale_oak".split()
-W, D, H = 112, 150, 20              # size of the map; it starts at the corner where the player stands and grows to the east and south
+WOODS = "oak spruce birch jungle acacia dark_oak mangrove cherry pale_oak poplar".split()
+W, D, H = 112, 178, 20              # size of the map; it starts at the corner where the player stands and grows to the east and south
 F = {}                              # function name -> commands
 STOPS = []                          # (title, x, y, z, yaw, pitch)
 
@@ -19,20 +19,20 @@ def fill(f, a, b, block, mode=""):
     for y in range(y0, y1 + 1, step): F[f].append(f"fill ~{x0} ~{y} ~{z0} ~{x1} ~{min(y + step - 1, y1)} ~{z1} {block}{' ' + mode if mode else ''}")
 def put(f, x, y, z, block): F[f].append(f"setblock ~{x} ~{y} ~{z} {block}")
 def call(f, x, y, z, fn, **kw): F[f].append(f"execute positioned ~{x} ~{y} ~{z} run function empyrean:{fn} " + "{" + ",".join(f'{k}:"{v}"' for k, v in kw.items()) + "}")
-ZH = {"Stone": "石材", "Soil": "土壤", "Nether": "地獄", "Polished": "磨製", "Bricks": "磚塊", "Sandstone": "砂岩", "Planks": "木板", "Logs": "原木", "Metal": "金屬", "Minerals": "礦物塊", "Ores": "礦石", "Deep ores": "深層礦石", "Terracotta": "陶土", "Concrete": "混凝土", "Wool": "羊毛",
+ZH = {"New blocks": "新方塊", "Ice cave": "冰洞", "Sulfur cave": "硫磺洞", "New plants": "新植物", "Stone": "石材", "Soil": "土壤", "Nether": "地獄", "Polished": "磨製", "Bricks": "磚塊", "Sandstone": "砂岩", "Planks": "木板", "Logs": "原木", "Metal": "金屬", "Minerals": "礦物塊", "Ores": "礦石", "Deep ores": "深層礦石", "Terracotta": "陶土", "Concrete": "混凝土", "Wool": "羊毛",
     "Glazed": "釉陶", "Others": "其他", "Stairs, slabs, walls": "樓梯半磚牆", "Stairs, slabs, walls 2": "樓梯半磚牆 2", "Lawn": "草地", "Lawn: animals": "草地：動物", "Lawn: hill": "草地：坡", "Lawn: borders": "草地：交界", "Waterfall": "瀑布", "Basins": "淺水池", "Basin: smooth stone": "平滑石頭水池", "Deep pool": "深水池",
     "Deep pool: window": "水池側窗", "Under water": "水下", "Glass": "玻璃", "Coloured light": "彩色透光", "Mirrors": "反射", "Dark cave: ores": "暗洞礦石", "Light sources": "光源", "Redstone": "紅石", "Armour and tools": "盔甲武器", "Enchanted": "附魔裝備"}
 def sign(f, x, y, z, text, rot=0): call(f, x, y, z, "sign", t=text, r=rot)
 def stop(title, x, y, z, yaw=180, pitch=15): STOPS.append((f"{ZH[title]} {title}", x, y, z, yaw, pitch))
 
 # ---- helpers that run inside the game ----
-F["sign"] = ["$setblock ~ ~ ~ oak_sign[rotation=$(r)]{front_text:{messages:['{\"text\":\"$(t)\"}','\"\"','\"\"','\"\"']}}"]
+F["sign"] = ["$setblock ~ ~ ~ oak_sign[rotation=$(r)]{front_text:{messages:[\"$(t)\",\"\",\"\",\"\"]}}"]
 # a sample: 3 wide, 2 high, its name in the language of the player on a sign in front
-F["sample"] = ["$fill ~ ~ ~ ~2 ~1 ~ $(b)", "$setblock ~1 ~ ~1 oak_sign[rotation=0]{front_text:{messages:['{\"translate\":\"block.minecraft.$(n)\"}','\"\"','\"\"','\"\"']}}"]
+F["sample"] = ["$fill ~ ~ ~ ~2 ~1 ~ $(b)", "$setblock ~1 ~ ~1 oak_sign[rotation=0]{front_text:{messages:[{translate:\"block.minecraft.$(n)\"},\"\",\"\",\"\"]}}"]
 F["one"] = ["$setblock ~ ~ ~ $(b)"]
 # every shape that is cut from a block. b: the block, s: how stairs, slabs and walls are called
 F["shape"] = ["$fill ~ ~ ~ ~1 ~1 ~ $(b)", "$fill ~3 ~ ~ ~5 ~ ~ $(s)_stairs[facing=north]", "$fill ~3 ~ ~2 ~4 ~ ~2 $(s)_slab[type=bottom]", "$setblock ~5 ~ ~2 $(s)_slab[type=double]", "$fill ~ ~2 ~ ~1 ~2 ~ $(s)_slab[type=top]",
-              "$setblock ~3 ~1 ~ $(s)_stairs[facing=south,half=top]", "$fill ~ ~ ~2 ~1 ~ ~2 $(w)", "$setblock ~2 ~ ~3 oak_sign[rotation=0]{front_text:{messages:['{\"translate\":\"block.minecraft.$(n)\"}','\"\"','\"\"','\"\"']}}"]
+              "$setblock ~3 ~1 ~ $(s)_stairs[facing=south,half=top]", "$fill ~ ~ ~2 ~1 ~ ~2 $(w)", "$setblock ~2 ~ ~3 oak_sign[rotation=0]{front_text:{messages:[{translate:\"block.minecraft.$(n)\"},\"\",\"\",\"\"]}}"]
 
 def ground():
     F["ground"] = []; fill("ground", (0, 0, 0), (W - 1, H, D - 1), "air"); fill("ground", (0, -1, 0), (W - 1, -1, D - 1), "smooth_stone"); fill("ground", (0, -2, 0), (W - 1, -2, D - 1), "stone")
@@ -148,11 +148,32 @@ def figures():
     f = "figures"; F[f] = []; x, z = 78, 122; item = lambda i, n="": f'{{id:"minecraft:{i}",count:1{n}}}'
     fill(f, (x, -1, z), (x + 30, -1, z + 14), "smooth_stone"); glint = ',components:{"minecraft:enchantment_glint_override":true}'
     for row, extra in enumerate(("", glint)):
-        for k, (a, t) in enumerate((("leather", "wooden"), ("chainmail", "stone"), ("iron", "iron"), ("golden", "golden"), ("diamond", "diamond"), ("netherite", "netherite"))):
-            armour = ",".join(item(f"{a}_{p}", extra) for p in ("boots", "leggings", "chestplate", "helmet")); tool = ("sword", "axe")[row]
-            F[f].append(f'summon armor_stand ~{x + 3 + k * 4}.5 ~ ~{z + 4 + row * 5}.5 {{ShowArms:1b,NoBasePlate:0b,Tags:["empyrean"],ArmorItems:[{armour}],HandItems:[{item(t + "_" + tool, extra)},{item("shield") if k == 2 else "{}"}]}}')
-    for k, i in enumerate(("bow", "crossbow", "trident", "mace", "fishing_rod", "elytra")): F[f].append(f'summon armor_stand ~{x + 3 + k * 4}.5 ~ ~{z + 12}.5 {{ShowArms:1b,Tags:["empyrean"],HandItems:[{item(i)},{{}}]}}')
+        for k, (a, t) in enumerate((("leather", "wooden"), ("chainmail", "stone"), ("copper", "copper"), ("iron", "iron"), ("golden", "golden"), ("diamond", "diamond"), ("netherite", "netherite"))):
+            worn = ",".join(f"{s}:{item(f'{a}_{p}', extra)}" for s, p in (("feet", "boots"), ("legs", "leggings"), ("chest", "chestplate"), ("head", "helmet"))); tool = ("sword", "axe")[row]
+            F[f].append(f'summon armor_stand ~{x + 3 + k * 4}.5 ~ ~{z + 4 + row * 5}.5 {{ShowArms:1b,NoBasePlate:0b,Tags:["empyrean"],equipment:{{{worn},mainhand:{item(t + "_" + tool, extra)}{",offhand:" + item("shield") if a == "iron" else ""}}}}}')
+    for k, i in enumerate(("bow", "crossbow", "trident", "mace", "fishing_rod", "elytra")): F[f].append(f'summon armor_stand ~{x + 3 + k * 4}.5 ~ ~{z + 12}.5 {{ShowArms:1b,Tags:["empyrean"],equipment:{{mainhand:{item(i)}}}}}')
     stop("Armour and tools", x + 13, 0, z + 9, 180, 8); stop("Enchanted", x + 13, 0, z + 14, 180, 8)
+
+def newer():
+    """What came after 1.21.4: sulfur and cinnabar, bricks of ice and snow, icicles, crystals, poplars, copper of all kinds, small plants"""
+    f = "newer"; F[f] = []; z = 150
+    for row, names in enumerate(("sulfur potent_sulfur polished_sulfur sulfur_bricks chiseled_sulfur cinnabar polished_cinnabar cinnabar_bricks chiseled_cinnabar packed_ice_bricks chiseled_packed_ice brittle_ice snow_bricks",
+                                 "red_poplar_leaves orange_poplar_leaves yellow_poplar_leaves oak_shelf poplar_shelf dried_ghast creaking_heart trial_spawner vault copper_chest copper_golem_statue resin_block")):
+        for k, n in enumerate(names.split()): call(f, 3 + k * 4, 0, z + row * 5, "sample", b=n + ("[persistent=true]" if n.endswith("_leaves") else ""), n=n)
+    for k, (b, s, w) in enumerate((("sulfur", "sulfur", "sulfur_wall"), ("cinnabar", "cinnabar", "cinnabar_wall"), ("packed_ice_bricks", "packed_ice_brick", "packed_ice_brick_wall"), ("snow_bricks", "snow_brick", "snow_brick_wall"), ("calcite", "calcite", "calcite_wall"), ("white_concrete", "white_concrete", "poplar_fence"))):
+        call(f, 58 + k * 9, 0, z, "shape", b=b, s=s, w=w, n=b)
+    # a cave of ice and one of sulfur, open to the south
+    for x, b in ((2, "packed_ice"), (18, "sulfur")): fill(f, (x, -1, z + 12), (x + 13, 5, z + 22), b); fill(f, (x + 1, 0, z + 13), (x + 12, 4, z + 22), "air")
+    for k in range(5):
+        a, c = 4 + k * 2, z + 14 + k % 3 * 2; drops = ("base", "middle", "frustum", "tip")[-(1 + k % 4):]
+        for j, th in enumerate(drops): put(f, a, 4 - j, c, f"icicle[vertical_direction=down,thickness={th}]")
+        put(f, a, 0, c + 1, "ice_crystal" if k % 2 else "icicle[vertical_direction=up,thickness=tip]"); put(f, 20 + k * 2, 4, c, "sulfur_spike[vertical_direction=down]"); put(f, 21 + k * 2, 0, c + 1, "sulfur_spike[vertical_direction=up]")
+    fill(f, (34, -1, z + 12), (56, -1, z + 22), "grass_block"); fill(f, (58, -1, z + 12), (70, -1, z + 22), "sand")
+    for k, p in enumerate(("wildflowers[flower_amount=4]", "leaf_litter[segment_amount=4]", "bush", "firefly_bush", "open_eyeblossom", "closed_eyeblossom", "poplar_sapling")): fill(f, (35 + k * 3, 0, z + 14), (36 + k * 3, 0, z + 15), p)
+    for k, p in enumerate(("short_dry_grass", "tall_dry_grass")): fill(f, (59 + k * 3, 0, z + 14), (60 + k * 3, 0, z + 15), p)
+    put(f, 66, 0, z + 14, "cactus"); put(f, 66, 1, z + 14, "cactus_flower"); fill(f, (38, 0, z + 19), (38, 4, z + 19), "poplar_log"); fill(f, (36, 5, z + 17), (40, 7, z + 21), "red_poplar_leaves[persistent=true]")
+    for k, b in enumerate(("copper_torch", "copper_lantern", "exposed_copper_lantern", "weathered_copper_lantern", "oxidized_copper_lantern", "copper_chain", "copper_bars", "oxidized_copper_bars", "oxidized_lightning_rod")): put(f, 74 + k * 3, 0, z + 14, b)
+    stop("New blocks", 28, 0, z + 9); stop("Ice cave", 8, 0, z + 21, 180, -8); stop("Sulfur cave", 24, 0, z + 21, 180, -8); stop("New plants", 48, 0, z + 21, 180, 15)
 
 def views():
     """Something to stand on below the viewpoints that are above the ground"""
@@ -164,19 +185,19 @@ def control():
     F["start"] = ['tellraw @s {"text":"\\nEmpyrean test map","color":"aqua","bold":true}',
         f'tellraw @s {{"text":"會把你腳下往東 {W} 格、往南 {D} 格、高 {H + 3} 格範圍內的東西全部換掉，無法復原。建議在新的創造模式超平坦世界使用。","color":"yellow"}}',
         f'tellraw @s {{"text":"It replaces everything within {W} blocks east, {D} blocks south and {H + 3} blocks of height from your feet. This cannot be undone. Use a new creative superflat world.","color":"gray"}}',
-        'tellraw @s {"text":"[ 在這裡生成 / Build it here ]","color":"green","clickEvent":{"action":"run_command","value":"/function empyrean:build"},"hoverEvent":{"action":"show_text","contents":"/function empyrean:build"}}']
+        'tellraw @s {"text":"[ 在這裡生成 / Build it here ]","color":"green","click_event":{"action":"run_command","command":"/function empyrean:build"},"hover_event":{"action":"show_text","value":"/function empyrean:build"}}']
     c = [(x, z) for x in range(0, W + 16, 16) for z in range(0, D + 16, 16)]
     F["build"] = ["execute if entity @e[type=marker,tag=empyrean_origin] run tellraw @s {\"text\":\"已經有一張測試圖，請先移除 / There is one already, remove it first: /function empyrean:clear\",\"color\":\"red\"}", "execute unless entity @e[type=marker,tag=empyrean_origin] align xyz run function empyrean:build_begin"]
     F["build_begin"] = ['summon marker ~ ~ ~ {Tags:["empyrean_origin"]}', f"forceload add ~ ~ ~{W} ~{D}", 'tellraw @s {"text":"載入區域中，5 秒後開始生成 / Loading the area, building in 5 seconds","color":"gray"}', "schedule function empyrean:build_step1 5s"]
     at = "execute as @e[type=marker,tag=empyrean_origin,limit=1] at @s run function empyrean:"
     F["build_step1"] = [at + "ground", "schedule function empyrean:build_step2 10t"]
     F["build_step2"] = [at + p for p in ("samples", "shapes", "lawn")] + ["schedule function empyrean:build_step3 10t"]
-    F["build_step3"] = [at + p for p in ("water", "glass", "cave", "redstone", "figures", "views")] + [at + "unload", 'tellraw @a {"text":"測試圖完成 / The test map is ready. /function empyrean:tour","color":"green"}', "execute as @a run function empyrean:tour"]
+    F["build_step3"] = [at + p for p in ("water", "glass", "cave", "redstone", "figures", "newer", "views")] + [at + "unload", 'tellraw @a {"text":"測試圖完成 / The test map is ready. /function empyrean:tour","color":"green"}', "execute as @a run function empyrean:tour"]
     F["unload"] = [f"forceload remove ~ ~ ~{W} ~{D}"]
-    F["clear"] = ['tellraw @s {"text":"請先站在測試圖上。整個範圍會變成空氣，原本的東西不會回來 / Stand on the map first. The area becomes empty air, what was there before does not come back.","color":"yellow"}', 'tellraw @s {"text":"[ 移除測試圖 / Remove it ]","color":"red","clickEvent":{"action":"run_command","value":"/function empyrean:clear_now"}}']
+    F["clear"] = ['tellraw @s {"text":"請先站在測試圖上。整個範圍會變成空氣，原本的東西不會回來 / Stand on the map first. The area becomes empty air, what was there before does not come back.","color":"yellow"}', 'tellraw @s {"text":"[ 移除測試圖 / Remove it ]","color":"red","click_event":{"action":"run_command","command":"/function empyrean:clear_now"}}']
     F["clear_now"] = ["kill @e[tag=empyrean]", at + "clear_area", "kill @e[type=marker,tag=empyrean_origin]", 'tellraw @s {"text":"已移除 / Removed","color":"green"}']
     F["clear_area"] = [f"forceload add ~ ~ ~{W} ~{D}"]; fill("clear_area", (0, -2, 0), (W - 1, H, D - 1), "air"); F["clear_area"] += [f"kill @e[type=item,dx={W},dy={H},dz={D}]", f"forceload remove ~ ~ ~{W} ~{D}"]
-    link = lambda t, c, col="aqua": {"text": f"[{t}] ", "color": col, "clickEvent": {"action": "run_command", "value": "/" + c}}
+    link = lambda t, c, col="aqua": {"text": f"[{t}] ", "color": col, "click_event": {"action": "run_command", "command": "/" + c}}
     tour = ['tellraw @s {"text":"\\nEmpyrean 測試圖：點擊傳送 / click to go there","color":"gold"}']; F["tour"] = tour
     for k in range(0, len(STOPS), 5): tour.append("tellraw @s " + json.dumps([""] + [link(s[0], f"function empyrean:go/{k + j}") for j, s in enumerate(STOPS[k:k + 5])]))
     tour.append("tellraw @s " + json.dumps(["", link("正午 Noon", "time set noon", "yellow"), link("日落 Sunset", "time set 12300", "yellow"), link("夜晚 Night", "time set midnight", "yellow"), link("晴天 Clear", "weather clear", "gray"), link("下雨 Rain", "weather rain", "gray"), link("關夜視 Night vision off", "effect clear @s night_vision", "gray")]))
@@ -200,10 +221,10 @@ def fireworks():
     # the last thing the player sees is the sky right in front of them, whatever way they turn afterwards
     F["fireworks"] = ["function empyrean:fireworks_stop", 'execute at @s rotated ~ 0 positioned ^ ^4 ^42 run summon marker ~ ~ ~ {Tags:["empyrean_fw"]}', "schedule function empyrean:fw/0 40t replace"]
     F["fireworks_stop"] = [f"schedule clear empyrean:fw/{k}" for k in range(len(show))] + ["kill @e[type=marker,tag=empyrean_fw]"]
-    F["tour"].append("tellraw @s " + json.dumps(["", {"text": "[依序放全部煙火 / All fireworks] ", "color": "light_purple", "clickEvent": {"action": "run_command", "value": "/function empyrean:fireworks"}}, {"text": "[停止 / Stop]", "color": "red", "clickEvent": {"action": "run_command", "value": "/function empyrean:fireworks_stop"}}]))
+    F["tour"].append("tellraw @s " + json.dumps(["", {"text": "[依序放全部煙火 / All fireworks] ", "color": "light_purple", "click_event": {"action": "run_command", "command": "/function empyrean:fireworks"}}, {"text": "[停止 / Stop]", "color": "red", "click_event": {"action": "run_command", "command": "/function empyrean:fireworks_stop"}}]))
 
 def check():
-    """The game is not available here, so at least: balanced brackets, bounds, command sizes, unique stops"""
+    """What can be told without the game: balanced brackets, bounds, command sizes, unique stops"""
     import re
     for n, cmds in F.items():
         assert cmds, n
@@ -225,9 +246,9 @@ def check():
     for f in re.findall(r"empyrean:([\w/]+)", " ".join(c for v in F.values() for c in v)): assert f in F, f
     return sum(map(len, F.values()))
 
-for part in (ground, samples, shapes, lawn, water, glass, cave, redstone, figures, views, control, fireworks): part()
+for part in (ground, samples, shapes, lawn, water, glass, cave, redstone, figures, newer, views, control, fireworks): part()
 total = check(); OUT.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
-    z.writestr("pack.mcmeta", json.dumps({"pack": {"pack_format": 61, "supported_formats": {"min_inclusive": 48, "max_inclusive": 61}, "description": "Empyrean test map: /function empyrean:start"}}))
+    z.writestr("pack.mcmeta", json.dumps({"pack": {"min_format": 129, "max_format": 129, "description": "Empyrean test map: /function empyrean:start"}}))
     for n, cmds in F.items(): z.writestr(f"data/empyrean/function/{n}.mcfunction", "\n".join(cmds) + "\n")
 print(OUT, f"{len(F)} functions, {total} commands, {len(STOPS)} stops")
