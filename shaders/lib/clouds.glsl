@@ -12,9 +12,9 @@ vec3 cloudWind() { return vec3(frameTimeCounter * 7.0, 0.0, frameTimeCounter * 2
 
 float cloudCoverage(vec2 xz) {
     xz += cloudWind().xz;
-    float day = float(worldDay & 15) * 0.37;
-    float weather = 0.5 + 0.13 * sin(day * 5.1 + float(worldTime) / 24000.0 * 0.37 * 5.1);
-    float n = textureLod(noisetex, xz / 21000.0 + day, 0.0).r * 0.62 + textureLod(noisetex, xz / 6100.0, 0.0).a * 0.38;
+    float day = float(worldDay & 15) + float(worldTime) / 24000.0;      // both uses below come around after 16 days, so the sky never jumps
+    float weather = 0.5 + 0.13 * sin(day * TAU * 5.0 / 16.0);
+    float n = textureLod(noisetex, xz / 21000.0 + day * vec2(0.125, -0.1875), 0.0).r * 0.62 + textureLod(noisetex, xz / 6100.0, 0.0).a * 0.38;
     float c = smoothstep(0.30, 0.80, n + (weather - 0.5) * 0.35 + (CLOUD_COVERAGE - 1.0) * 0.45);
     return mix(c, 1.0, rainStrength * 0.8);
 }
