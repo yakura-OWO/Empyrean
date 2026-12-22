@@ -9,7 +9,7 @@ DIMS = {"world0": "DIM_OW", "world-1": "DIM_NETHER", "world1": "DIM_END"}
 
 # program -> (source, defines, stages)
 P = {
-    "shadow": ("shadow", []), "shadow_water": ("shadow", ["SH_WATER"]), "shadowcomp": ("shadowcomp", []), "shadowcomp1": ("shadowcomp1", []), "shadowcomp2": ("shadowcomp2", []), "prepare": ("prepare", []),
+    "shadow": ("shadow", []), "shadow_water": ("shadow", ["SH_WATER"]), "shadowcomp": ("shadowcomp", []), "shadowcomp1": ("shadowcomp1", []), "shadowcomp2": ("shadowcomp2", []), **{f"shadowcomp{3 + k}": ("shadowcomp3", [f"AXIS {k}"]) for k in range(3)}, "prepare": ("prepare", []),
     # the game draws full blocks and cut-out ones (grass, leaves, plants, campfires) apart; neither has to carry the code of the other
     "gbuffers_terrain": ("solid", ["GB_TERRAIN"]), "gbuffers_terrain_solid": ("solid", ["GB_TERRAIN", "SOLID_PASS"]), "gbuffers_terrain_cutout": ("solid", ["GB_TERRAIN", "CUTOUT_PASS"]), "gbuffers_damagedblock": ("solid", ["GB_PARTICLE"]),
     "gbuffers_block": ("solid", ["GB_BLOCK"]), "gbuffers_entities": ("solid", ["GB_ENTITY"]),

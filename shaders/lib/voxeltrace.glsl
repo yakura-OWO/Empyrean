@@ -2,7 +2,7 @@
 #define VOXELTRACE_GLSL
 // World-space reflections: DDA through the voxel grid with real block textures, so surfaces
 // can mirror things that are off screen or behind the player. Needs voxel.glsl and lighting.glsl.
-uniform usampler3D voxelSampler, brickSampler;
+uniform usampler3D voxelSampler, nearSampler;
 uniform sampler3D spriteTop, spriteSide;    // xy: sprite centre, z: tint.rg, w: tint.b + half size in texels
 uniform sampler2D atlasTex;
 
@@ -22,6 +22,8 @@ float shoreDistance(vec3 scene) {
     }
     return acc > 0.0 ? max(-log(acc) / 4.5 + 0.22, 0.0) : 8.0;
 }
+// blocks to the nearest thing a ray could hit, in steps of two and with some room, see shadowcomp3.glsl. 0: look closer
+int clearance(ivec3 p, bool down) { uint d = texelFetch(nearSampler, p >> 1, 0).r; return int(down ? min(d & 15u, d >> 4) : d & 15u); }
 // TRACE_INSIDE - skip: id the ray passes through (it starts inside a crystal), inner: distance covered inside it
 bool traceVoxels(vec3 scene, vec3 dir, float rough, int steps,
 #ifdef TRACE_INSIDE
@@ -30,32 +32,31 @@ bool traceVoxels(vec3 scene, vec3 dir, float rough, int steps,
                  out vec3 hit, out vec3 n, out vec4 alb, out int id) {
     vec3 v = sceneToVoxel(scene), sg = sign(dir), inv = 1.0 / (max(abs(dir), vec3(1e-5)) * mix(vec3(-1.0), vec3(1.0), greaterThanEqual(dir, vec3(0.0))));
     vec3 fw = step(0.0, dir), m;
-    ivec3 p = ivec3(floor(v)), st = ivec3(fw) * 2 - 1;
-    vec3 tm = (vec3(p) + fw - v) * inv;
+    ivec3 p = ivec3(floor(v)), ahead = ivec3(fw);
+    bool down = dir.y < 0.0; int room = clearance(p, down);
     vec2 as = vec2(textureSize(atlasTex, 0));
 #ifdef TRACE_INSIDE
     inner = -1.0;
 #endif
     for (int i = 0; i < steps; i++) {
-        ivec3 c = p >> 3;
-        bool empty = texelFetch(brickSampler, c, 0).r == 0u && (dir.y >= 0.0 || texelFetch(brickSampler, c + ivec3(0, 0, 16), 0).r == 0u);
-        vec3 te = empty ? (vec3(c) + fw) * 8.0 * inv - v * inv : tm;
+        // to the far side of the box around this block that is known to be empty, or just of the block itself
+        ivec3 lo = room > 0 ? ((p >> 1) - room + 1) * 2 : p, hi = room > 0 ? ((p >> 1) + room) * 2 : p + 1;
+        vec3 te = (mix(vec3(lo), vec3(hi), fw) - v) * inv;
         m = te.x < te.y ? (te.x < te.z ? vec3(1, 0, 0) : vec3(0, 0, 1)) : (te.y < te.z ? vec3(0, 1, 0) : vec3(0, 0, 1));
         float t = dot(te, m);
-        if (empty) {                    // leap to the far side of the brick
-            ivec3 q = clamp(ivec3(floor(v + dir * t)), c * 8, c * 8 + 7), e = ivec3(m);
-            p = q * (1 - e) + (c * 8 + (st + 1) / 2 * 8 + (st - 1) / 2) * e;
-            tm = (vec3(p) + fw - v) * inv;
-        } else {
-            p += st * ivec3(m); tm += abs(inv) * m;
-        }
+        ivec3 e = ivec3(m);
+        p = clamp(ivec3(floor(v + dir * t)), lo, hi - 1) * (1 - e) + (hi * ahead + (lo - 1) * (1 - ahead)) * e;
         if (any(lessThan(p, ivec3(0))) || any(greaterThanEqual(p, VOXEL_DIM))) return false;
+        room = clearance(p, down);
+#ifndef TRACE_INSIDE
+        if (room > 0) continue;
+#endif
         id = int(texelFetch(voxelSampler, p, 0).r);
 #ifdef TRACE_INSIDE
         if (id == skip) continue;
         if (inner < 0.0) inner = t;
 #endif
-        if (id == 0 || id == ID_PARTIAL || (id == ID_WATER && dir.y >= 0.0) || (id >= ID_STAINED && id <= ID_PORTAL && id != ID_ICE && id != ID_SLIME && id != ID_HONEY)) continue;
+        if (id == 0 || (id == ID_WATER && !down) || !stopsRay(id)) continue;
         n = -m * sg;
         vec3 f = v + dir * t - vec3(p);
         hit = scene + dir * t;

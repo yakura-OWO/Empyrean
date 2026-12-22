@@ -175,6 +175,8 @@ const vec3 goldF0 = vec3(1.0, 0.62, 0.135);
 bool isSlab(int id) { return id == ID_FRAMED || id == ID_MARBLE || id == ID_CRYSTALLINE || id == ID_SMOOTH; }        // polished stone
 bool isFramed(int id) { return (isSlab(id) && id != ID_SMOOTH) || id == 102 || id == ID_LAPIS || id == ID_MINERAL; }
 bool isGem(int id) { return id == ID_GEM || id == ID_EMERALD || id == ID_AMETHYST; }
+// what a reflected ray may hit: panes and torches let it pass
+bool stopsRay(int id) { return id != 0 && id != ID_PARTIAL && (id < ID_STAINED || id > ID_PORTAL || id == ID_ICE || id == ID_SLIME || id == ID_HONEY); }
 bool isVxGem(int id) { return id == VX_GEM || id == VX_EMERALD || id == VX_AMETHYST; }
 // light lost per block of crystal. k: 0 diamond, 1 emerald, 2 amethyst, 3 dense ice, 4 amethyst cluster
 vec3 crystalExt(int k) { return k == 0 ? vec3(1.50, 0.42, 0.20) : k == 1 ? vec3(2.8, 0.52, 1.9) : k == 2 || k == 4 ? vec3(0.95, 2.2, 0.40) : vec3(0.62, 0.19, 0.09); }

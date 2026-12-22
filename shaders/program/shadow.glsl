@@ -25,7 +25,6 @@ uniform sampler2D gtexture;
 #ifdef COLORED_LIGHT
 layout(r8ui) writeonly uniform uimage3D voxelImg;
 layout(rgba16) writeonly uniform image3D topImg;
-layout(r8ui) writeonly uniform uimage3D brickImg;
 layout(rgba16) writeonly uniform image3D sideImg;
 #endif
 
@@ -64,8 +63,6 @@ void main() {
                 if (id != 0u) {
                     imageStore(voxelImg, iv, uvec4(id, 0u, 0u, 0u));
 #ifdef VOXEL_REFLECTIONS
-                    // 8^3 bricks let reflection rays jump over empty space (second half of z: water)
-                    if (id < uint(ID_STAINED) || (id >= uint(ID_ICE) && id <= uint(ID_HONEY)) || id > uint(ID_PORTAL)) imageStore(brickImg, (iv >> 3) + ivec3(0, 0, bid == ID_WATER ? 16 : 0), uvec4(1u));
                     // remember which sprite this block shows, for world-space reflections
                     vec2 hs = abs(gl_MultiTexCoord0.xy - mc_midTexCoord.xy) * vec2(textureSize(gtexture, 0));
                     // The vertex colour also holds ambient occlusion, which differs between the faces that share this
