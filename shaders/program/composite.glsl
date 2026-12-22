@@ -56,6 +56,10 @@ void main() {
 #else
     vec3 amb = toLinear(fogColor);
 #endif
+#ifdef DIM_OW
+    // Where the water ends above us: every block of it takes one level of sky light. Without any of that, the height of the sea has to do
+    float surfaceY = cameraPosition.y + (1.0 - eyeSky) * 15.0; surfaceY = mix(max(surfaceY, 62.9), surfaceY, smoothstep(0.0, 0.15, eyeSky));
+#endif
     float cs = 1.0;
     for (int i = 0; i < VL_STEPS + FOG_TAIL; i++) {
         float x = (float(i) + dither) / float(VL_STEPS);
@@ -84,7 +88,7 @@ void main() {
 #else
         if (water) {
             vec3 sh = t < shadowDistance ? shadowHard(p) : vec3(eyeSky);
-            float depthBelow = max(62.9 - wp.y, 0.0);
+            float depthBelow = max(surfaceY - wp.y, 0.0);
             sig = waterExt;
             S = waterScatter * (lc * sh * phase * 2.6 * exp(-waterExt * depthBelow * 0.8) + amb * 1.5 * exp(-waterExt * depthBelow * 0.9));      // bright under the surface, deep blue below
         } else {
