@@ -40,14 +40,18 @@ void main() {
     // half of a rectangle: its longest side runs through the middle
     vec3 a = v_scenePos[0], b = v_scenePos[1], c = v_scenePos[2]; float ab = distance(a, b), bc = distance(b, c), ca = distance(c, a), h = max(ab, max(bc, ca)) * 0.35355;
     vec3 mid = ab >= bc && ab >= ca ? (a + b) * 0.5 : bc >= ca ? (b + c) * 0.5 : (c + a) * 0.5, right = gbufferModelViewInverse[0].xyz, up = gbufferModelViewInverse[1].xyz; vec4 col = v_tint[0];
+#ifdef IRIS_PARTICLE_PROPERTIES_SUPPORT
+    bool spark = v_bid[0] == 1;
+#else
     // the sparks of fireworks start at 99 percent. Smoke, which is as bright inside a fire and as grey, is never see-through
     bool spark = col.a < 0.9975 && textureSize(gtexture, 0).x <= 512 && min(v_lm[0].x, v_lm[0].y) > 0.97 && max(col.r, max(col.g, col.b)) > 0.12 && h < 0.30;
-    bool plain = min(col.r, min(col.g, col.b)) > 0.985;            // the tail of a rising rocket, or a burst of pure white
     if (spark) {            // embers of lava and fires glow just as bright, but their sprite has a colour of its own
         vec2 lo = min(v_uv[0], min(v_uv[1], v_uv[2])), hi = max(v_uv[0], max(v_uv[1], v_uv[2])); vec3 sum = vec3(0.0);
         for (int i = 0; i < 16; i++) { vec4 t = textureLod(gtexture, mix(lo, hi, (vec2(i & 3, i >> 2) + 0.5) / 4.0), 0.0); sum += t.rgb * step(0.1, t.a); }
         float top = max(sum.r, max(sum.g, sum.b)); spark = top > 0.0 && top - min(sum.r, min(sum.g, sum.b)) < 0.12 * top;
     }
+#endif
+    bool plain = min(col.r, min(col.g, col.b)) > 0.985;            // the tail of a rising rocket, or a burst of pure white
     uv = v_uv[0]; lm = v_lm[0]; tint = col; nrm = v_nrm[0]; bid = v_bid[0]; sprite = vec4(float(gl_PrimitiveIDIn / 2), 0.0, 0.0, 0.0); tangent = v_tangent[0];
     if (!spark) {
         for (int i = 0; i < 3; i++) { vec3 d = v_scenePos[i] - mid; uv = v_uv[i]; lm = v_lm[i]; tint = v_tint[i]; nrm = v_nrm[i]; corner = vec3(vec2(dot(d, right), dot(d, up)) / max(h, 1e-4), 0.0); scenePos = v_scenePos[i]; gl_Position = toPart(gl_in[i].gl_Position); EmitVertex(); }

@@ -36,6 +36,9 @@ in vec4 mc_midTexCoord;
 in vec4 mc_Entity;
 in vec4 at_midBlock;
 #endif
+#if defined GB_PARTICLE && defined IRIS_PARTICLE_PROPERTIES_SUPPORT
+in vec4 mc_Entity;         // see particle.properties
+#endif
 #ifdef HAS_TANGENT
 in vec4 at_tangent;
 #endif
@@ -118,6 +121,9 @@ void main() {
 #endif
 #ifdef GB_BLOCK
     bid = max(blockEntityId, 0);
+#endif
+#if defined GB_PARTICLE && defined IRIS_PARTICLE_PROPERTIES_SUPPORT
+    bid = int(max(mc_Entity.x, 0.0) + 0.5);
 #endif
 #if defined GB_HAND || defined GB_ENTITY
     bid = currentRenderedItemId > 0 && currentRenderedItemId < 256 ? currentRenderedItemId : 0;
@@ -597,9 +603,13 @@ void main() {
     }
 #endif
 #ifdef GB_PARTICLE
-    // vanilla draws water in flat blue. Splashes: white vertex colour (block fragments are grey), drips: tinted (0.2, 0.3, 1)
+    // vanilla draws water in flat blue
+#ifdef IRIS_PARTICLE_PROPERTIES_SUPPORT
+    bool splash = bid == 2, drop = splash || bid == 3;
+#else       // splashes: white vertex colour (block fragments are grey), drips: tinted (0.2, 0.3, 1)
     bool splash = min(tint.r, min(tint.g, tint.b)) > 0.97 && c.b > c.r * 1.5 && c.b > c.g * 1.12 && lm.x < 0.97;
     bool drop = splash || all(lessThan(abs(tint.rgb - vec3(0.2, 0.3, 1.0)), vec3(0.02)));
+#endif
     if (splash && snowAmount() > 0.5) discard;
     if (splash) { vec2 f = fract(uv * vec2(textureSize(gtexture, 0))) - 0.5; if (dot(f, f) > 0.16) discard; }
 #endif
