@@ -610,9 +610,17 @@ void main() {
             float y = p.y, w = mix(0.10, 0.55, y * y), x = abs(p.x), grain = 0.55 + 0.9 * textureLod(noisetex, vec2(id * 0.37, y * 0.55 - frameTimeCounter * 0.10), 0.0).b;
             float line = smoothstep(w, w * 0.25, x), glow = exp(-x * 3.2) * 0.16, along = smoothstep(0.0, 0.25, y) * mix(0.35, 1.0, y) * mix(grain, 1.0, life); hot = smoothstep(0.93, 0.985, y) * line * smoothstep(1.0, 0.985, y);
             e = (line * along + glow * along * (1.0 - smoothstep(0.7, 1.0, x))) * mix(0.35, 1.0, life) + hot;
+            if (corner.z > 2.5) {        // charcoal and titanium: countless golden sparks that go on glimmering in the tail
+                float g = hash12(vec2(floor(p.x * 2.5) + id * 7.0, floor(y * 46.0 + id * 9.0 - frameTimeCounter * 5.0))), on = step(0.62, fract(g * 7.0 + frameTimeCounter * (2.0 + 5.0 * g)));
+                e = max(e * 0.55, (exp(-x * x * 5.0) * (0.10 + 0.95 * on * smoothstep(1.0, 0.3, x))) * smoothstep(0.0, 0.35, y) * mix(0.55, 1.0, life)) + hot;
+            }
         } else { float r = length(p); hot = exp(-r * r * 60.0); e = (hot + exp(-r * 5.0) * 0.20) * smoothstep(1.0, 0.6, r); }
+        e *= (1.0 - smoothstep(0.55 + 0.25 * fract(id * 5.3), 0.97, (1.0 - life) * 2.0)) * smoothstep(1.5, 6.0, length(scenePos));
         if (e * 3.0 <= dth) discard;
-        vec3 hue = toLinear(tint.rgb / max(max(tint.r, max(tint.g, tint.b)), 0.01)); outEmit.rgb = mix(hue, vec3(1.0, 0.92, 0.78), max(0.65 * smoothstep(0.80, 1.0, life) * (corner.z > 1.5 ? 1.0 - 0.6 * p.y : 1.0), hot * 0.7)) * (4.0 + 34.0 * e + 90.0 * hot * tw) * (0.25 + 0.75 * life);
+        vec3 hue = toLinear(tint.rgb / max(max(tint.r, max(tint.g, tint.b)), 0.01)); if (corner.z > 2.5) hue = mix(vec3(1.0, 0.42, 0.10), hue, max(smoothstep(0.35, 0.9, p.y) * 0.9, min(sprite.w * 1.2, 0.8)));          // among others a star keeps more of its own colour
+        if (sprite.y > 0.5) { float on = step(0.72, hash12(vec2(id * 3.1, floor(frameTimeCounter * 14.0)))); hue = mix(hue, vec3(1.0), on * 0.8); hot += on * 0.5 * e; e *= 0.45 + 1.6 * on; }          // strobe
+        hue *= mix(vec3(1.0), hue, 0.6);            // deeper: whatever is this bright turns pale
+        outEmit.rgb = mix(hue, vec3(1.0, 0.92, 0.78), max(0.65 * (1.0 - 0.9 * sprite.z) * smoothstep(0.80, 1.0, life) * (corner.z > 1.5 ? 1.0 - 0.6 * p.y : 1.0), hot * 0.7)) * (1.6 + 13.0 * e + 80.0 * hot * tw) * (0.25 + 0.75 * life) * (1.0 - 0.72 * sprite.z) * (1.0 - sprite.w);
         writeSurface(vec3(0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 0.0, 1.0); return;
     }
     if (sheet) {

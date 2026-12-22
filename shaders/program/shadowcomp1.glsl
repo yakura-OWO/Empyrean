@@ -11,8 +11,6 @@ uniform vec3 relativeEyePosition;
 layout(rgba16f) uniform image2D waveImg;
 layout(r32ui) readonly uniform uimage2D stirImg;
 layout(rgba16f) uniform image2D printImg;
-layout(r32i) uniform iimage2D burstImg;
-layout(rgba32f) writeonly uniform image2D burstMidImg;
 
 #ifdef INTERACTION
 vec4 last(ivec2 p) { return any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, ivec2(IA_N))) ? vec4(0.0) : imageLoad(waveImg, p + ivec2((frameCounter + 1 & 1) * IA_N, 0)); }
@@ -68,17 +66,6 @@ void prints(ivec2 gid) {
 }
 #endif
 void main() {
-    if (gl_GlobalInvocationID.x == 0u && gl_GlobalInvocationID.y == 0u) {          // the middle of every firework, see particle_gs.glsl
-        vec4 mid[32]; vec3 col[32];
-        for (int i = 0; i < 32; i++) {
-            int v[8]; for (int k = 0; k < 8; k++) { v[k] = imageLoad(burstImg, ivec2(i, k)).r; imageStore(burstImg, ivec2(i, k), ivec4(0)); }
-            float n = float(v[3]), m = 1.0 / max(n, 1.0); mid[i] = vec4(vec3(v[0], v[1], v[2]) * m / 64.0, n); col[i] = vec3(v[4], v[5], v[6]) * m / 255.0;
-        }
-        for (int i = 0; i < 32; i++) {          // groups of one colour close to each other are parts of the same burst
-            vec4 a = vec4(0.0); if (mid[i].w > 0.5) for (int k = 0; k < 32; k++) if (mid[k].w > 0.5 && distance(mid[k].xyz, mid[i].xyz) < 9.0 && distance(col[k], col[i]) < 0.16) a += vec4(mid[k].xyz, 1.0) * mid[k].w;
-            imageStore(burstMidImg, ivec2(i, 0), vec4(a.xyz / max(a.w, 1.0), a.w)); imageStore(burstMidImg, ivec2(i, 1), vec4(col[i], 1.0));
-        }
-    }
 #if defined INTERACTION && defined COLORED_LIGHT
     prints(ivec2(gl_GlobalInvocationID.xy));
 #endif
