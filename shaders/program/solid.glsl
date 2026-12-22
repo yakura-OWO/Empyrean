@@ -617,7 +617,11 @@ void main() {
     }
     if (sheet) {
         cut = max(dth, 0.01); float grey = 1.0 - smoothstep(0.04, 0.16, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)));
-        if (grey > 0.5 && sprite.x >= 0.0 && length(fwidth(corner.xy)) < 0.25) {       // smoke: the sprite only lends its colour and strength, the shape is a soft ball torn by the wind
+        float hue1 = max(tint.r, max(tint.g, tint.b)) - min(tint.r, min(tint.g, tint.b));
+        if (grey > 0.5 && tint.b - tint.r > 0.2 && abs(tint.r - tint.g) < 0.03) {          // what drifts in water: motes, not the blue squares of the game
+            float r = length(corner.xy) * 2.6; if (exp(-r * r * 1.6) * 0.55 <= dth) discard;
+            c = vec4(0.50, 0.55, 0.50, 1.0);
+        } else if (grey > 0.5 && hue1 < 0.06 && sprite.x >= 0.0 && length(fwidth(corner.xy)) < 0.25) {       // smoke: the sprite only lends its colour and strength, the shape is a soft ball torn by the wind
             vec2 q = corner.xy * 0.16 + sprite.x * 0.173; float n = textureLod(noisetex, q - vec2(0.0, frameTimeCounter * 0.020), 0.0).r * 0.62 + textureLod(noisetex, q * 2.7 - vec2(0.0, frameTimeCounter * 0.045), 0.0).a * 0.38;
             c.a = tint.a * smoothstep(1.05, 0.10, length(corner.xy) + (n - 0.5) * 1.5) * 0.62; c.rgb = vec3(0.60, 0.58, 0.56);
         }
