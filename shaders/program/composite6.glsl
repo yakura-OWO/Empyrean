@@ -71,25 +71,20 @@ vec3 lensFlare(vec2 uv) {
 #ifdef WET_LENS
 uniform float wetLens;          // 1 under water, runs down to 0 after surfacing
 uniform sampler2D noisetex;
-// film of water that runs off the lens
-vec2 lensWater(vec2 uv, float k) {
-    vec2 p = uv * vec2(aspectRatio, 1.0), o = vec2(0.0); float t = frameTimeCounter;
-    vec2 e = vec2(0.004, 0.0), q = p * vec2(0.36, 0.045) + vec2(0.0, t * 0.17 + k * 0.5);
-    float h = textureLod(noisetex, q, 0.0).r;
-    o += vec2(textureLod(noisetex, q + e.xy, 0.0).r - h, textureLod(noisetex, q + e.yx, 0.0).r - h) * vec2(0.20, 0.05) * smoothstep(0.25, 0.9, k);
-    for (int i = 0; i < 2; i++) {       // drops that stay behind a little longer
-        vec2 g = p * (9.0 + 7.0 * float(i)), c = floor(g); float a = hash12(c + 3.0 + float(i) * 17.0), b = hash12(c + 41.0);
-        vec2 d = fract(g) - 0.5 - (vec2(b, fract(a * 9.0)) - 0.5) * 0.5; float r = (0.10 + 0.20 * b) * step(0.72, a) * smoothstep(0.0, 0.5, k - 0.25 * fract(b * 5.0)), l = length(d);
-        if (l < r) o -= d * (1.0 - l / r) * 0.10;
-    }
-    return o;
+// The sheet of water that is left on the eyes: it bends the whole picture in rolling waves and calms down within about a second. k runs from 1 to 0
+vec3 lensWater(vec2 uv, float k) {
+    float t = frameTimeCounter, a = k * k * (3.0 - 2.0 * k); vec2 p = uv * vec2(aspectRatio, 1.0) + vec2(0.0, t * 0.22);         // it runs down
+    vec4 n0 = textureLod(noisetex, p * vec2(0.110, 0.060) + t * 0.010, 0.0), n1 = textureLod(noisetex, p * vec2(0.235, 0.120) - t * 0.017, 0.0);
+    float w = sin(p.x * 17.0 + n0.r * 16.0 + t * 3.1) * 0.55 + sin(p.x * 31.0 - n1.r * 19.0 - t * 4.3 + p.y * 9.0) * 0.30 + (n1.g - 0.5) * 1.2, v = sin(p.y * 13.0 + n0.g * 17.0 - t * 2.3) * 0.5 + (n1.r - 0.5);
+    vec2 o = vec2(v * 0.010, w * 0.024) * a, at = clamp(uv + o * smoothstep(vec2(0.0), vec2(0.06), uv) * smoothstep(vec2(0.0), vec2(0.06), 1.0 - uv), 0.002, 0.998), d = vec2(0.0022, 0.0040) * a;
+    return (textureLod(colortex0, at, 0.0).rgb * 2.0 + textureLod(colortex0, clamp(at + d, 0.002, 0.998), 0.0).rgb + textureLod(colortex0, clamp(at - d, 0.002, 0.998), 0.0).rgb) * 0.25;
 }
 #endif
 void main() {
     vec3 c = texelFetch(colortex0, ivec2(gl_FragCoord.xy), 0).rgb;
 #ifdef WET_LENS
     float wetK = isEyeInWater == 0 ? wetLens : 0.0;
-    if (wetK > 0.01) c = textureLod(colortex0, clamp(texcoord + lensWater(texcoord, wetK), 0.002, 0.998), 0.0).rgb;
+    if (wetK > 0.01) c = lensWater(texcoord, wetK);
 #endif
     if (BLOOM > 0.0) {
         vec3 b = vec3(0.0); float ws = 0.0;
