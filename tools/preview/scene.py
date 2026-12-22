@@ -446,11 +446,16 @@ def mesh(w, has_sky=True):
     q = 1 / 16.      # panes along x: big faces, and edges cut from the middle of another sprite
     for idx, body, edge, (n, cs) in [(np.argwhere(w == N[b]), bd, e, f) for b, bd, e in (("pane", "pane", "pane_top"), ("cpane", "glass", "cpane_top")) for f in F]:
         if n[2]:
-            c = np.array(cs, np.float32); c[:, 2] = 9 * q if n[2] > 0 else 7 * q; emit("translucent", idx, c, n, np.full(len(idx), T[body]), idx)
+            for x0, x1, dx in ((0, 7, -1), (7, 9, 0), (9, 16, 1)):          # an arm towards each neighbour, and the post between them
+                at = idx[w[tuple((idx + (dx, 0, 0)).T)] == w[tuple(idx.T)]]; c = np.array(cs, np.float32); flip = c[0, 0] > .5; c[:, 0] = (x0 + c[:, 0] * (x1 - x0)) * q; c[:, 2] = 9 * q if n[2] > 0 else 7 * q
+                emit("translucent", at, c, n, np.full(len(at), T[body]), at, ((16 - x1) * q, 0, (16 - x0) * q, 1) if flip else (x0 * q, 0, x1 * q, 1))
+        elif n[0]:
+            at = idx[w[tuple((idx + n).T)] != w[tuple(idx.T)]]; c = np.array(cs, np.float32); c[:, 2] = (7 + c[:, 2] * 2) * q; c[:, 0] = (9 if n[0] > 0 else 7) * q          # where the row ends
+            emit("translucent", at, c, n, np.full(len(at), T[body]), at, (7 * q, 0, 9 * q, 1))
         elif n[1]:
             for x0, x1 in ((0, 7), (7, 9), (9, 16)):
                 c = np.array([(x0, n[1] > 0, 7), (x1, n[1] > 0, 7), (x1, n[1] > 0, 9), (x0, n[1] > 0, 9)], np.float32) * (q, 1, q); c = c if n[1] < 0 else c[::-1]
-                m = len(idx); before = len(out["translucent"]); emit("translucent", idx, c, n, np.full(m, T[edge]), idx)
+                at = idx[w[tuple((idx + ((x0 > 8) - (x1 < 8), 0, 0)).T)] == w[tuple(idx.T)]]; m = len(at); before = len(out["translucent"]); emit("translucent", at, c, n, np.full(m, T[edge]), at)
                 if len(out["translucent"]) > before:
                     v = out["translucent"][-1]; ty, tx = divmod(T[edge], 16); uu = np.stack([c[:, 2], c[:, 0]], -1); v[..., 10] = (tx + uu[:, 0]) / 16; v[..., 11] = (ty + uu[:, 1]) / 16; v[..., 18:20] = v[:, :, 10:12].mean(1, keepdims=True)
     idx = np.argwhere(k == 7)        # campfires: four logs and two crossed flames

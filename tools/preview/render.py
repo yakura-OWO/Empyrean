@@ -101,7 +101,7 @@ class Renderer:
         s.brick = s.tex3d(16, 8, 32, 0x8232, 0x8D94, 0x1401, None, False, True)
         s.sprites = [s.tex3d(128, 64, 128, 0x805B, 0x1908, 0x1406, None, False, True) for _ in (0, 1)]
         s.fl = [s.tex3d(128, 64, 128, 0x881A, 0x1908, 0x1406, None, False) for _ in (0, 1)]
-        s.wave = s.tex2d(512, 256, 0x881A, 0x1908, 0x1406); s.stir = s.tex2d(256, 256, 0x8236, 0x8D94, 0x1405, near=True); s.prints = s.tex2d(512, 512, 0x881A, 0x1908, 0x1406); s.burst = s.tex2d(32, 8, 0x8235, 0x8D94, 0x1404, near=True); s.bmid = s.tex2d(32, 2, 0x8814, 0x1908, 0x1406, near=True)
+        s.wave = s.tex2d(512, 256, 0x881A, 0x1908, 0x1406); s.stir = s.tex2d(256, 256, 0x8236, 0x8D94, 0x1405, near=True); s.prints = s.tex2d(512, 512, 0x881A, 0x1908, 0x1406); s.burst = s.tex2d(64, 8, 0x8235, 0x8D94, 0x1404, near=True); s.bmid = s.tex2d(64, 5, 0x8814, 0x1908, 0x1406, near=True)
         for t in s.fl + s.sprites: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
         s.nrm = s.tex2d(1, 1, 0x8058, 0x1908, 0x1401, np.array([[[128, 128, 255, 255]]], np.uint8)); s.spec = s.tex2d(1, 1, 0x8058, 0x1908, 0x1401, np.zeros((1, 1, 4), np.uint8))
         s.fbo = gen(gl.GenFramebuffers); s.zero()
@@ -209,6 +209,37 @@ class Renderer:
         if "smoke" in kind:
             for k in range(26): f = k / 26; one(np.array((12.5, 22.9 + f * 5, 38.5)) + rng.normal(0, .08 + f * .25, 3), .28 + .25 * f, "smoke", (1, 1, 1, .9 * (1 - f) ** .5), (60, 240))
             for k in range(9): one(np.array((12.5, 22.6 + .16 * k, 38.5)) + rng.normal(0, .35, 3), .05 + .02 * k % .11, "lava", (1, 1, 1, 1), (240, 240))          # embers that pop out of the fire
+        if "motes" in kind:            # what the game lets float in water
+            for k in range(60): one(cam + mv[:3, :3].T @ np.array((rng.uniform(-1.6, 1.6), rng.uniform(-1, 1), -rng.uniform(.8, 4))), rng.uniform(.02, .08), "smoke", (.4, .4, .7, 1), (0, 200))
+        if "flames" in kind:          # what burning blocks give off: grey, opaque, and as bright as a spark
+            for k in range(60): g = rng.uniform(.1, .3); one(np.array((12.5, 22.4, 38.5)) + (rng.uniform(-1.5, 1.5), rng.uniform(0, 1.6), rng.uniform(-1.5, 1.5)), .12, "smoke", (g, g, g, 1), (240, 240))
+        if "show" in kind:          # where, then every star of the rocket: shape, colours, colours it fades to, trail, twinkle. They go off two ticks apart
+            now = max(clock - 40.05, 0) * 20; way = lambda n: (1 - .91 ** n) / .09; drop = lambda n: np.array((0, .004 / .09 * (n - way(n)), 0))
+            for r, (c, stars) in enumerate(SHOW[kind[kind.index("show"):]]):
+                c = np.array(c, float); rr = np.random.default_rng(r + 90)
+                for k in range(24): one(c - (0, 1 + k * .9, 0) + rr.normal(0, .1, 3), .085, "spark", (1, 1, 1, .99 if k < 8 else 1 - k / 30), (240, 240))          # the tail of its way up
+                for i, (sort, col, fade, trail, tw) in enumerate(stars):
+                    rr = np.random.default_rng(r * 20 + i); tk = int(now - 2 * i)
+                    if now < 2 * i: continue
+                    if sort in ("small", "large"):
+                        m, v = (2, .25) if sort == "small" else (4, .5); g = [np.array(o) for o in np.ndindex(2*m+1, 2*m+1, 2*m+1)]; g = [o - m for o in g if max(abs(o - m)) == m]; vs = [o / np.linalg.norm(o) * v + rr.normal(0, .05, 3) for o in g]
+                    elif sort == "burst": b = rr.normal(0, .05, 2); vs = [np.array((rr.normal(0, .15) + b[0], rr.random() * .5, rr.normal(0, .15) + b[1])) for _ in range(70)]
+                    else:
+                        sh = [(0, 1), (.3455, .309), (.9511, .309), (.3795918367, -.1265306122), (.6122448979, -.8040816326), (0, -.3591836734)] if sort == "star" else [(0, .2), (.2, .2), (.2, .6), (.6, .6), (.6, .2), (.2, .2), (.2, 0), (.4, 0), (.4, -.6), (.2, -.6), (.2, -.4), (0, -.4)]
+                        vs = [np.array((sh[0][0], sh[0][1], 0)) * .5]; f = .3 if sort == "star" else -.1
+                        for t in range(3):
+                            an = f + t * math.pi * (.34 if sort == "star" else .034)
+                            for (a, b), (e, g) in zip(sh, sh[1:]):
+                                for q8 in (.25, .5, .75, 1.):
+                                    x, y = (a + (e - a) * q8) * .5, (b + (g - b) * q8) * .5; vs += [np.array((x * math.cos(an) * s0, y, x * math.sin(an) * s0)) for s0 in (-1, 1)]
+                    rgb = lambda h: np.array((h >> 16, h >> 8 & 255, h & 255)) / 255.
+                    def spark(p, life, age, c0, c1):
+                        if age > life or tw and age >= life // 3 and (age + life) // 3 % 2: return
+                        old = max(age - life // 2, 0); cc = c0 if c1 is None else c1 + (c0 - c1) * .8 ** old; one(p, .085, "spark", (*cc, 1 - old / life if old else .99), (240, 240))
+                    for v in vs:
+                        life = 48 + int(rr.integers(0, 12)); c0 = rgb(int(col[rr.integers(len(col))])); c1 = rgb(int(fade[rr.integers(len(fade))])) if fade else None; at = lambda n: c + v * way(n) - drop(n); spark(at(tk), life, tk, c0, c1)
+                        if trail:
+                            for bt in range(2 - life % 2, min(tk, life // 2 - 1) + 1, 2): l2 = 48 + (bt * 7 + life) % 12; spark(at(bt) - drop(tk - bt), l2, l2 // 2 + tk - bt, c0, c1)
         if "firework" in kind:
             bt = 1 - math.exp(-4.2 * max(clock - 40.1, 0))
             for k in range(24): one(np.array((37, 24 + k * .8, 30)) + rng.normal(0, .12, 3), .085, "spark", (1, 1, 1, 1 - k / 40), (240, 240))          # the tail of a rising rocket
@@ -267,6 +298,12 @@ class Renderer:
         gl.EndQuery(0x88BF); r = C.c_uint64(); gl.GetQueryObjectui64v(q[1], 0x8866, C.byref(r)); s.times[q[0]] = min(s.times.get(q[0], 1e9), r.value / 1e6)       # minimum: robust while other programs use the GPU
     # -- one frame ----------------------------------------------------------
     def render(s, cfg, dt=1 / 60):
+        if "player" in cfg:         # eyes and view of somebody seen from behind: the camera swings around them when they turn
+            eye, (yaw, pitch) = cfg["player"](s.frame * dt); y, p = math.radians(yaw), math.radians(pitch); cfg = dict(cfg, look=(yaw, pitch), cam=tuple(np.array(eye) - 4 * np.array((-math.sin(y) * math.cos(p), -math.sin(p), math.cos(y) * math.cos(p)))))
+            cfg["trail"] = tuple(np.array(cfg["cam"]) - eye)
+        if callable(cfg.get("fluid")): cfg = dict(cfg, fluid=cfg["fluid"](s.frame * dt))
+        if s.frame == 0: s.wet = 0.
+        up, down = map(float, re.search(r"wetLens = smooth\(2, .*, ([0-9.]+), ([0-9.]+)\)", (SH / "shaders.properties").read_text(encoding="utf-8")).groups()); w0 = float(cfg.get("fluid", 0) == 1); s.wet = w0 + (s.wet - w0) * .5 ** (dt / (.1 * (up if w0 > s.wet else down)))          # Iris counts half lives in tenths of a second
         cam = np.array(cfg["cam"], float); yaw, pitch = map(math.radians, cfg["look"]); s.cam = cam; t = cfg.get("time", 6000) % 24000
         mv = rotx(pitch) @ roty(yaw + math.pi); near, far = .05, cfg.get("far", 160.)
         f = 1 / math.tan(math.radians(cfg.get("fov", 70)) / 2); zf = far * 4
@@ -286,7 +323,7 @@ class Renderer:
             shadowProjection=spr, shadowProjectionInverse=np.linalg.inv(spr), cameraPosition=tuple(cam + np.array(cfg.get("shift", (0, 0, 0)))), sunPosition=v3(sunw), moonPosition=v3(-sunw), shadowLightPosition=v3(li),
             fogColor=cfg.get("fog", (.6, .7, 1.)), skyColor=(.5, .7, 1.), viewWidth=s.w, viewHeight=s.h, aspectRatio=s.w / s.h, near=near, far=far, frameTimeCounter=cfg.get("clock", 40.) + s.frame * dt, frameTime=dt,
             rainStrength=cfg.get("rain", 0.), wetness=cfg.get("wet", cfg.get("rain", 0.)), sunAngle=sunA, nightVision=0., blindness=0., darknessFactor=0., darknessLightFactor=0., screenBrightness=.5,
-            snowyBiome=cfg.get("snowy", 0.), seasonal=cfg.get("seasonal", 1.), wetLens=cfg.get("wetlens", 0.), frameCounter=s.frame, worldTime=int(t), worldDay=cfg.get("day", 2), moonPhase=cfg.get("phase", 0), isEyeInWater=cfg.get("fluid", 0),
+            snowyBiome=cfg.get("snowy", 0.), seasonal=cfg.get("seasonal", 1.), wetLens=cfg.get("wetlens", s.wet), frameCounter=s.frame, worldTime=int(t), worldDay=cfg.get("day", 2), moonPhase=cfg.get("phase", 0), isEyeInWater=cfg.get("fluid", 0),
             heldBlockLightValue=cfg.get("held", 0), heldBlockLightValue2=0, heldItemId=100, heldItemId2=0, eyeBrightnessSmooth=(0, cfg.get("eye", 240)), entityColor=(0,) * 4, currentRenderedItemId=0, alphaTestRef=.1, blockEntityId=0, renderStage=0,
             centerDepthSmooth=.99, relativeEyePosition=cfg["trail"] if "trail" in cfg else tuple(cam - np.array(cfg["walker"](s.frame * dt) if "walker" in cfg else cam - (0, 60, 0))), dhProjectionInverse=np.linalg.inv(dpr), dhRenderDistance=scene.LOD_R)
         s.u["previousCameraPosition"] = prev["cameraPosition"] if prev else s.u["cameraPosition"]
@@ -299,7 +336,7 @@ class Renderer:
         s.target([s.scol], s.sdepth[0], (s.smres,) * 2); gl.ClearBufferfv(0x1801, 0, one); gl.ClearBufferfv(0x1800, 0, one); q = s.begin("shadow")
         s.use(s.p["shadow"], {"renderStage": STAGES.index("TERRAIN_SOLID")}); s.geom("solid", spr, smv, 0); s.geom("cutout", spr, smv, 0); s.copy(s.sdepth, s.smres, s.smres)
         s.use(s.p.get("shadow_water", s.p["shadow"]), {"renderStage": STAGES.index("TERRAIN_TRANSLUCENT")}); s.geom("translucent", spr, smv, 0); s.end(q); gl.MemoryBarrier(0xFFFFFFFF)
-        q = s.begin("shadowcomp"); s.use(s.p["shadowcomp"]); gl.DispatchCompute(16, 8, 16); gl.MemoryBarrier(0xFFFFFFFF); s.end(q); q = s.begin("shadowcomp1"); s.use(s.p["shadowcomp1"]); gl.DispatchCompute(32, 32, 1); gl.MemoryBarrier(0xFFFFFFFF); s.end(q); check("compute")
+        q = s.begin("shadowcomp"); s.use(s.p["shadowcomp"]); gl.DispatchCompute(16, 8, 16); gl.MemoryBarrier(0xFFFFFFFF); s.end(q); q = s.begin("shadowcomp1"); s.use(s.p["shadowcomp1"]); gl.DispatchCompute(32, 32, 1); gl.MemoryBarrier(0xFFFFFFFF); s.end(q); q = s.begin("shadowcomp2"); s.use(s.p["shadowcomp2"]); gl.DispatchCompute(1, 1, 1); gl.MemoryBarrier(0xFFFFFFFF); s.end(q); check("compute")
         for k in s.ct:
             if s.clear[k] and k not in s.sizes: gl.ClearTexImage(s.ct[k][s.cur[k]], 0, 0x1908, 0x1406, None)
         s.full("prepare")
@@ -312,6 +349,9 @@ class Renderer:
         if cfg.get("rain") and s.dim == "world0" and not cfg.get("snowy"): s.rain(cam, s.u["frameTimeCounter"]); s.use(s.p["gbuffers_textured_lit"]); gl.Disable(0xB44); s.geom("splash", pr, mv, 0); gl.Enable(0xB44)
         if cfg.get("parts"): s.particles(cam, mv, cfg["parts"], s.u["frameTimeCounter"]); s.use(s.p["gbuffers_textured"]); gl.Disable(0xB44); s.geom("parts", pr, mv, 0); gl.Enable(0xB44)
         if cfg.get("gear"): gl.Disable(0xB44); s.gear(cfg, pr, mv); gl.Enable(0xB44)
+        if "player" in cfg:
+            for d, q in scene.gear(1, *(np.array(cfg["cam"]) - cfg["trail"] - (0, 1.62, 0))).items():
+                if d < 210: s.dyn("player", q); s.use(s.p["gbuffers_entities"], {"currentRenderedItemId": d}); gl.Disable(0xB44); s.geom("player", pr, mv, 0); gl.Enable(0xB44)
         if cfg.get("outline"): s.outline(cfg["outline"], pr, mv)
         if cfg.get("hand"): s.hand(cfg["hand"], pr, "solid")
         s.copy(s.depth, s.w, s.h)
@@ -335,6 +375,16 @@ class Renderer:
 
 PACK_DIR = None
 HOUSE = (89, 68.5, 106)
+W = 16777215
+STARS = {"dream": [("large", (58879, 3499263), (11228671,), 1, 0), ("small", (W,), (7602175,), 0, 1)], "gold": [("large", (16756515, 16770688), (16736802,), 1, 0), ("burst", (16774077,), (16760125,), 1, 1)],
+    "sakura": [("star", (16724047, 16740756), (16770466,), 1, 0), ("star", (16775659,), (16729224,), 0, 1)], "aurora": [("burst", (5439407, 65518), (4487167,), 1, 0), ("large", (10905343,), (65488,), 0, 1)],
+    "creeper": [("creeper", (8388352,), (65433,), 0, 1), ("small", (36693,), (11271985,), 1, 0)],
+    "finale": [("large", (16721534, 16746812), (16770972,), 1, 0), ("large", (6641151, 1698559), (16755455,), 0, 1), ("star", (W,), (16758846,), 1, 1), ("burst", (16755656, 16775116), (13138431,), 1, 0), ("small", (16776156,), (16732066,), 0, 1)]}          # the rockets of Yakura's pack
+STARS["all"] = [x for v in STARS.values() for x in v]
+SHOW = {"show1": [((22, 46, -2), [("small", (0xE62620,), (), 0, 0)]), ((42, 54, -6), [("large", (0xF2BF33,), (), 0, 0)]), ((2, 52, -6), [("star", (0x4073FF,), (), 0, 0)])],
+    "show2": [((22, 50, -4), [("creeper", (0x4DF240,), (), 0, 0)]), ((41, 50, -4), [("burst", (0xCC4DF2, 0x33CCE6), (), 0, 0)]), ((3, 50, -4), [("small", (0x33B3F2,), (), 1, 1)])],
+    "show3": [((22, 50, -2), [("large", (0xF24D8C,), (), 1, 0), ("star", (0x4DCCFF,), (), 0, 1)]), ((50, 48, -4), [("burst", (0x4DE666,), (), 0, 0), ("small", (0xFFCC40,), (), 0, 0)])],
+    "show4": [((4, 50, -4), [("small", (W,), (), 0, 0)]), ((24, 50, -4), [("star", (W,), (), 1, 1)]), ((44, 50, -4), [("burst", (W,), (0xFF4040,), 0, 0)])], **{"show_" + k: [((24, 62, -6), v)] for k, v in STARS.items()}}
 SCENES = {
     "noon": dict(cam=(60, 78, 92), look=(-38, 12), time=4500), "morning": dict(cam=(74, 71, 98), look=(-30, 4), time=900), "house": dict(cam=(90.5, 67.7, 113.5), look=(3, 2), time=3500),
     "sunset": dict(cam=(150, 68, 96), look=(96, 0), time=12350), "water_sunset": dict(cam=(150, 65.2, 92), look=(88, 3), time=11900), "water_noon": dict(cam=(142, 67, 106), look=(120, 18), time=5000),
@@ -374,19 +424,23 @@ SCENES = {
     "ripples": dict(cam=(112, 67.5, 91.5), look=(180, 58), time=5000, walker=lambda t: (109.5 + 2.2 * t, 63.5, 88.5)),
     "swim": dict(cam=(112, 66.4, 94), look=(180, 34), time=5000, walker=lambda t: (111 + 1.5 * math.cos(t * 2.2), 62.9, 88.5 + 1.5 * math.sin(t * 2.2))),
     "audit0": dict(cam=(8, 62.6, 145.2), look=(180, 16), time=3500, world="lab"), "audit1": dict(cam=(16, 62.6, 145.2), look=(180, 16), time=3500, world="lab"), "audit2": dict(cam=(24, 62.6, 145.2), look=(180, 16), time=3500, world="lab"), "audit3": dict(cam=(32, 62.6, 145.2), look=(180, 16), time=3500, world="lab"), "audit_c0": dict(cam=(8, 67.2, 144.2), look=(180, 2), time=3500, world="lab"), "audit_c1": dict(cam=(16, 67.2, 144.2), look=(180, 2), time=3500, world="lab"), "orerow0": dict(cam=(44, 61.2, 144.2), look=(180, 2), time=3500, world="lab"), "orerow1": dict(cam=(53, 61.2, 144.2), look=(180, 2), time=3500, world="lab"), "orerow_close": dict(cam=(43.2, 61.1, 142.6), look=(172, 2), time=3500, world="lab"), "orecave": dict(cam=(48, 47.6, 124.5), look=(180, 4), time=3500, world="lab", eye=0),
-    "under_up": dict(cam=(118, 57.5, 92), look=(96, -34), time=3000, fluid=1, eye=200), "under_down": dict(cam=(118, 61.0, 92), look=(60, 14), time=4500, fluid=1, eye=220), "surfacing": dict(cam=(142, 63.6, 100), look=(110, 4), time=5000, wetlens=.8),
-    "wake": dict(cam=(109.5, 65.2, 88.5), look=(270, 24), time=4000, walker=lambda t: (103.5 + 4.3 * t, 63.5, 88.5)),
+    "under_up": dict(cam=(118, 57.5, 92), look=(96, -34), time=3000, fluid=1, eye=200), "under_down": dict(cam=(118, 61.0, 92), look=(60, 14), time=4500, fluid=1, eye=220), "motes": dict(cam=(118, 61.0, 92), look=(60, 14), time=4500, fluid=1, eye=220, parts="motes"), "surfacing": dict(cam=(142, 63.6, 100), look=(110, 4), time=5000, wetlens=.8), "surfacing2": dict(cam=(142, 63.6, 100), look=(110, 4), time=5000, wetlens=.45), "surfacing3": dict(cam=(142, 63.6, 100), look=(110, 4), time=5000, wetlens=.2),
+    "wake_follow": dict(cam=(112.0, 65.0, 88.5), look=(270, 20), time=1800, drive=(4.3, 0, 0), trail=(-3.6, 1.5, 0.0)), "wake": dict(cam=(109.5, 65.2, 88.5), look=(270, 24), time=4000, walker=lambda t: (103.5 + 4.3 * t, 63.5, 88.5)),
+    # like somebody plays: seen from behind, swimming, turning around on the spot, coming up
+    "swim_behind": dict(cam=(0, 0, 0), look=(0, 0), time=3000, player=lambda t: ((104 + 2.2 * t, 63.55 + .06 * math.sin(t * 5), 88.5), (270, 24))), "swim_fast": dict(cam=(0, 0, 0), look=(0, 0), time=3000, player=lambda t: ((104 + 4.6 * t, 63.55, 88.5), (270, 24))),
+    "swim_turn": dict(cam=(0, 0, 0), look=(0, 0), time=3000, player=lambda t: ((112, 63.55 + .06 * math.sin(t * 5), 88.5), (200 + 70 * t, 24))), "swim_curve": dict(cam=(0, 0, 0), look=(0, 0), time=3000, player=lambda t: ((112 - 4 * math.sin(.8 * t), 63.55, 88.5 + 4 * math.cos(.8 * t)), (90 + math.degrees(.8 * t), 24))),
+    "calm": dict(cam=(0, 0, 0), look=(0, 0), time=3000, player=lambda t: ((112, 62.6, 88.5), (150, 9))), "emerge": dict(cam=(142, 63.75, 100), look=(110, 4), time=5000, fluid=lambda t: int(t < 1.0)),
     "under_sun": dict(cam=(118, 56.5, 92), look=(96, -62), time=4500, fluid=1, eye=200),
     "lawn": dict(cam=(120, 63.2, 101.5), look=(170, 42), time=4000, world="lab", walker=lambda t: (116.4 + 1.6 * t, 61.62, 99.6)), "lawn_low": dict(cam=(112, 61.62, 109.5), look=(200, 10), time=2000, world="lab"), "lawn_top": dict(cam=(127, 62.4, 101), look=(170, 70), time=4000, world="lab"),
     "lawn_hill": dict(cam=(135.5, 69.2, 162.5), look=(60, 14), time=2500),
     "orerow2": dict(cam=(63.5, 61.2, 144.4), look=(180, 2), time=3500, world="lab"), "oresingle": dict(cam=(46, 67.6, 143.2), look=(190, 14), time=3500, world="lab"),
     "patch": dict(cam=(151.2, 48.6, 63.4), look=(160, 30), time=4000, world="lab", walker=lambda t: (151.2, 48.6, 62.6)), "patch_side": dict(cam=(147.5, 48.0, 65.0), look=(215, 10), time=3000, world="lab"),
     "pool_dirt": dict(cam=(10, 64.5, 23.5), look=(180, 34), time=4000, world="lab", outline=(8, 59, 19)), "pool_smooth": dict(cam=(24, 63.2, 22.5), look=(180, 30), time=4000, world="lab", outline=(25, 59, 19)), "pool_white": dict(cam=(38, 66, 24), look=(180, 38), time=4000, world="lab"), "outline": dict(cam=(112.4, 62.4, 106.9), look=(180, 24), time=3500, world="lab", outline=(112, 60, 104)),
-    "behind_gem": dict(cam=(54.2, 47.9, 130.2), look=(214, 6), time=4000, world="lab", eye=0), "panes_clear": dict(cam=(52.5, 63.4, 18.8), look=(176, 38), time=4000, world="lab"), "panes_edge": dict(cam=(51.4, 63.2, 10.2), look=(168, 48), time=4000, world="lab"), "panes_far": dict(cam=(54, 62.6, 13.5), look=(150, 18), time=4000, world="lab"),
+    "behind_gem": dict(cam=(54.2, 47.9, 130.2), look=(214, 6), time=4000, world="lab", eye=0), "panes_clear": dict(cam=(52.5, 63.4, 18.8), look=(176, 38), time=4000, world="lab"), "panes_edge": dict(cam=(51.4, 63.2, 10.2), look=(168, 48), time=4000, world="lab"), "panes_front": dict(cam=(52.5, 61.3, 19.6), look=(180, 2), time=4000, world="lab"), "panes_far": dict(cam=(54, 62.6, 13.5), look=(150, 18), time=4000, world="lab"),
     "falls": dict(cam=(69.5, 62.2, 14.5), look=(180, 0), time=4000, world="lab"), "falls_up": dict(cam=(73.4, 61.6, 14.1), look=(188, -42), time=4000, world="lab"), "falls_behind": dict(cam=(71.3, 61.6, 8.4), look=(160, -12), time=9000, world="lab"),
     "raindeck": dict(cam=(147, 46.5, 28.2), look=(170, 8), time=6000, rain=1., world="lab"), "raindeck2": dict(cam=(133, 46.5, 28.2), look=(190, 8), time=6000, rain=1., world="lab"), "raindeck_top": dict(cam=(140, 47.6, 28.2), look=(180, 30), time=6000, rain=1., world="lab"),
     **{f"drawn{k}": dict(cam=(93 + k * 6, 71.4, 144.2), look=(180, 4), time=3500, world="lab") for k in range(4)}, "lamps": dict(cam=(130, 71.4, 144.2), look=(180, 4), time=3500, world="lab"), "lamps_night": dict(cam=(130, 71.4, 144.2), look=(180, 4), time=17000, world="lab"),
-    "trees": dict(cam=(31.5, 25.2, 46.5), look=(180, -6), time=3500, world="grove"), "tree_cherry": dict(cam=(45.0, 23.8, 38.5), look=(160, -32), time=3500, world="grove"), "flowers": dict(cam=(30, 25.4, 49.5), look=(180, 34), time=3500, world="grove", walker=lambda t: (25.5 + 3.2 * t, 23.62, 45.3)), "marble": dict(cam=(10.5, 24.4, 54.5), look=(180, 8), time=3500, world="grove"), "marble_near": dict(cam=(8.0, 24.0, 49.6), look=(196, 6), time=3500, world="grove"), "spikes": dict(cam=(48.5, 24.6, 56.0), look=(186, 14), time=3500, world="grove"), "spikes_near": dict(cam=(46.4, 23.9, 53.6), look=(172, 14), time=3500, world="grove"), "dripcone": dict(cam=(49.5, 24.6, 63.0), look=(180, -14), time=9000, world="grove"), "sand_near": dict(cam=(32.0, 23.9, 57.6), look=(150, 50), time=2600, world="grove", drive=(3.0, 0, 0), trail=(0.0, 0.28, 1.6)), "sand_trail": dict(cam=(27.0, 24.4, 57.0), look=(270, 30), time=2600, world="grove", drive=(3.0, 0, 0), trail=(-4.5, 0.78, 0.0)), "sand_noon": dict(cam=(27.0, 24.4, 57.0), look=(270, 30), time=7800, world="grove", drive=(3.0, 0, 0), trail=(-4.5, 0.78, 0.0)), "gravel_trail": dict(cam=(35.0, 24.2, 57.0), look=(270, 36), time=7800, world="grove", drive=(3.0, 0, 0), trail=(-4.0, 0.58, 0.0)), "plant_near": dict(cam=(29.6, 23.0, 46.3), look=(188, 10), time=6500, world="grove"), "small_trees": dict(cam=(53.5, 24.2, 46.0), look=(180, -14), time=9500, world="grove"), "snow_walk": dict(cam=(25.0, 24.6, 57.6), look=(150, 46), time=2600, world="grove", drive=(3.0, 0, 0), trail=(0.0, 0.605, 1.6)), "ore_spikes": dict(cam=(46.6, 23.6, 53.4), look=(168, 8), time=9500, world="grove"), "sand_walk": dict(cam=(32.0, 25.0, 59.0), look=(180, 46), time=2600, world="grove", drive=(3.0, 0, 0), trail=(0.0, 1.38, 3.0)), "campfire": dict(cam=(11.0, 23.6, 41.6), look=(180, 12), time=13200, world="grove", parts="smoke"), "autumn_floor": dict(cam=(21.5, 24.0, 35.5), look=(190, 26), time=3500, world="grove"), "summer_night": dict(cam=(31, 24.0, 44), look=(180, 4), time=17800, world="grove"), "winter_rain": dict(cam=(31.5, 24.2, 44.5), look=(180, 2), time=4000, rain=1., world="grove"), "campfire_near": dict(cam=(12.9, 23.5, 40.3), look=(192, 24), time=12700, world="grove"), "campfire_day": dict(cam=(12.4, 23.5, 40.6), look=(180, 14), time=5000, world="grove", parts="smoke"), "firework": dict(cam=(31, 24.5, 52), look=(180, -24), time=17500, world="grove", parts="firework"), "tree_top": dict(cam=(20.5, 33.2, 34.0), look=(170, 48), time=3500, world="grove"), "tree_edge": dict(cam=(25.6, 29.6, 36.4), look=(152, 12), time=3500, world="grove"), "tree_in": dict(cam=(22.3, 26.9, 33.6), look=(150, -20), time=3500, world="grove"), "tree_oak": dict(cam=(22.5, 23.8, 38.0), look=(170, -30), time=9500, world="grove"), "tree_spruce": dict(cam=(33.5, 24.5, 38.5), look=(168, -18), time=3500, world="grove"), "tree_night": dict(cam=(45.0, 23.8, 38.5), look=(160, -32), time=17000, world="grove", held=14),
+    "trees": dict(cam=(31.5, 25.2, 46.5), look=(180, -6), time=3500, world="grove"), "tree_cherry": dict(cam=(45.0, 23.8, 38.5), look=(160, -32), time=3500, world="grove"), "flowers": dict(cam=(30, 25.4, 49.5), look=(180, 34), time=3500, world="grove", walker=lambda t: (25.5 + 3.2 * t, 23.62, 45.3)), "marble": dict(cam=(10.5, 24.4, 54.5), look=(180, 8), time=3500, world="grove"), "marble_near": dict(cam=(8.0, 24.0, 49.6), look=(196, 6), time=3500, world="grove"), "spikes": dict(cam=(48.5, 24.6, 56.0), look=(186, 14), time=3500, world="grove"), "spikes_near": dict(cam=(46.4, 23.9, 53.6), look=(172, 14), time=3500, world="grove"), "dripcone": dict(cam=(49.5, 24.6, 63.0), look=(180, -14), time=9000, world="grove"), "sand_near": dict(cam=(32.0, 23.9, 57.6), look=(150, 50), time=2600, world="grove", drive=(3.0, 0, 0), trail=(0.0, 0.28, 1.6)), "sand_trail": dict(cam=(27.0, 24.4, 57.0), look=(270, 30), time=2600, world="grove", drive=(3.0, 0, 0), trail=(-4.5, 0.78, 0.0)), "sand_noon": dict(cam=(27.0, 24.4, 57.0), look=(270, 30), time=7800, world="grove", drive=(3.0, 0, 0), trail=(-4.5, 0.78, 0.0)), "gravel_trail": dict(cam=(35.0, 24.2, 57.0), look=(270, 36), time=7800, world="grove", drive=(3.0, 0, 0), trail=(-4.0, 0.58, 0.0)), "plant_near": dict(cam=(29.6, 23.0, 46.3), look=(188, 10), time=6500, world="grove"), "small_trees": dict(cam=(53.5, 24.2, 46.0), look=(180, -14), time=9500, world="grove"), "snow_walk": dict(cam=(25.0, 24.6, 57.6), look=(150, 46), time=2600, world="grove", drive=(3.0, 0, 0), trail=(0.0, 0.605, 1.6)), "ore_spikes": dict(cam=(46.6, 23.6, 53.4), look=(168, 8), time=9500, world="grove"), "sand_walk": dict(cam=(32.0, 25.0, 59.0), look=(180, 46), time=2600, world="grove", drive=(3.0, 0, 0), trail=(0.0, 1.38, 3.0)), "campfire": dict(cam=(11.0, 23.6, 41.6), look=(180, 12), time=13200, world="grove", parts="smoke"), "autumn_floor": dict(cam=(21.5, 24.0, 35.5), look=(190, 26), time=3500, world="grove"), "summer_night": dict(cam=(31, 24.0, 44), look=(180, 4), time=17800, world="grove"), "winter_rain": dict(cam=(31.5, 24.2, 44.5), look=(180, 2), time=4000, rain=1., world="grove"), "campfire_turn": dict(cam=(13.3, 23.5, 40.0), look=(202, 24), time=5000, world="grove"), "campfire_side": dict(cam=(10.7, 23.5, 38.5), look=(270, 24), time=5000, world="grove"), "campfire_top": dict(cam=(12.5, 24.9, 39.2), look=(180, 66), time=5000, world="grove"), "campfire_near": dict(cam=(12.9, 23.5, 40.3), look=(192, 24), time=12700, world="grove"), "flames": dict(cam=(12.4, 23.9, 42.6), look=(180, 14), time=5000, world="grove", parts="flames"), "campfire_day": dict(cam=(12.4, 23.5, 40.6), look=(180, 14), time=5000, world="grove", parts="smoke"), "firework": dict(cam=(31, 24.5, 52), look=(180, -24), time=17500, world="grove", parts="firework"), "show1": dict(cam=(22, 24.5, 56), look=(180, -28), time=17500, world="grove", parts="show1", fov=52), "show3": dict(cam=(22, 24.5, 56), look=(180, -26), time=17500, world="grove", parts="show3", fov=52), "show_in": dict(cam=(22, 46, 14), look=(180, -10), time=17500, world="grove", parts="show3", fov=70), "show2": dict(cam=(22, 24.5, 56), look=(180, -26), time=17500, world="grove", parts="show2", fov=52), "tree_top": dict(cam=(20.5, 33.2, 34.0), look=(170, 48), time=3500, world="grove"), "tree_edge": dict(cam=(25.6, 29.6, 36.4), look=(152, 12), time=3500, world="grove"), "tree_in": dict(cam=(22.3, 26.9, 33.6), look=(150, -20), time=3500, world="grove"), "tree_oak": dict(cam=(22.5, 23.8, 38.0), look=(170, -30), time=9500, world="grove"), "tree_spruce": dict(cam=(33.5, 24.5, 38.5), look=(168, -18), time=3500, world="grove"), "tree_night": dict(cam=(45.0, 23.8, 38.5), look=(160, -32), time=17000, world="grove", held=14),
     "leaves_near": dict(cam=(144.5, 71.2, 145.6), look=(180, 6), time=3500, world="lab"), "leaves_low": dict(cam=(141.5, 69.8, 143.4), look=(190, -8), time=3500, world="lab"), "wool_near": dict(cam=(116.2, 71.1, 142.4), look=(184, 4), time=3500, world="lab"), "drawn_side": dict(cam=(95.6, 72.6, 142.0), look=(140, 26), time=3000, world="lab"),
     "marble_far": dict(cam=(10.5, 26.0, 62.0), look=(180, 8), time=3500, world="grove", fov=32), "gems_far": dict(cam=(34, 43.5, 92), look=(180, 3), time=3800, world="lab", fov=34), "gems_near": dict(cam=(34, 42.2, 69), look=(180, 1), time=3800, world="lab"),
     # the same wall from two places a hair apart, on both sides of a 128 block border
@@ -396,13 +450,14 @@ SCENES = {
 for _n, _s in (("dh_noon", dict(cam=(112, 118, 112), look=(-60, 12), time=4500)), ("dh_lake", dict(cam=(112, 65.2, 80), look=(160, 2), time=3500)), ("dh_dusk", dict(cam=(112, 96, 112), look=(88, 4), time=12000)),
     ("dh_fly", dict(cam=(112, 260, 112), look=(-100, 24), time=7000)), ("dh_night", dict(cam=(112, 96, 112), look=(20, 2), time=17000)), ("dh_edge", dict(cam=(60, 78, 92), look=(-38, 8), time=4500))):
     SCENES[_n] = dict(_s, far=96., dh=True)
+for _n in ["show4"] + ["show_" + k for k in STARS]: SCENES[_n] = dict(SCENES["show1"], look=(182, -34), parts=_n)
 SCENES["dh_flat"] = dict(cam=(112, 30, 112), look=(40, 14), time=10600, far=96., dh=True, world="flat")
 SCENES["dh_flat_noon"] = dict(SCENES["dh_flat"], time=5000)
 def parse(v): return True if v == "on" else False if v == "off" else v
 def main():
     a = argparse.ArgumentParser(); a.add_argument("scenes", nargs="*"); a.add_argument("--check", action="store_true"); a.add_argument("--matrix", action="store_true", help="compile with every option toggled"); a.add_argument("--size", default="1280x720"); a.add_argument("--frames", type=int, default=64)
     a.add_argument("--flicker", action="store_true", help="static camera: share of pixels that keep changing over the last 24 frames")
-    a.add_argument("-D", action="append", default=[], metavar="OPT=VAL"); a.add_argument("--pack", help="folder of an extracted resource pack whose block textures replace the drawn ones"); a.add_argument("--suffix", default=""); a.add_argument("--times", action="store_true"); a.add_argument("--last", action="store_true", help="time only the final frame, e.g. the cost of a fast turn"); a.add_argument("--move", type=float, default=0); a.add_argument("--turn", type=float, default=0, help="degrees per frame"); a.add_argument("--zoom", type=float, default=0, help="fov change per frame")
+    a.add_argument("-D", action="append", default=[], metavar="OPT=VAL"); a.add_argument("--pack", help="folder of an extracted resource pack whose block textures replace the drawn ones"); a.add_argument("--suffix", default=""); a.add_argument("--times", action="store_true"); a.add_argument("--last", action="store_true", help="time only the final frame, e.g. the cost of a fast turn"); a.add_argument("--move", type=float, default=0); a.add_argument("--turn", type=float, default=0, help="degrees per frame"); a.add_argument("--fps", type=float, default=60); a.add_argument("--film", type=int, default=0, help="save a sheet with every n-th frame"); a.add_argument("--zoom", type=float, default=0, help="fov change per frame")
     a = a.parse_args(); print(*load(), sep=" | "); opts = dict((k, parse(v)) for k, v in (d.split("=", 1) for d in a.D)); w, h = map(int, a.size.split("x"))
     if a.matrix:
         st = (SH / "lib/settings.glsl").read_text(); n = 0
@@ -433,12 +488,16 @@ def main():
             r[d].viewsorted = r[d].mesh["translucent"]; print(dim, f"mesh {time.time()-t:.1f}s")
         R = r[d]; R.times = {}; R.only = a.frames - 1 if a.last else 0; R.frame = 0; R.zero(); [gl.ClearTexImage(t, 0, 0x1908, 0x1406, None) for t in R.fl + [R.wave, R.prints]]; gl.ClearTexImage(R.stir, 0, 0x8D94, 0x1405, None); gl.ClearTexImage(R.burst, 0, 0x8D94, 0x1404, None); gl.ClearTexImage(R.bmid, 0, 0x1908, 0x1406, None)
         for k in range(a.frames):
-            cc = dict(c); cc["cam"] = tuple(np.array(c["cam"]) + np.array(c.get("drive", (0, 0, 0))) * (k - a.frames) / 60 + np.array((1, 0, .5)) * a.move * (k - a.frames)); cc["look"] = (c["look"][0] + a.turn * (k - a.frames), c["look"][1] + a.turn * .4 * (k - a.frames)); cc["fov"] = c.get("fov", 70) + a.zoom * (k - a.frames); R.render(cc)
+            cc = dict(c); cc["cam"] = tuple(np.array(c["cam"]) + np.array(c.get("drive", (0, 0, 0))) * (k - a.frames) / 60 + np.array((1, 0, .5)) * a.move * (k - a.frames)); cc["look"] = (c["look"][0] + a.turn * (k - a.frames), c["look"][1] + a.turn * .4 * (k - a.frames)); cc["fov"] = c.get("fov", 70) + a.zoom * (k - a.frames); R.render(cc, 1 / a.fps)
+            if a.film and (a.frames - 1 - k) % a.film == 0: film = [] if k < a.film else film; film.append(Image.fromarray(R.read()).resize((640, 360)))
             if a.flicker and k >= a.frames - 24: seq = [] if k == a.frames - 24 else seq; seq.append(R.read().astype(np.float32).mean(-1))
         hdr = R.read(R.ct[0][R.cur[0]] if False else R.ct[5][R.cur[5]], raw=True)[..., :3]; ex = R.read(R.ct[9][R.cur[9]], raw=True)[5, 5, 3]
         Image.fromarray(R.read()).save(OUT / f"{n}{a.suffix}.png"); print(f"{n}: hdr mean {np.nanmean(hdr):.3f} max {np.nanmax(hdr):.1f} nan {int(np.isnan(hdr).sum())} exposure {ex:.3f}")
+        if a.film:
+            c4 = 4; sheet = Image.new("RGB", (640 * c4, 360 * -(-len(film) // c4))); [sheet.paste(f, (i % c4 * 640, i // c4 * 360)) for i, f in enumerate(film)]; sheet.save(OUT / f"{n}{a.suffix}_film.png")
         if a.flicker:
             sd = np.std(seq, 0); j = np.sqrt(np.mean(np.diff(seq, 2, 0) ** 2, 0)); print(f"  flicker: mean {sd.mean():.3f}, pixels with std>4: {(sd > 4).mean() * 100:.2f}%, >8: {(sd > 8).mean() * 100:.2f}%, jumps >4: {(j > 4).mean() * 100:.2f}%, >10: {(j > 10).mean() * 100:.2f}%"); Image.fromarray(np.clip(j * 12, 0, 255).astype(np.uint8)).save(OUT / f"{n}{a.suffix}_flicker.png")
+        if str(c.get("parts", "")).startswith("show"): m = R.read(R.bmid, 64, 5, raw=True)[::-1]; print("  bursts:", *sorted(f"{'- small large star creeper burst other'.split()[int(m[2, i, 0] + .5)]}{' trail' * int(m[2, i, 2])}{' twinkle' * int(m[2, i, 3])} {m[2, i, 1]:.0f}/{m[0, i, 3]:.0f}{'' if i < 40 else ' fading'} |" for i in range(64) if m[0, i, 3] > .5))
         if "walker" in c: m = R.read(R.wave, 512, 256, raw=True); print(f"  ripples: height {m[..., 0].min():.3f}..{m[..., 0].max():.3f}, cover {m[..., 2].max():.2f}"); Image.fromarray(np.clip(128 + np.concatenate([m[..., 0] * 800, m[..., 2] * 120]), 0, 255).astype(np.uint8)).save(OUT / f"{n}{a.suffix}_map.png")
         if a.times: m = R.read(R.ct[4][R.cur[4]], 1024, 1032, raw=True)[::-1]; print("sun/amb:", *["(%.2f %.2f %.2f)" % tuple(m[1027, i, :3]) for i in range(8)]); print("sky el 2/20/60/90:", *["(%.2f %.2f %.2f)" % tuple(m[y * 2, 200, :3]) for y in (148, 188, 232, 254)])
         if a.times: print("  ".join(f"{k} {v:.2f}" for k, v in R.times.items()), "| total %.2f ms" % sum(R.times.values()))
