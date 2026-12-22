@@ -58,6 +58,18 @@ uniform sampler2D depthtex0;
 #include "/lib/season.glsl"
 #include "/lib/water.glsl"
 #include "/lib/interact.glsl"
+uniform vec3 relativeEyePosition;
+uniform sampler2D burstSampler;          // its last row: how the player moves, see shadowcomp1.glsl
+// Small ripples right around the swimming player, too fine for the map: rings that crowd behind the back while one moves, slow ones at rest
+vec2 bodyRipples(vec3 scene) {
+#ifdef INTERACTION
+    vec3 eye = -relativeEyePosition; vec2 d = scene.xz - eye.xz, m = texelFetch(burstSampler, ivec2((frameCounter & 1) * 2 + 1, 4), 0).xz; float r = length(d), v = min(length(m), 8.0); if (r > 7.0 || r < 0.05 || scene.y < eye.y - 1.70 || scene.y > eye.y + 0.45) return vec2(0.0);
+    d /= r; float back = v < 0.3 ? 1.0 : mix(1.0, smoothstep(0.45, 0.85, dot(d, -m / v)), smoothstep(0.3, 2.0, v)), amp = mix(0.05, 0.85, smoothstep(0.3, 3.5, v)) * back * smoothstep(0.15, 0.45, r) * exp(-r * 0.24) * smoothstep(7.0, 4.5, r);
+    float ph = r * 24.0 - frameTimeCounter * 11.0 + 1.3 * sin(atan(d.y, d.x) * 5.0 + frameTimeCounter * 1.7) * smoothstep(0.3, 2.0, r); return d * (sin(ph) + 0.45 * sin(ph * 1.83 + 1.1)) * amp;
+#else
+    return vec2(0.0);
+#endif
+}
 #include "/lib/shadow.glsl"
 #include "/lib/voxel.glsl"
 #include "/lib/lighting.glsl"
@@ -110,7 +122,7 @@ void main() {
             vec3 sp = scenePos;
             if (length(scenePos) < 20.0) for (int i = 0; i < 3; i++) sp.xz = scenePos.xz + V.xz / max(abs(V.y), 0.25) * iaHeight(sp);      // the swell hides what is behind it
             vec2 sl = iaSlope(sp); float ih = iaHeight(sp);
-            sl *= 1.0 + 0.95 * sin(ih * 95.0) * smoothstep(0.004, 0.03, abs(ih));       // fine ridges that follow the shape of the swell
+            sl = sl * 1.35 + bodyRipples(sp);
             wN.xz -= sl * 1.25 / (1.0 + 1.9 * length(sl));
 #endif
             wN.xz += rainRipple(wp.xz).xz * rainStrength * 0.12 * smoothstep(40.0, 6.0, length(scenePos)) * lm.y;

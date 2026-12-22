@@ -11,8 +11,15 @@ uniform vec3 relativeEyePosition;
 layout(rgba16f) uniform image2D waveImg;
 layout(r32ui) readonly uniform uimage2D stirImg;
 layout(rgba16f) uniform image2D printImg;
+layout(rgba32f) uniform image2D burstMidImg;
 
 #ifdef INTERACTION
+// How the player moves, in blocks per second. Seen from behind the camera swings around with every turn of the head: its own way says nothing.
+// Last row of burstMidImg, one pair of texels per half frame: from the eyes to the camera, speed (smoothed: the game moves in ticks)
+vec3 eyeSpeed() {
+    int h = frameCounter + 1 & 1; vec3 was = imageLoad(burstMidImg, ivec2(h * 2, 4)).xyz, old = imageLoad(burstMidImg, ivec2(h * 2 + 1, 4)).xyz, v = (cameraPosition - previousCameraPosition - relativeEyePosition + was) / max(frameTime, 1e-3);
+    return dot(v, v) > 900.0 ? vec3(0.0) : mix(old, v, 1.0 - exp(-14.0 * min(frameTime, 0.1)));          // so fast: carried off to another place
+}
 vec4 last(ivec2 p) { return any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, ivec2(IA_N))) ? vec4(0.0) : imageLoad(waveImg, p + ivec2((frameCounter + 1 & 1) * IA_N, 0)); }
 // scene height of the water surface in this column near the player, or -999
 float waterLevel(vec2 xz, float feet) {
@@ -45,9 +52,9 @@ float softGround(vec3 scene) {
 // Loose ground gives way along the path of the body. Kept is not the shape but the way to the path, 1 on it and 0 at TRACK_WIDE: trackHeight() in
 // terrain.glsl makes a smooth trough with banks of it. b: how much of it is left
 #define TRACK_WIDE 0.75
-void prints(ivec2 gid) {
+void prints(ivec2 gid, vec3 speed3) {
     ivec2 now = ivec2(floor(cameraPosition.xz)) * 16 + ivec2(floor(fract(cameraPosition.xz) * 16.0)), was = ivec2(floor(previousCameraPosition.xz)) * 16 + ivec2(floor(fract(previousCameraPosition.xz) * 16.0));
-    vec3 eye = -relativeEyePosition, move = cameraPosition - previousCameraPosition; float feet = eye.y - 1.62 + cameraPosition.y, ground = -9999.0, speed = length(move.xz) / max(frameTime, 1e-3);
+    vec3 eye = -relativeEyePosition, move = cameraPosition - previousCameraPosition; float feet = eye.y - 1.62 + cameraPosition.y, ground = -9999.0, speed = length(speed3.xz);
     bool walks = speed > 0.6 && speed < 12.0;
     if (walks) { ground = softGround(vec3(eye.x, feet - cameraPosition.y, eye.z)); walks = ground > -9000.0; }
     float keep = exp(-min(frameTime, 0.1) / mix(60.0, 12.0, rainStrength));
@@ -66,13 +73,17 @@ void prints(ivec2 gid) {
 }
 #endif
 void main() {
+#ifdef INTERACTION
+    vec3 way = eyeSpeed();
+    if (gl_GlobalInvocationID.xy == uvec2(0u)) { int h = (frameCounter & 1) * 2; imageStore(burstMidImg, ivec2(h, 4), vec4(relativeEyePosition, 0.0)); imageStore(burstMidImg, ivec2(h + 1, 4), vec4(way, 0.0)); }
+#endif
 #if defined INTERACTION && defined COLORED_LIGHT
-    prints(ivec2(gl_GlobalInvocationID.xy));
+    prints(ivec2(gl_GlobalInvocationID.xy), way);
 #endif
 #ifdef INTERACTION
     ivec2 p = ivec2(gl_GlobalInvocationID.xy), q = p + ivec2(floor(cameraPosition.xz * IA_S) - floor(previousCameraPosition.xz * IA_S));
     vec2 xz = (vec2(p) + 0.5 - float(IA_N / 2) - fract(cameraPosition.xz * IA_S)) / IA_S;      // scene position
-    vec4 c = last(q); float dt = min(frameTime, 0.025);
+    vec4 c = last(q); float dt = min(frameTime, 0.025), v = length(way.xz), going = smoothstep(0.4, 1.6, v);
     vec3 eye = -relativeEyePosition; float feet = eye.y - 1.62;
     float body = 1.0 - smoothstep(0.15, 0.60, length(xz - eye.xz)), level = waterLevel(xz, feet);
     // marks of the entities drawn in the last frame, see solid.glsl
@@ -85,13 +96,13 @@ void main() {
     float around = (last(q + ivec2(1, 0)).b + last(q - ivec2(1, 0)).b + last(q + ivec2(0, 1)).b + last(q - ivec2(0, 1)).b) * 0.25;
     if (level > -900.0) {
         float cover = max(feet < level && feet + 1.9 > level ? body : 0.0, abs(my - level - cameraPosition.y) < 0.6 ? mark * 0.5 : 0.0);
-        cover *= 0.60 + 0.40 * sin(frameTimeCounter * 14.0);          // bobbing: rings follow each other like on real water
+        cover *= mix(0.60 + 0.40 * sin(frameTimeCounter * 9.0), 0.94 + 0.06 * sin(frameTimeCounter * 17.0), going);          // bobbing: rings follow each other like on real water. Who swims on leaves a wedge with clear edges
         bool same = abs(c.a - level - cameraPosition.y) < 0.6;
         if (!same) c = vec4(0.0);
         float sum = last(q + ivec2(1, 0)).r + last(q - ivec2(1, 0)).r + last(q + ivec2(0, 1)).r + last(q - ivec2(0, 1)).r;
-        c.g += (sum - 4.0 * c.r) * sq(2.3 * IA_S) * dt;             // wave equation, 2.3 blocks per second
-        float fall = sat(abs(cameraPosition.y - previousCameraPosition.y) / max(frameTime, 1e-3) * 0.12);       // diving in or leaping out
-        c.g += (cover - c.b) * 9.0 * dt * (13.0 + 16.0 * fall);                       // a body that moves pushes water up ahead and leaves a hollow
+        c.g += (sum - 4.0 * c.r) * sq(mix(1.7, clamp(v * 0.42, 0.9, 2.2), going) * IA_S) * dt;             // wave equation. The waves of a wake are the ones that keep up with the swimmer: its edges open by about 25 degrees at any speed
+        float fall = sat(abs(way.y) * 0.12);       // diving in or leaping out
+        c.g += (cover - c.b) * 9.0 * dt * (15.0 + 34.0 * fall);                       // a body that moves pushes water up ahead and leaves a hollow
         c.g *= exp(-0.30 * dt); c.r += c.g * dt;
         c.r = mix(c.r, sum * 0.25, 0.35 * dt) * exp(-0.55 * dt);
         c.r = clamp(c.r, -0.35, 0.35); c.g = clamp(c.g, -8.0, 8.0);

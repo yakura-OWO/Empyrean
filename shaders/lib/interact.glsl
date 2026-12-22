@@ -22,8 +22,11 @@ vec2 iaSlope(vec3 scene) {
 #ifdef INTERACTION
     vec2 c = iaCoord(scene, IA_CAM); float k = iaFade(c);
     if (k <= 0.0 || abs(iaRead(c, IA_HALF).a - scene.y - cameraPosition.y) > 0.7) return vec2(0.0);
-    vec2 e = vec2(1.0, 0.0);
-    return vec2(iaRead(c + e.xy, IA_HALF).r - iaRead(c - e.xy, IA_HALF).r, iaRead(c + e.yx, IA_HALF).r - iaRead(c - e.yx, IA_HALF).r) * IA_S * 0.5 * k;
+    // read with a spline: the ridges of a wake are only a few texels wide, straight filtering shows them as combs and stairs
+    vec2 q = c - 0.5, f = fract(q), b = floor(q) + 0.5; vec4 wx = vec4(sq(1.0 - f.x) * (1.0 - f.x), 3.0 * f.x * f.x * f.x - 6.0 * f.x * f.x + 4.0, 0.0, f.x * f.x * f.x) / 6.0, wy = vec4(sq(1.0 - f.y) * (1.0 - f.y), 3.0 * f.y * f.y * f.y - 6.0 * f.y * f.y + 4.0, 0.0, f.y * f.y * f.y) / 6.0;
+    wx.z = 1.0 - wx.x - wx.y - wx.w; wy.z = 1.0 - wy.x - wy.y - wy.w; vec4 dx = vec4(-0.5 * sq(1.0 - f.x), 1.5 * f.x * f.x - 2.0 * f.x, -1.5 * f.x * f.x + f.x + 0.5, 0.5 * f.x * f.x), dy = vec4(-0.5 * sq(1.0 - f.y), 1.5 * f.y * f.y - 2.0 * f.y, -1.5 * f.y * f.y + f.y + 0.5, 0.5 * f.y * f.y);
+    vec2 g = vec2(0.0); for (int i = 0; i < 16; i++) { float h = iaRead(b + vec2(i & 3, i >> 2) - 1.0, IA_HALF).r; g += h * vec2(dx[i & 3] * wy[i >> 2], wx[i & 3] * dy[i >> 2]); }
+    return g * IA_S * k;
 #else
     return vec2(0.0);
 #endif
