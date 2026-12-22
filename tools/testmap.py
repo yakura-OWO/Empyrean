@@ -182,6 +182,26 @@ def control():
     tour.append("tellraw @s " + json.dumps(["", link("正午 Noon", "time set noon", "yellow"), link("日落 Sunset", "time set 12300", "yellow"), link("夜晚 Night", "time set midnight", "yellow"), link("晴天 Clear", "weather clear", "gray"), link("下雨 Rain", "weather rain", "gray"), link("關夜視 Night vision off", "effect clear @s night_vision", "gray")]))
     for k, (t, x, y, z, yaw, pitch) in enumerate(STOPS): F[f"go/{k}"] = [f"execute at @e[type=marker,tag=empyrean_origin,limit=1] run tp @s ~{x}.5 ~{y} ~{z}.5 {yaw} {pitch}"]
 
+def fireworks():
+    """All fireworks one after the other in front of the player, works anywhere: every shape, then with trails and with twinkling, then rockets of several stars"""
+    W0 = 16777215; shapes = {"small_ball": ("小型球 Small ball", 0xFF4030), "large_ball": ("大型球 Large ball", 0xFFC030), "star": ("星形 Star", 0x40A0FF), "creeper": ("苦力怕 Creeper", 0x50F040), "burst": ("散射 Burst", 0xD050FF)}
+    s = lambda shape, col, fade=(), trail=0, twinkle=0: (shape, col, fade, trail, twinkle)
+    show = [(n, [s(k, (c,))]) for k, (n, c) in shapes.items()] + [(n + " + 尾跡 trail", [s(k, (c,), (), 1)]) for k, (n, c) in shapes.items()] + [(n + " + 閃爍 twinkle", [s(k, (c,), (), 0, 1)]) for k, (n, c) in shapes.items()]
+    show += [("純白 White", [s("large_ball", (W0,))]), ("漸變色 Fading", [s("large_ball", (0xFF4030,), (0x40A0FF,))])]
+    yakura = [("星河夢境", [s("large_ball", (58879, 3499263), (11228671,), 1), s("small_ball", (W0,), (7602175,), 0, 1)]), ("黃金之雨", [s("large_ball", (16756515, 16770688), (16736802,), 1), s("burst", (16774077,), (16760125,), 1, 1)]),
+        ("櫻花之吻", [s("star", (16724047, 16740756), (16770466,), 1), s("star", (16775659,), (16729224,), 0, 1)]), ("極光幻想", [s("burst", (5439407, 65518), (4487167,), 1), s("large_ball", (10905343,), (65488,), 0, 1)]),
+        ("苦力怕之魂", [s("creeper", (8388352,), (65433,), 0, 1), s("small_ball", (36693,), (11271985,), 1)]),
+        ("天穹終章", [s("large_ball", (16721534, 16746812), (16770972,), 1), s("large_ball", (6641151, 1698559), (16755455,), 0, 1), s("star", (W0,), (16758846,), 1, 1), s("burst", (16755656, 16775116), (13138431,), 1), s("small_ball", (16776156,), (16732066,), 0, 1)])]
+    show += yakura + [("六重奏 全 15 段", [x for _, v in yakura for x in v])]
+    for k, (name, stars) in enumerate(show):
+        ex = ",".join(f'{{"shape":"{a}","colors":[I;{",".join(map(str, c))}]' + (f',"fade_colors":[I;{",".join(map(str, d))}]' if d else "") + (',"has_trail":true' if t else "") + (',"has_twinkle":true' if w else "") + "}" for a, c, d, t, w in stars)
+        F[f"fw/{k}"] = [f'execute at @e[type=marker,tag=empyrean_fw,limit=1] run summon firework_rocket ~ ~ ~ {{"LifeTime":26,"FireworksItem":{{"id":"minecraft:firework_rocket","count":1,"components":{{"minecraft:fireworks":{{"flight_duration":2,"explosions":[{ex}]}}}}}}}}',
+            f"title @a actionbar " + json.dumps({"text": f"{k + 1}/{len(show)}  {name}", "color": "gold"}, ensure_ascii=False), f"schedule function empyrean:fw/{k + 1} 80t replace" if k + 1 < len(show) else "schedule function empyrean:fireworks_stop 100t replace"]
+    # the last thing the player sees is the sky right in front of them, whatever way they turn afterwards
+    F["fireworks"] = ["function empyrean:fireworks_stop", 'execute at @s rotated ~ 0 positioned ^ ^4 ^42 run summon marker ~ ~ ~ {Tags:["empyrean_fw"]}', "schedule function empyrean:fw/0 40t replace"]
+    F["fireworks_stop"] = [f"schedule clear empyrean:fw/{k}" for k in range(len(show))] + ["kill @e[type=marker,tag=empyrean_fw]"]
+    F["tour"].append("tellraw @s " + json.dumps(["", {"text": "[依序放全部煙火 / All fireworks] ", "color": "light_purple", "clickEvent": {"action": "run_command", "value": "/function empyrean:fireworks"}}, {"text": "[停止 / Stop]", "color": "red", "clickEvent": {"action": "run_command", "value": "/function empyrean:fireworks_stop"}}]))
+
 def check():
     """The game is not available here, so at least: balanced brackets, bounds, command sizes, unique stops"""
     import re
@@ -205,7 +225,7 @@ def check():
     for f in re.findall(r"empyrean:([\w/]+)", " ".join(c for v in F.values() for c in v)): assert f in F, f
     return sum(map(len, F.values()))
 
-for part in (ground, samples, shapes, lawn, water, glass, cave, redstone, figures, views, control): part()
+for part in (ground, samples, shapes, lawn, water, glass, cave, redstone, figures, views, control, fireworks): part()
 total = check(); OUT.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("pack.mcmeta", json.dumps({"pack": {"pack_format": 61, "supported_formats": {"min_inclusive": 48, "max_inclusive": 61}, "description": "Empyrean test map: /function empyrean:start"}}))
