@@ -15,9 +15,12 @@ ROOT = Path(__file__).resolve().parents[2]; SH = ROOT / "shaders"; OUT = ROOT / 
 FMT = {"RGBA16F": (0x881A, 0x1908, 0x1406), "RGBA16": (0x805B, 0x1908, 0x1406), "RGBA8": (0x8058, 0x1908, 0x1406), "RG32F": (0x8230, 0x8227, 0x1406),
        "R32F": (0x822E, 0x1903, 0x1406), "RGBA": (0x8058, 0x1908, 0x1406)}
 STAGES = "NONE SKY SUNSET CUSTOM_SKY SUN MOON STARS VOID TERRAIN_SOLID TERRAIN_CUTOUT_MIPPED TERRAIN_CUTOUT ENTITIES BLOCK_ENTITIES DESTROY OUTLINE DEBUG HAND_SOLID TERRAIN_TRANSLUCENT TRIPWIRE PARTICLES CLOUDS RAIN_SNOW WORLD_BORDER HAND_TRANSLUCENT".split()
-MACROS = ["MC_VERSION 12101", "MC_GL_VERSION 460", "MC_GLSL_VERSION 460", "IS_IRIS", "MC_HAND_DEPTH 0.125", "IRIS_FEATURE_REVERSED_CULLING", "IRIS_FEATURE_BLOCK_EMISSION_ATTRIBUTE"] \
+# what Iris 1.12.5 announces on Minecraft 26.4.1. -D OLD_IRIS=1 leaves out what older versions do not have
+MACROS = ["MC_VERSION 260401", "IRIS_VERSION 11205", "MC_GL_VERSION 460", "MC_GLSL_VERSION 460", "IS_IRIS", "MC_HAND_DEPTH 0.125", "IRIS_FEATURE_REVERSED_CULLING", "IRIS_FEATURE_BLOCK_EMISSION_ATTRIBUTE"] \
     + [f"MC_RENDER_STAGE_{s} {k}" for k, s in enumerate(STAGES)] \
     + [f"DH_BLOCK_{s} {k}" for k, s in enumerate("UNKNOWN LEAVES STONE WOOD METAL DIRT LAVA DEEPSLATE SNOW SAND TERRACOTTA NETHER_STONE WATER GRASS AIR ILLUMINATED".split())]
+NEW = ["IRIS_PARTICLE_PROPERTIES_SUPPORT", "DISTANT_HORIZONS_TEXTURES"]
+DH_SPRITE = ["in vec3 iris_vBlockPos;", "bool dh_hasTexture() { return true; }", "vec4 dh_sampleTexture() { vec3 q = floor(fract(iris_vBlockPos + 1e-3) * 16.0); return vec4(vec3(0.35 + 0.3 * fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453)), 1.0); }"]         # stands in for the sprites of Distant Horizons
 ATTR = {"mc_Entity": 11, "mc_midTexCoord": 12, "at_tangent": 13, "at_midBlock": 14}
 
 def source(path, opts, strict=True):
@@ -38,9 +41,10 @@ def source(path, opts, strict=True):
             if m and m[2] in opts: l = f"{m[1]}{opts[m[2]]};"
             o.append(l)
         return o
-    L = inc(path); head = L[0]
-    return "\n".join([head] + (["#pragma optionNV(strict on)"] if strict else []) + [f"#define {m}" for m in MACROS + (["DISTANT_HORIZONS"] if opts.get("DISTANT_HORIZONS") else [])]
-        + (["in vec4 mc_Entity;", "int dhMaterialId = int(mc_Entity.x + 0.5);"] if path.name.startswith("dh_") and path.suffix == ".vsh" else []) + ["#line 2 0"] + L[1:]) + "\n", files
+    L = inc(path); head = L[0]; dh = path.name.startswith("dh_"); new = [] if opts.get("OLD_IRIS") else NEW[:1 + dh]
+    if dh and new and path.suffix == ".vsh": L = [l.replace("void main() {", "out vec3 iris_vBlockPos; void main() { iris_vBlockPos = gl_Vertex.xyz;") for l in L]
+    return "\n".join([head] + (["#pragma optionNV(strict on)"] if strict else []) + [f"#define {m}" for m in MACROS + new + (["DISTANT_HORIZONS"] if opts.get("DISTANT_HORIZONS") else [])]
+        + (["in vec4 mc_Entity;", "int dhMaterialId = int(mc_Entity.x + 0.5);"] if dh and path.suffix == ".vsh" else []) + (DH_SPRITE if dh and new and path.suffix == ".fsh" else []) + ["#line 2 0"] + L[1:]) + "\n", files
 
 def programs(dim, opts):
     """Names of all programs. "name.csh" is a compute program that runs before the pass of that name"""
@@ -219,7 +223,7 @@ class Renderer:
         def one(p, size, tile, col, light):
             ty, tx = divmod(scene.T[tile], 16); a = np.zeros((4, 30), np.float32)
             for k, (x, y) in enumerate(((1, -1), (1, 1), (-1, 1), (-1, -1))): a[k, :3] = p + (rt * x + up * y) * size; a[k, 10:12] = (tx + .5 + x * .5) / 16, (ty + .5 - y * .5) / 16
-            a[:, 3:6] = 0, 1, 0; a[:, 6:10] = col; a[:, 12:14] = light; q.append(a)
+            a[:, 3:6] = 0, 1, 0; a[:, 6:10] = col; a[:, 12:14] = light; a[:, 14] = 1 if tile == "spark" else -1; q.append(a)          # the id of particle.properties
         if "smoke" in kind:
             for k in range(26): f = k / 26; one(np.array((12.5, 22.9 + f * 5, 38.5)) + rng.normal(0, .08 + f * .25, 3), .28 + .25 * f, "smoke", (1, 1, 1, .9 * (1 - f) ** .5), (60, 240))
             for k in range(9): one(np.array((12.5, 22.6 + .16 * k, 38.5)) + rng.normal(0, .35, 3), .05 + .02 * k % .11, "lava", (1, 1, 1, 1), (240, 240))          # embers that pop out of the fire
@@ -276,9 +280,9 @@ class Renderer:
         for f in top[rng.integers(0, max(len(top), 1), 60)] if len(top) else []:
             p = f[0, :3] + (rng.random(), .06, rng.random()); d = cam - p; t = np.array((d[2], 0, -d[0])) / np.hypot(d[0], d[2]) * .07; a = np.zeros((4, 30), np.float32)
             for k, (sg, y) in enumerate(((-1, .14), (-1, 0), (1, 0), (1, .14))): a[k, :3] = p + t * sg + (0, y, 0); a[k, 10:12] = (tx + .25 + (sg + 1) / 4) / 16, (ty + .75 - y / .14 * .5) / 16
-            a[:, 3:6] = 0, 1, 0; a[:, 6:10] = 1; a[:, 13] = 240
+            a[:, 3:6] = 0, 1, 0; a[:, 6:10] = 1; a[:, 13] = 240; a[:, 14] = 2
             if len(sp) % 2:     # fragments of a broken blue block
-                ly, lx = divmod(scene.T["lapis"], 16); a[:, 6:9] = .6; a[:, 10] += (lx - tx) / 16; a[:, 11] += (ly - ty) / 16; a[:, 1] += .25
+                a[:, 14] = -1; ly, lx = divmod(scene.T["lapis"], 16); a[:, 6:9] = .6; a[:, 10] += (lx - tx) / 16; a[:, 11] += (ly - ty) / 16; a[:, 1] += .25
             sp.append(a)
         for n, v in (("rain", q), ("splash", sp)): s.dyn(n, np.array(v, np.float32).reshape(-1, 4, 30))
     def dyn(s, name, q):
@@ -428,6 +432,7 @@ SCENES = {
     "grass_close": dict(cam=(48, 32.5, 122), look=(120, 32), time=2600, world="lab"), "cliff": dict(cam=(150, 78, 150), look=(150, 2), time=4000),
     "ores": dict(cam=(67, 33.4, 146.2), look=(180, 4), time=3000, world="lab"), "ores2": dict(cam=(77, 33.8, 146.6), look=(172, 6), time=3000, world="lab"), "ore_close": dict(cam=(69.5, 33.4, 142.6), look=(180, 2), time=3000, world="lab"), "minerals3": dict(cam=(72, 33.2, 149.2), look=(180, 10), time=3000, world="lab"),
     "wallrow": dict(cam=(35, 42.2, 78), look=(180, -2), time=3800, world="lab"), "wallrow_l": dict(cam=(26, 42, 67.5), look=(185, -2), time=3800, world="lab"), "wallrow_r": dict(cam=(43.5, 42.6, 66.5), look=(176, -2), time=3800, world="lab"), "floor": dict(cam=(31, 32.8, 118), look=(200, 8), time=3000, world="lab"), "cluster": dict(cam=(105.2, 33.9, 147.2), look=(180, 6), time=3800, world="lab"),
+    "freeze_crack": dict(cam=(36, 12.2, 21.5), look=(180, 30), time=3500, world="freeze"), "freeze": dict(cam=(25, 12.4, 26), look=(180, 0), time=3500, world="freeze"), "freeze_ice": dict(cam=(33, 12.2, 17.5), look=(180, -4), time=3500, world="freeze"), "freeze_red": dict(cam=(13, 12.2, 19), look=(185, -2), time=4500, world="freeze"),
     "gems": dict(cam=(85, 32.8, 83.4), look=(180, 4), time=3500, world="lab"),
     "shade_n": dict(cam=(115.5, 51.6, 27), look=(0, 3), time=3500, world="lab"), "shade_s": dict(cam=(115.5, 51.6, 47), look=(180, 3), time=3500, world="lab"), "shade_under": dict(cam=(110, 46.6, 31), look=(-20, -32), time=3500, world="lab"), "shade_close": dict(cam=(106.6, 51.2, 33.4), look=(-10, 2), time=3500, world="lab"), "shade_close2": dict(cam=(106.6, 51.2, 40.6), look=(190, 2), time=3500, world="lab"),
     "gear": dict(cam=(120, 47.4, 69), look=(180, 4), time=3500, world="lab", gear=True), "gear_l": dict(cam=(111.5, 47.4, 63.4), look=(180, 6), time=3500, world="lab", gear=True), "gear_m": dict(cam=(117.5, 47.4, 63.4), look=(180, 6), time=3500, world="lab", gear=True),

@@ -3,7 +3,7 @@ import numpy as np
 
 T = {n: k for k, n in enumerate("""grass_top grass_side dirt stone sand log log_top leaves planks glass water cobble torch glowstone tallgrass flower
  iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass slime honey copper splash gravel ore_coal ore_iron ore_gold ore_redstone ore_diamond ore_lapis ore_emerald cluster polished quartz amethyst lapis coal raw_iron
- granite diorite deepslate concrete sandstone sbricks vbricks soulsand soulsoil basalt smoothbasalt blackstone moss podzol clay calcite tuff drip nylium bedrock terracotta polgranite stripped stripped_top wool birch crimson_top ore_copper ore_quartz ore_deepdia ore_nethergold ore_deepcoal infested hl smooth pane pane_top cpane_top armour_0 armour_1 armour_2 armour_3 armour_4 armour_5 armour_6 armour_9 sword_0 sword_1 sword_2 sword_3 sword_4 sword_5 sword_7 sword_8 glazed_a glazed_b chiseled pillar melon pumpkin hay hay_top sponge comb wart kelp bone bone_top sealamp froglight magma sculk crying needles cherry dwool dcone dbase campfire spark smoke""".split())}
+ granite diorite deepslate concrete sandstone sbricks vbricks soulsand soulsoil basalt smoothbasalt blackstone moss podzol clay calcite tuff drip nylium bedrock terracotta polgranite stripped stripped_top wool birch crimson_top ore_copper ore_quartz ore_deepdia ore_nethergold ore_deepcoal infested hl smooth pane pane_top cpane_top armour_0 armour_1 armour_2 armour_3 armour_4 armour_5 armour_6 armour_9 sword_0 sword_1 sword_2 sword_3 sword_4 sword_5 sword_7 sword_8 glazed_a glazed_b chiseled pillar melon pumpkin hay hay_top sponge comb wart kelp bone bone_top sealamp froglight magma sculk crying needles cherry dwool dcone dbase campfire spark smoke sulfur cinnabar cut_cinnabar ice_bricks snow_bricks red_leaves icicle_tip icicle_base frost spike_tip brittle""".split())}
 GEAR = {0: (.80, .80, .80), 1: (.95, .80, .25), 2: (.25, .85, .80), 3: (.27, .23, .25), 4: (.55, .55, .57), 5: (.80, .45, .33), 6: (.55, .34, .22), 7: (.50, .38, .18), 8: (.52, .52, .52), 9: (.28, .60, .30)}
 
 # tiles of the atlas that can be taken from a resource pack, see --pack
@@ -135,6 +135,18 @@ def draw_atlas():
     put("campfire", cf); sp = np.zeros((16, 16, 4)); dd = np.hypot(xx - 7.5, yy - 7.5); sp[(abs(xx - 7.5) < 1.6) | (abs(yy - 7.5) < 1.6)] = (1, 1, 1, 1); sp[dd > 6] = 0; put("spark", sp)
     sm = np.zeros((16, 16, 4)); sm[..., :3] = .62; sm[..., 3] = (dd + rng.random((16, 16)) * 2 < 7.2); put("smoke", sm)
     put("dwool", noisy((.91, .92, .92), .04))
+    # Minecraft 26: sulfur, cinnabar and the ice of the deep freeze
+    put("sulfur", noisy((.75, .69, .40), .07)); put("cinnabar", noisy((.60, .33, .31), .10)); o = noisy((.58, .16, .16), .05); o[(r == 7) | (r == 4), :3] *= .7; o[(r == 6) | (r == 2), :3] *= 1.15; put("cut_cinnabar", np.clip(o, 0, 1))
+    for n, c, s in (("ice_bricks", (.55, .70, .96), .72), ("snow_bricks", (.94, .98, .98), .88)): o = noisy(c, .04); o[(yy % 8 == 7) | ((xx + (yy // 8 % 2) * 8) % 16 == 15), :3] *= s; o[(yy % 8 == 0), :3] *= 1.06; put(n, np.clip(o, 0, 1))
+    lf = noisy((.60, .17, .15), .25); lf[..., 3] = rng.random((16, 16)) > .28; put("red_leaves", lf)
+    for n, w0, w1, c, last in (("icicle_tip", 1, 5, (.70, .80, .98), 11), ("icicle_base", 5, 11, (.62, .74, .97), 16), ("spike_tip", 1, 8, (.74, .69, .38), 14)):
+        o = np.zeros((16, 16, 4)); t = noisy(c, .12)
+        for r0 in range(last): hw = (w0 + (w1 - w0) * (last - 1 - r0) / (last - 1)) / 2; a0, b0 = int(round(8 - hw)), int(round(8 + hw)); o[r0, a0:max(b0, a0 + 1)] = t[r0, a0:max(b0, a0 + 1)]
+        put(n, o)
+    o = np.zeros((16, 16, 4)); t = noisy((.65, .77, .98), .15)
+    for k, hh in enumerate((2, 4, 5, 8, 7, 11, 13, 15, 14, 11, 12, 8, 6, 7, 4, 2)): o[16-hh:, k] = t[16-hh:, k]
+    put("frost", o)
+    o = noisy((.62, .78, .97), .04); o[..., 3] = np.where(np.isin(np.arange(256).reshape(16, 16), [(int(8 + a * k + np.sin(k * 1.7 + a * 9)) % 16) * 16 + int(8 + b * k) % 16 for a, b in ((1, .3), (-.4, 1), (-.8, -.7), (.5, -1)) for k in range(9)]), 1, .745); put("brittle", o)
     ob = noisy((.06, .04, .10), .4); ob[rng.random((16, 16)) > .82] = (.24, .14, .36, 1); put("obsidian", ob)
     return (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
 
@@ -164,12 +176,15 @@ BL = [None,
     ("needles", 152, "needles", "needles", 0), ("cherry", 168, "cherry", "cherry", 0), ("tall_lo", 52, "tallgrass", "tallgrass", 0), ("tall_up", 53, "flower", "flower", 0), ("dcone", 173, "dcone", "dcone", 0), ("dbase", 173, "dbase", "dbase", 0), ("campfire", 175, "log", "log", 15), ("soulcamp", 176, "log", "log", 10), ("dwool", 147, "dwool", "dwool", 0))],
   ("sbricks", 88, "sbricks", "sbricks", 0, 0), ("vbricks", 88, "vbricks", "vbricks", 0, 0),
   *[(f"{n}_{s}", i, t, t, k, 0) for n, i, t in (("stone", 89, "stone"), ("cobble", 90, "cobble"), ("sbricks", 91, "sbricks"), ("planks", 92, "planks"), ("polished", 93, "polished"), ("quartz", 170, "quartz"), ("deepslate", 65, "deepslate"), ("snow", 76, "snow"), ("sandstone", 69, "sandstone")) for s, k in (("slab", 5), ("stairs", 6))]]
+BL += [("sulfur", 63, "sulfur", "sulfur", 0, 0), ("cinnabar", 61, "cinnabar", "cinnabar", 0, 0), ("cut_cinnabar", 154, "cut_cinnabar", "cut_cinnabar", 0, 0), ("ice_bricks", 153, "ice_bricks", "ice_bricks", 0, 0), ("snow_bricks", 88, "snow_bricks", "snow_bricks", 0, 0),
+  ("red_leaves", 50, "red_leaves", "red_leaves", 1, 0), ("icicle_tip", 185, "icicle_tip", "icicle_tip", 2, 0), ("icicle_base", 185, "icicle_base", "icicle_base", 2, 0), ("icicle_tip_up", 185, "icicle_tip", "icicle_tip", 2, 0), ("icicle_base_up", 185, "icicle_base", "icicle_base", 2, 0),
+  ("brittle", 37, "brittle", "brittle", 4, 0), ("frost", 128, "frost", "frost", 2, 4), ("spike", 173, "spike_tip", "spike_tip", 2, 0), ("concrete_stairs", 181, "concrete", "concrete", 6, 0), ("calcite_stairs", 182, "calcite", "calcite", 6, 0), ("sulfur_slab", 183, "sulfur", "sulfur", 5, 0), ("ice_stairs", 184, "ice_bricks", "ice_bricks", 6, 0), ("cinnabar_stairs", 64, "cinnabar", "cinnabar", 6, 0)]
 N = {b[0]: k for k, b in enumerate(BL) if b}
 kind = np.array([9] + [b[4] for b in BL[1:]]); kind[N["smooth_slab"]] = 5; kind[N["pane"]] = kind[N["cpane"]] = 8; kind[N["falls"]] = 4; opaque = kind == 0
 
 # what the game draws in its cut-out batch. Sodium moves faces whose sprite has no holes to the solid one: the grass block and the logs of a campfire
 OPAQUE = [43, 175, 176]
-CUTOUT = [43, 50, 51, 52, 53, 54, 87, 100, 101, 107, 112, 115, 116, 118, 119, 121, 152, 168, 173, 175, 176]
+CUTOUT = [43, 50, 51, 52, 53, 54, 87, 100, 101, 107, 112, 115, 116, 118, 119, 121, 128, 152, 168, 173, 175, 176, 185]
 def fractal(n, f0, octv, seed):
     rng = np.random.default_rng(seed); out = np.zeros((n, n)); x = np.arange(n) / n
     for o in range(octv):
@@ -335,6 +350,18 @@ def end():
         w[cx, 72 + k * 2, cz] = N["pearl"]
     return w
 
+def freeze():
+    """A hall of the blocks Minecraft 26 brought"""
+    w = np.zeros((48, 48, 48), np.uint8); w[:, :10] = N["stone"]
+    for k, n in enumerate(("sulfur", "cinnabar", "calcite", "ice_bricks", "snow_bricks", "packed")): w[4+k*7:11+k*7, 9, 4:40] = N[n]; w[4+k*7:11+k*7, 10:17, 4] = N[n]
+    for k, n in enumerate(("sulfur_slab", "cinnabar_stairs", "calcite_stairs", "ice_stairs", "concrete_stairs")): w[5+k*7:9+k*7, 10, 7] = N[n]
+    w[12:16, 10:13, 5] = N["cut_cinnabar"]; w[26:29, 12, 5] = N["cut_cinnabar"]
+    w[4:46, 17, 4:11] = N["packed"]; w[4:18, 17, 4:11] = N["sulfur"]
+    for k in range(5): w[27+k*3, 16, 9-k%2] = N["icicle_base"]; w[27+k*3, 15, 9-k%2] = N["icicle_base" if k % 2 else "icicle_tip"]; w[27+k*3, 14, 9-k%2] = N["icicle_tip"] if k % 2 else 0; w[6+k*2, 16, 9-k%2] = N["spike"]
+    for k in range(3): w[28+k*4, 10, 11] = N["icicle_base_up"]; w[28+k*4, 11, 11] = N["icicle_tip_up"]; w[26+k*5, 10, 13-k] = N["frost"]
+    w[40:44, 10:13, 10] = N["packed"]; w[40:44, 13, 10] = N["frost"]; w[33:39, 9, 14:19] = N["brittle"]; w[33:39, 8, 14:19] = N["calcite"]; w[5:9, 13:16, 14:18] = N["red_leaves"]; w[7, 10:13, 16] = N["log"]
+    return w
+
 def flat():
     """Superflat land, goes on in the LODs a hair lower than the blocks"""
     w = np.zeros((224, 40, 224), np.uint8); w[:, :5] = N["stone"]; w[:, 5] = N["grass"]; return w
@@ -432,7 +459,8 @@ def mesh(w, has_sky=True):
     for a, e in (((.05, .05), (.95, .95)), ((.95, .95), (.05, .05)), ((.05, .95), (.95, .05)), ((.95, .05), (.05, .95))):
         cs = [(a[0], .95, a[1]), (a[0], 0, a[1]), (e[0], 0, e[1]), (e[0], .95, e[1])]
         dx, dz = e[0]-a[0], e[1]-a[1]; nn = np.array((-dz, 0, dx)) / np.hypot(dx, dz)
-        emit("solid", idx, cs, nn, tile[b, 0], idx, tint=tint)
+        up = np.isin(b, [N["icicle_tip_up"], N["icicle_base_up"]]); emit("solid", idx[~up], cs, nn, tile[b[~up], 0], idx[~up], tint=tint[~up])
+        emit("solid", idx[up], [(x, .95 - y, z) for x, y, z in (cs[3], cs[2], cs[1], cs[0])], nn, tile[b[up], 0], idx[up])          # the same model on its head
     idx = np.argwhere(k == 3); b = w[tuple(idx.T)]
     lo, hi, ht = 7/16, 9/16, 10/16
     for n, cs in F:
