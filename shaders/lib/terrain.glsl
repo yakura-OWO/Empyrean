@@ -238,23 +238,31 @@ void terrainMaterial(int id, vec3 tex, vec3 mean, vec2 q, bool top, float px, in
 }
 // Share of mineral in an ore sprite. host: colour of the rock around it (sRGB), w: kind of sprite, see oreSprite in solid.glsl
 #define RIM (1.0 / 16.0)         // coloured outline of the ores in redstone and x-ray style packs
-float oreMask(vec4 rect, vec2 fq, vec4 host) {
-    vec2 as = vec2(textureSize(gtexture, 0)), p = rect.xy + (fract(fq) * 2.0 - 1.0) * rect.zw, f = smoothstep(0.15, 0.85, fract(p * as - 0.5));
-    p = clamp(p, rect.xy - rect.zw + 1.0 / as, rect.xy + rect.zw - 1.0 / as);
-    vec4 r = textureGather(gtexture, p, 0) - host.r, g = textureGather(gtexture, p, 1) - host.g, b = textureGather(gtexture, p, 2) - host.b, l = r * 0.21 + g * 0.72 + b * 0.07, h;
-    if (host.w < 0.5) h = smoothstep(0.12, 0.24, sqrt(r * r + g * g + b * b) + abs(l) * 0.5);
-    else if (host.w < 1.5) { r += host.r; g += host.g; b += host.b; h = max(smoothstep(0.10, 0.19, max(r, max(g, b)) - min(r, min(g, b))), smoothstep(0.24, 0.36, l)); }      // noisy grey rock: the mineral is what has a colour
+// mineral: colour of the texels that count, without the grey of the rock beside them
+float oreMask(vec4 rect, vec2 fq, vec4 host, out vec3 mineral) {
+    vec2 as = vec2(textureSize(gtexture, 0)), t = (rect.xy + (fract(fq) * 2.0 - 1.0) * rect.zw) * as - 0.5, i = clamp(floor(t), floor((rect.xy - rect.zw) * as + 0.5), floor((rect.xy + rect.zw) * as + 0.5) - 2.0), p = (i + 1.0) / as, f = smoothstep(0.15, 0.85, t - i);
+    vec4 R = textureGather(gtexture, p, 0), G = textureGather(gtexture, p, 1), B = textureGather(gtexture, p, 2), r = R - host.r, g = G - host.g, b = B - host.b, l = r * 0.21 + g * 0.72 + b * 0.07, sat1 = max(R, max(G, B)) - min(R, min(G, B)), h;
+    if (host.w < 0.5) {         // The rock of the game is anything but even, deepslate goes from 0.19 to 0.47. Grey rock: mineral is what has a colour, what is much brighter, or as dark as only coal is
+        float H = dot(host.rgb, vec3(0.21, 0.72, 0.07));
+        if (max(host.r, max(host.g, host.b)) - min(host.r, min(host.g, host.b)) < 0.08) {
+            float k = mix(0.50, 0.35, smoothstep(0.38, 0.46, H)); h = max(max(smoothstep(0.045, 0.11, sat1), smoothstep(0.20, 0.32, l)), smoothstep(k - 0.03, k + 0.03, -l / max(H, 0.05)) * smoothstep(0.24, 0.30, H));
+        } else { vec4 e = l / max(H, 0.05); r -= e * host.r; g -= e * host.g; b -= e * host.b; h = max(smoothstep(0.12, 0.15, l), smoothstep(0.10, 0.18, sqrt(r * r + g * g + b * b))); }
+    }
+    else if (host.w < 1.5) h = max(smoothstep(0.10, 0.19, sat1), smoothstep(0.24, 0.36, l));      // noisy grey rock: the mineral is what has a colour
     else if (host.w < 2.5) h = smoothstep(0.12, 0.25, l);                                   // netherrack: what is bright
     else h = smoothstep(-0.36, -0.52, l / max(dot(host.rgb, vec3(0.21, 0.72, 0.07)), 0.05));         // coal: what is dark
-    return mix(mix(h.w, h.z, f.x), mix(h.x, h.y, f.x), f.y);
+    h *= vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y)); float m = dot(h, vec4(1.0));
+    mineral = vec3(dot(R, h), dot(G, h), dot(B, h)) / max(m, 1e-3); return m;
 }
 // a nugget or crystal in an ore: broken top that falls off towards the rock
 float oreBulge(float m, vec3 s) { return smoothstep(0.25, 0.80, m) * (0.62 + 0.38 * s.y) * mix(0.72, 1.0, smoothstep(0.0, 0.10, s.x)); }
+// Gems keep their colour up to the edge. The game draws the border of them nearly grey, which would glow white in the dark
+vec3 gemColour(vec3 c) { float hi = max(c.r, max(c.g, c.b)), s = (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-3); return hi - (hi - c) * clamp(0.75 / max(s, 1e-3), 1.0, 8.0); }
 // Ores: the rock around them continues the neighbouring stone, the mineral stands out of it.
 // m: share of mineral, s: cells of its crystals. Gems let the rock behind them shine through, see solid.glsl
 vec3 oreMaterial(int id, vec3 tex, vec3 host, float m, vec2 q, float px, inout vec3 alb, out float h, inout float smoothness, inout float f0, inout float emission) {
     vec3 rock; float rs = 0.2, rh;
-    terrainMaterial(id == 139 || host.r > host.g * 1.8 ? ID_NETHER : luma(host) < 0.11 ? ID_SLATE : ID_STONE, host, host, q, false, px, rock, rh, rs);
+    terrainMaterial(id == 139 || host.r > host.g * 1.8 ? ID_NETHER : luma(host) < 0.13 ? ID_SLATE : ID_STONE, host, host, q, false, px, rock, rh, rs);
     float mid = cellVis(6.0);
     vec3 s = m > 0.0 && (mid = min(mid, cellVis(K(6.0)))) > 0.0 ? stones(q * K(6.0), K(6.0) * WRAP) : vec3(0.5);          // only where there is ore
     float cut = mix(1.0, smoothstep(0.0, 0.08, s.x), mid), tilt = mix(0.5, s.y, mid), in1 = smoothstep(0.40, 0.62, m);
@@ -518,7 +526,7 @@ float reliefHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec4 host) {
     if (isOre(id)) {
         float rim = 0.0;
         if (host.w > 0.5) { vec2 d = 0.5 - abs(fq - 0.5); rim = 1.0 - smoothstep(RIM, RIM + 0.022, min(d.x, d.y)); if (rim >= 1.0) return 1.0; fq = clamp(fq, 1.5 * RIM, 1.0 - 1.5 * RIM); }
-        float m = oreMask(rect, fq, host), rock = nz(q * K(1.0 / 1.9), 0.53).r;
+        vec3 c; float m = oreMask(rect, fq, host, c), rock = nz(q * K(1.0 / 1.9), 0.53).r;
         return max(max(rock * 0.50, rim), m > 0.2 ? oreBulge(m, stones(q * K(6.0), K(6.0) * WRAP)) : 0.0);
     }
     if (id == ID_MASONRY || id == ID_WOOD) return spriteRelief(rect, fq, mean);

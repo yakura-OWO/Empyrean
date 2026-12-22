@@ -55,13 +55,17 @@ uniform sampler2D noisetex;
 #endif
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
 uniform sampler2D gtexture;
-// Reads an ore sprite once per vertex. rgb: colour of the rock, w: 0 plain sprite. Some packs outline every ore in its colour;
+// Reads an ore sprite once per vertex. rgb: colour of the rock, on average over its first row and column, w: 0 plain sprite. Some packs outline every ore in its colour;
 // there the rock has to be found inside: 1 coloured mineral in grey rock, 2 in netherrack, 3 coal
 vec4 oreSprite() {
     vec2 as = vec2(textureSize(gtexture, 0)); ivec2 lo = ivec2(floor((sprite.xy - sprite.zw) * as + 0.5)), n = ivec2(floor(sprite.zw * as * 2.0 + 0.5));
 #define ORE_TEXEL(x, y) texelFetch(gtexture, lo + (ivec2(x, y) * 2 + 1) * n / 32, 0).rgb
-    vec3 t = ORE_TEXEL(7, 0), l = ORE_TEXEL(0, 7), grey = vec3(0.0), red = vec3(0.0); float ng = 0.0, nr = 0.0, off = 0.0;
-    for (int i = 1; i < 15; i++) off = max(off, max(distance(ORE_TEXEL(i, 0), t), distance(ORE_TEXEL(0, i), l)));
+    vec3 t = ORE_TEXEL(7, 0), l = ORE_TEXEL(0, 7), grey = vec3(0.0), red = vec3(0.0), sum = vec3(0.0); float ng = 0.0, nr = 0.0, off = 0.0, na = 0.0;
+    vec3 c0 = ORE_TEXEL(0, 0); bool dull = max(c0.r, max(c0.g, c0.b)) - min(c0.r, min(c0.g, c0.b)) < 0.08;
+    for (int i = 0; i < 16; i++) {
+        vec3 a = ORE_TEXEL(i, 0), b = ORE_TEXEL(0, i); if (i > 0 && i < 15) off = max(off, max(distance(a, t), distance(b, l)));
+        vec2 k = vec2(max(a.r, max(a.g, a.b)) - min(a.r, min(a.g, a.b)), max(b.r, max(b.g, b.b)) - min(b.r, min(b.g, b.b))); k = dull ? step(k, vec2(0.08)) : vec2(1.0); sum += a * k.x + b * k.y; na += k.x + k.y;         // mineral that reaches the edge is no rock
+    }
     if (off < 0.05 && min(n.x, n.y) >= 16) {
         for (int i = 0; i < 49; i++) {
             vec3 c = ORE_TEXEL(2 + i % 7 * 2, 2 + i / 7 * 2); float hi = max(c.r, max(c.g, c.b)), y = luma(c);
@@ -72,7 +76,7 @@ vec4 oreSprite() {
         vec3 rock = nether ? red / max(nr, 1.0) : grey / max(ng, 1.0);
         if ((nether ? nr : ng) > 5.0 && max(distance(rock, t), distance(rock, l)) > 0.12) return vec4(rock, nether ? 2.0 : bid == 137 ? 3.0 : 1.0);
     }
-    return vec4(0.25 * (ORE_TEXEL(0, 0) + ORE_TEXEL(15, 0) + ORE_TEXEL(0, 15) + ORE_TEXEL(15, 15)), 0.0);
+    return vec4(sum / max(na, 1.0), 0.0);
 }
 #endif
 #if defined GB_ENTITY && defined INTERACTION && defined COLORED_LIGHT
@@ -864,17 +868,18 @@ void main() {
         if (!isSlab(id)) f0 = id == ID_GLAZED || id == ID_CARVED || id == ID_MARBLE_CUT ? 0.07 : 0.035;
         vec3 oreN = vec3(0.0);
         if (ore) {
-            float om = oreMask(vec4(sm, sh), fq + wr * 0.25 / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)), oreHost);
-            vec3 rock = oreMaterial(id, tx, toLinear(host), om, q, px, m, hgt, smoothness, f0, emission);
+            vec2 n = max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)); vec3 gem; float om = oreMask(vec4(sm, sh), fq + wr * 0.25 / n, oreHost, gem);
+            gem = mix(om > 0.01 ? toLinear(gem) : tx, tx, smoothstep(0.7, 1.4, px * n.x)); if (id <= 133) gem = gemColour(gem);
+            vec3 rock = oreMaterial(id, gem, toLinear(host), om, q, px, m, hgt, smoothness, f0, emission);
 #ifdef MATERIALS
             float near1 = 1.0 - smoothstep(24.0, 80.0, length(scenePos));
             if ((id <= 133 || id == 139) && om > 0.45 && near1 > 0.0) {      // clear crystal: facets inside, the tinted rock at its back
-                vec3 r = refract(-e, gN, 0.60), cr = tx, cn = gN; float cs = 0.9;
-                crystalMaterial(tx / max(max(tx.r, max(tx.g, tx.b)), 0.05) * max(luma(tx), 0.30), wp, vec3(3.2), gN, e, r, lightDirW, near1, 0.34, cr, cn, cs);
+                vec3 r = refract(-e, gN, 0.60), cr = gem, cn = gN; float cs = 0.9;
+                crystalMaterial(gem / max(max(gem.r, max(gem.g, gem.b)), 0.05) * max(luma(gem), 0.30), wp, vec3(3.2), gN, e, r, lightDirW, near1, 0.34, cr, cn, cs);
                 vec2 bq = q + vec2(dot(r, mT), dot(r, mB)) / max(-dot(r, gN), 0.4) * 0.16;
-                vec3 hue = tx / max(max(tx.r, max(tx.g, tx.b)), 0.05), back = toLinear(host) * (0.35 + 1.1 * textureLod(noisetex, bq * K(1.0 / 1.9), 0.0).r) * (0.25 + hue * 1.2);
+                vec3 hue = gem / max(max(gem.r, max(gem.g, gem.b)), 0.05), back = toLinear(host) * (0.35 + 1.1 * textureLod(noisetex, bq * K(1.0 / 1.9), 0.0).r) * (0.25 + hue * 1.2);
                 float in1 = smoothstep(0.45, 0.62, om) * near1; m = mix(m, back * 0.95 + cr * (id == 130 ? 0.70 : 0.45), in1 * 0.92);
-                oreN = (cn - gN) * in1; smoothness = mix(smoothness, 0.94, in1); emission *= mix(1.0, 0.55 + 1.6 * luma(cr) / max(luma(tx), 0.15), in1);
+                oreN = (cn - gN) * in1; smoothness = mix(smoothness, 0.94, in1); emission *= mix(1.0, 0.55 + 1.6 * luma(cr) / max(luma(gem), 0.15), in1);
             }
 #endif
         }
