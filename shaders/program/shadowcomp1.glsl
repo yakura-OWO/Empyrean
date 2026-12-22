@@ -7,7 +7,6 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 const ivec3 workGroups = ivec3(32, 32, 1);
 uniform usampler3D voxelSampler;
-uniform vec3 relativeEyePosition;
 layout(rgba16f) uniform image2D waveImg;
 layout(r32ui) readonly uniform uimage2D stirImg;
 layout(rgba16f) uniform image2D printImg;

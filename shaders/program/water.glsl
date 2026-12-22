@@ -58,7 +58,6 @@ uniform sampler2D depthtex0;
 #include "/lib/season.glsl"
 #include "/lib/water.glsl"
 #include "/lib/interact.glsl"
-uniform vec3 relativeEyePosition;
 uniform sampler2D burstSampler;          // its last row: how the player moves, see shadowcomp1.glsl
 // Small ripples right around the swimming player, too fine for the map: rings that crowd behind the back while one moves, slow ones at rest
 vec2 bodyRipples(vec3 scene) {

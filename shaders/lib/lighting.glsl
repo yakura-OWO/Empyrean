@@ -41,7 +41,7 @@ float handLight(vec3 scenePos, vec3 N) {
 #ifdef HANDHELD_LIGHT
     float lv = float(max(heldBlockLightValue, heldBlockLightValue2));
     if (lv < 0.5) return 0.0;
-    vec3 d = eyeOffset() - scenePos + vec3(0.0, -0.3, 0.0);
+    vec3 d = -relativeEyePosition - scenePos + vec3(0.0, -0.3, 0.0);
     float r2 = dot(d, d), reach = lv * 1.0;
     float att = sq(sat(1.0 - r2 / (reach * reach))) / (1.0 + 0.35 * r2);
     return att * (0.35 + 0.65 * sat(dot(N, d * inversesqrt(r2)))) * lv / 15.0;
