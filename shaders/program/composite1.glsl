@@ -112,11 +112,13 @@ vec3 hitReflection(vec2 uv, vec3 dir, vec3 ss) {     // on-screen colours were l
     }
     return ss;
 }
-// water: ripples smaller than a pixel spread the reflected sky over a small cone
-vec3 skySoft(vec3 d, float dither) {
+// water: ripples smaller than a pixel spread the reflected sky over a small cone. Close by there are none left out:
+// a wide cone turned the clouds into fog lying on the water
+vec3 skySoft(vec3 d, float dither, float dist) {
+    float wide = mix(0.012, 0.13, smoothstep(6.0, 70.0, dist));
     vec3 t = normalize(cross(d, vec3(0.31, 0.17, 0.93))), b = cross(d, t), c = vec3(0.0);
     for (int i = 0; i < 6; i++) {
-        float r = sqrt((float(i) + 0.5) / 6.0) * 0.13, a = (float(i) + dither) * 2.3999632;
+        float r = sqrt((float(i) + 0.5) / 6.0) * wide, a = (float(i) + dither) * 2.3999632;
         c += skyReflect(normalize(d + (t * cos(a) + b * sin(a)) * r));
     }
     return c / 6.0;
@@ -140,7 +142,7 @@ vec3 reflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither,
 #ifdef DIM_OW
     skyVis = smoothstep(0.35, 0.92, lm.y);
 #endif
-    vec3 fb = (soft ? skySoft(dir, dither) : skySharp(dir, rough)) * skyVis;
+    vec3 fb = (soft ? skySoft(dir, dither, -view.z) : skySharp(dir, rough)) * skyVis;
     if (skyVis < 1.0) fb += (minAmbient() + blockLightHue(scene, gN) * blockCurve(lm.x) * 0.5) * 0.35 * (1.0 - skyVis);
 #ifdef TRACE_VOXELS
     vec3 vh, vn; vec4 va; int id;
