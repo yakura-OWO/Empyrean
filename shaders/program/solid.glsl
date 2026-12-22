@@ -505,10 +505,11 @@ void flameSurface() {
     vec3 c = oreHost.r > 0.5 ? mix(mix(vec3(0.01, 0.16, 0.42), vec3(0.05, 0.62, 0.85), smoothstep(0.05, 0.40, heat)), vec3(0.62, 0.98, 1.0), smoothstep(0.42, 0.90, heat)) : mix(mix(vec3(0.72, 0.045, 0.002), vec3(1.0, 0.20, 0.008), smoothstep(0.05, 0.45, heat)), vec3(1.0, 0.50, 0.080), smoothstep(0.50, 0.98, heat));
     outEmit = vec4(c * mix(1.3, 5.2, heat * heat) + c * ember * 9.0, 1.0); writeSurface(vec3(0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 0.0, 1.0);
 }
-// Round log, cut off at both ends, traced inside a card that just covers it. oreHost: radius * 4, half length, seed
+// Round log, cut off at both ends, traced inside a half tube that just covers it: that way logs that cross hide each other as they should. oreHost: radius * 4, half length, seed
 void billetSurface() {
     vec3 ax = tangent.xyz, s = normalize(cross(ax, nrm)), eye = eyeOffset(), rd = normalize(scenePos - eye); float R = oreHost.r * 0.25, H = oreHost.g; s *= sign(dot(dFdx(scenePos) * sign(dFdx(uv.x)), s) + 1e-9);
-    vec3 m = eye - (scenePos - s * uv.x * (R * 1.25 + 0.015) - ax * (uv.y * 2.0 - 1.0) * (H + R)); float da = dot(rd, ax), ma = dot(m, ax), a = 1.0 - da * da, b = dot(m, rd) - ma * da, h = b * b - a * (dot(m, m) - ma * ma - R * R); if (h <= 0.0) discard;
+    float ux = abs(uv.x), out1 = ux < 0.70710678 ? mix(1.0, 0.70710678, ux / 0.70710678) : mix(0.70710678, 0.0, (ux - 0.70710678) / 0.29289322);
+    vec3 m = eye - (scenePos - (s * uv.x + normalize(nrm) * out1) * R * 1.10 - ax * (uv.y * 2.0 - 1.0) * (H + R)); float da = dot(rd, ax), ma = dot(m, ax), a = 1.0 - da * da, b = dot(m, rd) - ma * da, h = b * b - a * (dot(m, m) - ma * ma - R * R); if (h <= 0.0) discard;
     h = sqrt(h); float t = (-b - h) / max(a, 1e-5), y = ma + t * da; bool cut = abs(y) > H; float sg = y < 0.0 ? -1.0 : 1.0; if (cut) { t = (sg * H - ma) / da; if (abs(b + a * t) >= h) discard; y = sg * H; }
     vec3 q = m + rd * t - ax * y, N = cut ? ax * sg : q / R, r1 = normalize(cross(ax, abs(ax.y) > 0.8 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))), r2 = cross(ax, r1); float an = atan(dot(q, r2), dot(q, r1)) / TAU, rad = length(q) / R, yn = y / H, alb1, rough = 0.12;
     vec4 F = textureLod(noisetex, vec2(an + oreHost.b, y * 0.35 + oreHost.b), 0.0), M = textureLod(noisetex, vec2(an * 3.0, y * 0.75 + oreHost.b * 3.0), 0.0); float fur = smoothstep(0.02, 0.24, abs(M.r - 0.5 + (F.r - 0.5) * 0.3)), burnt = smoothstep(-0.35, 0.75, yn + (F.a - 0.5) * 0.9), crack = smoothstep(0.085, 0.0, abs(M.a - 0.5 + (F.g - 0.5) * 0.25)), breath = 0.45 + 0.8 * textureLod(noisetex, vec2(an, y) * 0.4 + frameTimeCounter * 0.011, 0.0).r;
@@ -521,9 +522,19 @@ void billetSurface() {
 void hearthSurface() {
     float r = length(uv); vec4 F = textureLod(noisetex, uv * 0.11 + oreHost.b * 3.1, 0.0), M = textureLod(noisetex, uv * 0.31 + oreHost.g * 2.3, 0.0);
     if (oreHost.r > 0.5) {
-        r *= 1.0 + (F.r - 0.5) * 0.9; if (r > 1.0) discard;
-        vec3 f = normalize(nrm), T = tangent.xyz, B = cross(f, T), N = normalize(T * uv.x + B * uv.y + f * sqrt(max(1.0 - r * r, 0.02)) + (T * (M.r - 0.5) + B * (M.a - 0.5)) * 1.3); float soot = smoothstep(0.1, 0.8, F.a);
-        writeSurface(vec3(0.17, 0.165, 0.16) * (0.45 + 0.9 * M.r) * (0.6 + 0.8 * fract(oreHost.b * 7.0)) * mix(1.0, 0.35, soot), N, f, 0.20, 0.035, 0.0, 0.0, mix(0.5, 1.0, sat(uv.y * 0.7 + 0.6)));
+        // the card only makes room: the stone itself, a ball with a few sides knocked off, lies still and is looked up along the line of sight
+        float R = 0.085 + 0.045 * oreHost.b, sd = oreHost.b * 91.0, a = sd * 2.7; vec3 T = tangent.xyz, c = scenePos - normalize(nrm) * R * 0.5 - (T * uv.x + cross(normalize(nrm), T) * uv.y) * R * 1.75, eye = eyeOffset(), rd = normalize(scenePos - eye);
+        mat3 X = mat3(cos(a), 0.0, sin(a), 0.0, 1.0, 0.0, -sin(a), 0.0, cos(a)); vec3 size = R * vec3(1.32, 0.82 + 0.25 * fract(sd * 1.7), 0.98), m = (eye - c) * X / size, d = rd * X / size;
+        float dd = dot(d, d), b = dot(m, d) / dd, h = b * b - (dot(m, m) - 1.0) / dd; if (h <= 0.0) discard;
+        float t0 = -b - sqrt(h), t1 = -b + sqrt(h); vec3 n = m + d * t0;
+        for (int i = 0; i < 9; i++) {
+            vec3 k = normalize(hash33(vec3(sd, float(i) * 3.0 + 1.0, 7.0)) - 0.5); float dn = dot(d, k), e = (0.62 + 0.26 * hash12(vec2(sd, float(i) + 9.0)) - dot(m, k)) / dn;
+            if (dn < 0.0) { if (e > t0) { t0 = e; n = k; } } else t1 = min(t1, e);
+        }
+        vec3 o = m + d * t0, w = eye + rd * t0; if (t0 >= t1 || w.y < c.y - R * 0.42) discard;          // the rest of it is in the ground
+        F = textureLod(noisetex, vec2(o.x + o.z * 0.7, o.y - o.z * 0.5) * 0.09 + sd, 0.0); M = textureLod(noisetex, vec2(o.x - o.z * 0.6, o.y + o.z * 0.8) * 0.33 + sd, 0.0);
+        vec3 N = normalize(X * (normalize(mix(n, o, 0.30) + (M.rga - 0.5) * 0.75) / size)); float soot = smoothstep(0.35, 0.85, F.a);
+        writeSurface(vec3(0.185, 0.178, 0.168) * (0.55 + 0.75 * M.r) * (0.65 + 0.7 * fract(sd * 0.7)) * mix(1.0, 0.40, soot), N, N, 0.18, 0.035, 0.0, 0.0, mix(0.35, 1.0, smoothstep(-0.42, 0.35, (w.y - c.y) / R)));
     } else {
         if (smoothstep(1.0, 0.45, r + (F.r - 0.5) * 0.7) <= ditherT(gl_FragCoord.xy)) discard;
         float coal = smoothstep(0.10, 0.0, abs(M.r - 0.5)) * smoothstep(0.75, 0.15, r), breath = 0.4 + 0.9 * textureLod(noisetex, uv * 0.2 + frameTimeCounter * 0.013, 0.0).r;

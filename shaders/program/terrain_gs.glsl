@@ -50,6 +50,7 @@ uniform usampler3D voxelSampler;
 #define STICK 1             // upright card along Y, uv x -1..1, y 0..1
 #define TWIG 2              // card along X, uv x -1..1, y -0.5..0.5
 #define PLATE 3             // rectangle, uv -k..k
+#define TUBE 5              // the side of a round log that faces the camera, 180 degrees of it in four flat strips. uv x -1..1, y 0..1
 #define TUFT 4              // triangle around a card of grass, uv 0..1, Y up
 int cId, cShape; vec3 cP, cX, cY, cN, cT, cData, cCol; bool cBack; float cK;
 // card that turns around its own axis towards the camera: what a round or many-sided stick looks like from here
@@ -210,16 +211,16 @@ int part; float sd; vec3 hearth;
 int fireSetup() {
     if (abs(N0.x) < 0.3 || abs(N0.z) < 0.3) return 0;
     vec3 lo = min(A, min(B, C)), hi = max(A, max(B, C)), c0 = (lo + hi) * 0.5, cl = floor(c0 + cameraPosition); hearth = vec3(c0.x, floor(lo.y + fract(cameraPosition.y) + 0.02) - fract(cameraPosition.y), c0.z);
-    part = (N0.x > 0.0 ? 4 : 0) + (N0.z > 0.0 ? 2 : 0) + (mid.y > c0.y ? 1 : 0); sd = hash12(mod(cl.xz, 128.0) + cl.y); return part == 7 ? 2 : part == 6 || part == 5 ? 4 : part == 4 || part == 3 ? 6 : 0;
+    part = (N0.x > 0.0 ? 4 : 0) + (N0.z > 0.0 ? 2 : 0) + (mid.y > c0.y ? 1 : 0); sd = hash12(mod(cl.xz, 128.0) + cl.y); return part == 7 || part > 2 ? 2 : 4;
 }
 void fireItem(int j) {
-    bool soul = v_bid[0] == ID_SOULFIRE; float k = float(j * 2 + (part == 7 ? 0 : part & 1)), h = fract(sd * 7.3 + k * 0.618), an = sd * TAU + k * TAU / (part > 4 ? 8.0 : 12.0) + (h - 0.5) * 0.26, low = mod(k, 2.0); vec3 d = vec3(cos(an), 0.0, sin(an)), o = hearth; cCol = vec3(1.0); cShape = PLATE; cId = ID_HEARTH;
+    bool soul = v_bid[0] == ID_SOULFIRE; bool log1 = part > 2; float k = float(part == 7 ? j : log1 ? (part - 3) * 2 + j : part * 4 + j), h = fract(sd * 7.3 + k * 0.618), an = sd * TAU + k * TAU / (log1 ? 8.0 : 12.0) + (h - 0.5) * 0.26, low = mod(k, 2.0); vec3 d = vec3(cos(an), 0.0, sin(an)), o = hearth; cCol = vec3(1.0); cShape = PLATE; cId = ID_HEARTH;
     if (part == 7 && j == 1) { cP = o + vec3(0.0, 0.012, 0.0); cX = vec3(0.0, 0.0, 0.52); cY = vec3(0.52, 0.0, 0.0); cN = vec3(0.0, 1.0, 0.0); cT = vec3(0.0, 0.0, 1.0); cData = vec3(0.0, soul ? 1.0 : 0.0, sd); cK = 1.0; }          // ash
     else if (part == 7) stick(o + vec3(0.0, 0.94, 0.0), vec3(0.0, 0.84, 0.0), 0.60, ID_FLAME, vec3(1.0), vec3(soul ? 1.0 : 0.0, sd, 0.0));
-    else if (part > 4) {            // logs
-        float R = 0.050 + 0.020 * h; vec3 p = o + d * (0.50 - 0.05 * low) + vec3(0.0, R * 0.9, 0.0), e = o - d * (0.10 + 0.10 * low) + vec3(0.0, mix(0.34, 0.20, low) + 0.06 * h, 0.0); float H = distance(p, e) * 0.5;
-        stick((p + e) * 0.5, (e - p) * 0.5 * (1.0 + R / H), R * 1.25 + 0.015, soul ? ID_BILLET + 1 : ID_BILLET, vec3(1.0), vec3(R * 4.0, H, fract(h * 3.7 + k * 0.21)));
-    } else { float R = 0.085 + 0.045 * h; cP = o + d * (0.50 + 0.04 * h) + vec3(0.0, R * 0.42, 0.0); cN = normalize(-cP); cT = normalize(cross(vec3(0.0, 1.0, 0.0), cN)); cY = cross(cN, cT) * R * 1.02; cX = cT * R * 1.38; cData = vec3(1.0, fract(h * 5.1), h); cK = 1.2; }       // stones
+    else if (log1) {            // logs
+        float R = 0.050 + 0.020 * h; vec3 p = o + d * (0.41 - 0.04 * low) + vec3(0.0, R * 0.9, 0.0), e = o - d * (0.10 + 0.10 * low) + vec3(0.0, mix(0.34, 0.20, low) + 0.06 * h, 0.0); float H = distance(p, e) * 0.5;
+        stick((p + e) * 0.5, (e - p) * 0.5 * (1.0 + R / H), R * 1.10, soul ? ID_BILLET + 1 : ID_BILLET, vec3(1.0), vec3(R * 4.0, H, fract(h * 3.7 + k * 0.21))); cShape = TUBE;
+    } else { float R = 0.085 + 0.045 * h; cP = o + d * (0.50 + 0.04 * h) + vec3(0.0, R * 0.42, 0.0); cN = normalize(-cP); cT = normalize(cross(vec3(0.0, 1.0, 0.0), cN)); cY = cross(cN, cT) * R * 1.75; cX = cT * R * 1.75; cP += cN * R * 0.5; cData = vec3(1.0, fract(h * 5.1), h); }       // stones
 }
 // ---- pointed dripstone: two crossed sprites become one round stone, see dripSurface in solid.glsl
 bool dripItem() {
@@ -320,12 +321,14 @@ void main() {
         {}
 #endif
         if (!ok) continue;
-        g3 = packFlat(cId, 0u, cN, vec4(cT, 1.0), vec4(cData, 0.0)); g4 = packSprite(v_sprite[2]); int count = cShape == ROUND || cShape == TUFT ? 3 : 4;
+        g3 = packFlat(cId, 0u, cN, vec4(cT, 1.0), vec4(cData, 0.0)); g4 = packSprite(v_sprite[2]); int count = cShape == ROUND || cShape == TUFT ? 3 : cShape == TUBE ? 10 : 4;
         for (int i = 0; i < count; i++) {
             vec2 q = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0), k = q;
             if (cShape == ROUND) { q = i == 2 ? vec2(0.0, 2.0) : vec2((i == 0) != cBack ? -1.7320508 : 1.7320508, -1.0); k = q; } else if (cShape == TUFT) { q = i == 2 ? vec2(0.0, 2.0) : vec2(q.x * 2.0, 0.0); k = vec2(q.x * 0.5 + 0.5, q.y); }          // just encloses the card
             else if (cShape == TWIG) k.y = q.y *= 0.5; else if (cShape == STICK) k.y = q.y * 0.5 + 0.5; else k *= cK;
-            vec3 w = cP + cX * q.x + cY * q.y; g0 = vec4(w, v_lm[0].x); g1 = vec4(cCol, v_lm[0].y); g2 = k;
+            vec3 w = cP + cX * q.x + cY * q.y;
+            if (cShape == TUBE) { float an = (float(i >> 1) * 0.25 - 0.5) * PI; q = vec2(sin(an), (i & 1) == 0 ? 1.0 : -1.0); k = vec2(q.x, q.y * 0.5 + 0.5); w = cP + cX * q.x + cN * length(cX) * cos(an) + cY * q.y; }
+            g0 = vec4(w, v_lm[0].x); g1 = vec4(cCol, v_lm[0].y); g2 = k;
             gl_Position = gl_ProjectionMatrix * vec4(sceneToView(w), 1.0); gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w; EmitVertex();
         }
         EndPrimitive();
