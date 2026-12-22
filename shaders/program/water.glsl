@@ -64,6 +64,8 @@ uniform sampler2D depthtex0;
 #if defined GB_WATER && defined CONNECTED_BLOCKS && defined COLORED_LIGHT
 #define SEAMLESS
 #include "/lib/connected.glsl"
+// does a pane reach out to this block
+bool joins(ivec3 p) { int id = int(texelFetch(voxelSampler, p, 0).r); return id != 0 && id != ID_PARTIAL && id != ID_WATER; }
 #endif
 
 // Slime and honey: bubbles suspended at several depths. x: rims, y: inside
@@ -169,7 +171,17 @@ void main() {
     if (bid >= ID_STAINED && bid <= ID_GLASS) {
         vec2 qs = quadSize(uv, scenePos, sprite.zw);
         rim = min(qs.x, qs.y) < 0.3;            // narrow edge of a pane: its sprite does not line up with the block
-        if (rim) {
+        // the post in the middle of a pane is as narrow, but it stands well inside the block and shows the glass itself, not its edge
+        vec3 pv = sceneToVoxel(scenePos), nr = round(N); bool frame1 = false;
+        if (rim && abs(N.y) < 0.5 && abs(fract(dot(pv, abs(nr)) + 0.5) - 0.5) > 0.2) {
+            rim = false;
+            if (inVoxel(pv)) {          // where a row of panes ends, the post closes the frame
+                ivec3 p0 = ivec3(floor(pv - N * 0.02)), i1 = ivec3(nr), i2 = ivec3(nr.z, 0, nr.x); bool a = joins(p0 + i2), b = joins(p0 - i2);
+                frame1 = a != b && dot(pv - vec3(p0) - 0.5, vec3(i2)) * (a ? -1.0 : 1.0) > 0.0 || (joins(p0 - i1) && !joins(p0 + i1) && !(a && b));
+            }
+        }
+        if (frame1) { tuv = sprite.xy - vec2(sprite.zw.x * 7.5, 0.0); gx = gy = vec2(0.0); }           // the post shows two of the sixteen columns: from its middle out to the first one
+        else if (rim) {
             vec3 v = sceneToVoxel(scenePos + N * 0.3);
             if (abs(N.y) > 0.5 && inVoxel(v) && texelFetch(voxelSampler, ivec3(v), 0).r == uint(bid)) discard;      // inside a stack of panes
             tuv = sprite.xy; gx = gy = vec2(0.0);
