@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]; SH = ROOT / "shaders"; OUT = ROOT / 
 FMT = {"RGBA16F": (0x881A, 0x1908, 0x1406), "RGBA16": (0x805B, 0x1908, 0x1406), "RGBA8": (0x8058, 0x1908, 0x1406), "RG32F": (0x8230, 0x8227, 0x1406),
        "R32F": (0x822E, 0x1903, 0x1406), "RGBA": (0x8058, 0x1908, 0x1406)}
 STAGES = "NONE SKY SUNSET CUSTOM_SKY SUN MOON STARS VOID TERRAIN_SOLID TERRAIN_CUTOUT_MIPPED TERRAIN_CUTOUT ENTITIES BLOCK_ENTITIES DESTROY OUTLINE DEBUG HAND_SOLID TERRAIN_TRANSLUCENT TRIPWIRE PARTICLES CLOUDS RAIN_SNOW WORLD_BORDER HAND_TRANSLUCENT".split()
-# what Iris 1.12.5 announces on Minecraft 26.4.1. -D OLD_IRIS=1 leaves out what older versions do not have
+# what Iris 1.12.5 announces on Minecraft 26.4.1. -D OLD_IRIS=1 leaves out what older versions do not have. -D VULKAN=1 draws by the rules of that backend, see source()
 MACROS = ["MC_VERSION 260401", "IRIS_VERSION 11205", "MC_GL_VERSION 460", "MC_GLSL_VERSION 460", "IS_IRIS", "MC_HAND_DEPTH 0.125", "IRIS_FEATURE_REVERSED_CULLING", "IRIS_FEATURE_BLOCK_EMISSION_ATTRIBUTE"] \
     + [f"MC_RENDER_STAGE_{s} {k}" for k, s in enumerate(STAGES)] \
     + [f"DH_BLOCK_{s} {k}" for k, s in enumerate("UNKNOWN LEAVES STONE WOOD METAL DIRT LAVA DEEPSLATE SNOW SAND TERRACOTTA NETHER_STONE WATER GRASS AIR ILLUMINATED".split())]
@@ -43,6 +43,8 @@ def source(path, opts, strict=True):
         return o
     L = inc(path); head = L[0]; dh = path.name.startswith("dh_"); new = [] if opts.get("OLD_IRIS") else NEW[:1 + dh]
     if dh and new and path.suffix == ".vsh": L = [l.replace("void main() {", "out vec3 iris_vBlockPos; void main() { iris_vBlockPos = gl_Vertex.xyz;") for l in L]
+    if opts.get("VULKAN") and path.suffix == ".gsh":          # what is not written again before the next vertex is lost there. OpenGL drivers tend to keep it
+        T = "\n".join(L); outs = re.findall(r"^\s*(?:flat )?out (\w+) (\w+);", T, re.M); L = T.replace("EmitVertex();", "{ EmitVertex(); " + " ".join(f"{n} = {t}(77);" for t, n in outs) + " }").split("\n")
     return "\n".join([head] + (["#pragma optionNV(strict on)"] if strict else []) + [f"#define {m}" for m in MACROS + new + (["DISTANT_HORIZONS"] if opts.get("DISTANT_HORIZONS") else [])]
         + (["in vec4 mc_Entity;", "int dhMaterialId = int(mc_Entity.x + 0.5);"] if dh and path.suffix == ".vsh" else []) + (DH_SPRITE if dh and new and path.suffix == ".fsh" else []) + ["#line 2 0"] + L[1:]) + "\n", files
 
@@ -479,6 +481,7 @@ def main():
     a.add_argument("--flicker", action="store_true", help="static camera: share of pixels that keep changing over the last 24 frames")
     a.add_argument("-D", action="append", default=[], metavar="OPT=VAL"); a.add_argument("--pack", help="folder of an extracted resource pack whose block textures replace the drawn ones"); a.add_argument("--suffix", default=""); a.add_argument("--times", action="store_true"); a.add_argument("--last", action="store_true", help="time only the final frame, e.g. the cost of a fast turn"); a.add_argument("--move", type=float, default=0); a.add_argument("--turn", type=float, default=0, help="degrees per frame"); a.add_argument("--fps", type=float, default=60); a.add_argument("--film", type=int, default=0, help="save a sheet with every n-th frame"); a.add_argument("--zoom", type=float, default=0, help="fov change per frame")
     a = a.parse_args(); print(*load(), sep=" | "); opts = dict((k, parse(v)) for k, v in (d.split("=", 1) for d in a.D)); w, h = map(int, a.size.split("x"))
+    if opts.get("VULKAN"): gl.ProvokingVertex(0x8E4D)            # flat values come from the first vertex of a triangle, not from the last
     if a.matrix:
         st = (SH / "lib/settings.glsl").read_text(); n = 0
         tog = [(m[2], m[1] == "//") for m in re.finditer(r"^(//)?#define (\w+)\s*$", st, re.M) if m[2] != "SETTINGS_GLSL"]

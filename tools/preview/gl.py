@@ -28,7 +28,7 @@ i, u, f, d, p, v = C.c_int, C.c_uint, C.c_float, C.c_double, C.c_void_p, None
 SIG = {
     "GetString": (p, u), "GetError": (u,), "Enable": (v, u), "Disable": (v, u), "Viewport": (v, i, i, i, i), "ClearColor": (v, f, f, f, f), "Clear": (v, u), "Finish": (v,),
     "GenTextures": (v, i, p), "BindTexture": (v, u, u), "TexParameteri": (v, u, u, i), "TexParameterfv": (v, u, u, p), "TexImage2D": (v, u, i, i, i, i, i, u, u, p), "PixelStorei": (v, u, i),
-    "DepthFunc": (v, u), "DepthMask": (v, C.c_ubyte), "CullFace": (v, u), "ReadPixels": (v, i, i, i, i, u, u, p), "ReadBuffer": (v, u), "DrawElements": (v, u, i, u, p), "DrawArrays": (v, u, i, i),
+    "DepthFunc": (v, u), "ProvokingVertex": (v, u), "DepthMask": (v, C.c_ubyte), "CullFace": (v, u), "ReadPixels": (v, i, i, i, i, u, u, p), "ReadBuffer": (v, u), "DrawElements": (v, u, i, u, p), "DrawArrays": (v, u, i, i),
     "MatrixMode": (v, u), "LoadMatrixf": (v, p), "LoadIdentity": (v,), "VertexPointer": (v, i, u, i, p), "NormalPointer": (v, u, i, p), "ColorPointer": (v, i, u, i, p), "TexCoordPointer": (v, i, u, i, p),
     "EnableClientState": (v, u), "DisableClientState": (v, u), "CopyTexSubImage2D": (v, u, i, i, i, i, i, i, i),
     "TexImage3D": (v, u, i, i, i, i, i, i, u, u, p), "ActiveTexture": (v, u), "ClientActiveTexture": (v, u), "GenerateMipmap": (v, u), "ClearTexImage": (v, u, i, u, u, p),
