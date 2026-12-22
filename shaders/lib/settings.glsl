@@ -80,6 +80,7 @@ const float shadowDistance = 128.0; // [64.0 96.0 128.0 160.0 192.0 256.0 320.0]
 
 // ---- Camera ----
 #define TAA
+#define RENDER_SCALE 1.0 // [0.5 0.6 0.7 0.8 0.9 1.0]
 #define BLOOM 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 3.0]
 #define AUTO_EXPOSURE
 #define EXPOSURE 1.0 // [0.25 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.25 1.5 1.75 2.0 3.0]

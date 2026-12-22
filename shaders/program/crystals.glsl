@@ -22,7 +22,7 @@ layout(rgba16f) writeonly uniform image2D traceImg;
 #endif
 void main() {
 #ifdef TRACE_VOXELS
-    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(px, ivec2(viewSize)))) return;
     vec4 B = texelFetch(colortex2, px, 0); vec2 b0 = unpack8(B.z);
     if (crystalKind(b0.y, GEM_SSS) < 0) return;
     vec4 A = texelFetch(colortex1, px, 0); int kind = crystalKind(b0.y, unpack8(A.w).x / 0.94);

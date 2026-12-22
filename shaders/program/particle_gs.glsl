@@ -27,7 +27,7 @@ out vec3 corner;            // z 0: position on the sprite, right and up, -1..1.
 uniform sampler2D gtexture;
 layout(r32i) uniform iimage2D burstImg;
 uniform sampler2D burstSampler;
-void put(vec3 p, vec3 k) { corner = k; scenePos = p; gl_Position = gl_ProjectionMatrix * vec4(sceneToView(p), 1.0); gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w; EmitVertex(); }
+void put(vec3 p, vec3 k) { corner = k; scenePos = p; gl_Position = gl_ProjectionMatrix * vec4(sceneToView(p), 1.0); gl_Position = toPart(jittered(gl_Position)); EmitVertex(); }
 void streak(vec3 a, vec3 b, float wide, float kind) {
     vec3 ax = b - a, sd = normalize(cross(ax, -(a + b) * 0.5) + 1e-6) * clamp(wide, length(b) * 0.0024, length(b) * 0.0060); b += normalize(ax + 1e-6) * 0.10;
     put(a - sd, vec3(-1.0, 0.0, kind)); put(a + sd, vec3(1.0, 0.0, kind)); put(b - sd, vec3(-1.0, 1.0, kind)); put(b + sd, vec3(1.0, 1.0, kind)); EndPrimitive();
@@ -50,7 +50,7 @@ void main() {
     }
     uv = v_uv[0]; lm = v_lm[0]; tint = col; nrm = v_nrm[0]; bid = v_bid[0]; sprite = vec4(float(gl_PrimitiveIDIn / 2), 0.0, 0.0, 0.0); tangent = v_tangent[0];
     if (!spark) {
-        for (int i = 0; i < 3; i++) { vec3 d = v_scenePos[i] - mid; uv = v_uv[i]; lm = v_lm[i]; tint = v_tint[i]; nrm = v_nrm[i]; corner = vec3(vec2(dot(d, right), dot(d, up)) / max(h, 1e-4), 0.0); scenePos = v_scenePos[i]; gl_Position = gl_in[i].gl_Position; EmitVertex(); }
+        for (int i = 0; i < 3; i++) { vec3 d = v_scenePos[i] - mid; uv = v_uv[i]; lm = v_lm[i]; tint = v_tint[i]; nrm = v_nrm[i]; corner = vec3(vec2(dot(d, right), dot(d, up)) / max(h, 1e-4), 0.0); scenePos = v_scenePos[i]; gl_Position = toPart(gl_in[i].gl_Position); EmitVertex(); }
         EndPrimitive(); return;
     }
     if ((gl_PrimitiveIDIn & 1) == 1) return;            // one card per spark

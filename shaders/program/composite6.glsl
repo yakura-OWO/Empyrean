@@ -1,4 +1,5 @@
 // Exposure, bloom, lens effects, tone mapping and grading -> display-referred colour
+#define FULL_SIZE
 #include "/lib/common.glsl"
 #include "/lib/bloomtiles.glsl"
 #include "/lib/tonemap.glsl"

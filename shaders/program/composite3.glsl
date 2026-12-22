@@ -1,4 +1,5 @@
 // Optional depth of field and motion blur
+#define FULL_SIZE
 #include "/lib/common.glsl"
 #ifdef VSH
 #include "/program/fullscreen.glsl"
@@ -19,7 +20,8 @@ void main() {
     float d = depth1(texcoord);
 #ifdef DOF
     if (d > 0.56) {
-        float focus = max(linDepth(min(centerDepthSmooth, 0.99999)), 0.4);
+        // the smoothed depth is taken from the middle of the whole texture, where a smaller picture does not have its own
+        float focus = max(linDepth(min(RENDER_SCALE < 1.0 ? depth0(vec2(0.5)) : centerDepthSmooth, 0.99999)), 0.4);
         float c0 = coc(d, focus), z0 = linDepth(d), w = 1.0;
         float a0 = 0.7;
         vec3 acc = col;
@@ -47,7 +49,7 @@ void main() {
             float j = ditherT(gl_FragCoord.xy) - 0.5; vec3 acc = col; float w = 1.0;
             for (int i = -4; i <= 4; i++) {
                 vec2 q = texcoord - v * (float(i) + j) / 8.0;
-                if (textureLod(depthtex1, q, 0.0).r > 0.56) { acc += textureLod(colortex0, q, 0.0).rgb; w += 1.0; }
+                if (textureLod(depthtex1, inPart(q), 0.0).r > 0.56) { acc += textureLod(colortex0, q, 0.0).rgb; w += 1.0; }
             }
             col = acc / w;
         }

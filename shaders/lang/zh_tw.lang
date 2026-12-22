@@ -1,4 +1,5 @@
-profile.comment=畫質預設。預設為「高」；「電影」適合截圖。
+profile.comment=畫質預設。預設為「高」；「電影」適合截圖。「極速」保留「高」的所有效果、FPS 最高，畫面略為柔和。
+profile.TURBO=極速
 profile.LOW=低
 profile.MEDIUM=中
 profile.HIGH=高
@@ -69,6 +70,8 @@ option.LABPBR.comment=搭配支援 LabPBR 的材質包效果更好；沒有也�
 option.NORMAL_STRENGTH=法線強度
 option.TAA=時間抗鋸齒
 option.TAA.comment=關閉後 GI、雲與反射會有明顯噪點。
+option.RENDER_SCALE=內部解析度
+option.RENDER_SCALE.comment=場景以較小的尺寸繪製，再由多幀拼成完整畫面，是提升 FPS 最有效的選項：0.7 只畫一半的像素，0.5 只畫四分之一。畫面會略為柔和，移動時較明顯。需要開啟 TAA。
 option.SHARPEN=銳化
 option.BLOOM=泛光強度
 option.LENS_FLARE=鏡頭光斑

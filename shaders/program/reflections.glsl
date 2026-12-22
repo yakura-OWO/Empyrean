@@ -73,7 +73,7 @@ vec3 skySharp(vec3 d, float rough) {
         vec2 e = smoothstep(0.0, 0.12, p) * smoothstep(1.0, 0.88, p);
         float w = e.x * e.y * smoothstep(0.04, 0.01, rough);
         if (w > 0.0 && depth1(p) >= SKY_D) {
-            vec3 c = min(sanitize(textureLod(colortex0, p, 0.0).rgb), vec3(30.0));
+            vec3 c = min(sanitize(textureLod(colortex0, inPart(p), 0.0).rgb), vec3(30.0));
             return w > 0.99 ? c : mix(skyReflect(d), c, w);
         }
     }
@@ -122,8 +122,8 @@ vec3 reflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither,
         conf = e.x * e.y;
         // pre-blurred lookup: cone footprint instead of per-pixel noise
         float zh = linDepth(depth1(hit.xy));
-        float cone = rough * 1.3 * distance(screenToView(hit), view) / max(zh, 0.1) * gbufferProjection[1][1] * 0.5 * viewHeight;
-        ss = sanitize(textureLod(colortex0, hit.xy, clamp(log2(max(cone, 1.0)), 0.0, 5.0)).rgb);
+        float cone = rough * 1.3 * distance(screenToView(hit), view) / max(zh, 0.1) * gbufferProjection[1][1] * 0.5 * viewSize.y, sl = clamp(log2(max(cone, 1.0)), 0.0, 5.0);
+        ss = sanitize(textureLod(colortex0, inPart(hit.xy, sl), sl).rgb);
         ss = hitReflection(hit.xy, dir, ss);
         if (conf > 0.99) return ss;
     }

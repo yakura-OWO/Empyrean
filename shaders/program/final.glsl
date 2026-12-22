@@ -1,4 +1,5 @@
 // Contrast-adaptive sharpening, grain, dithering
+#define FULL_SIZE
 #include "/lib/common.glsl"
 #ifdef VSH
 #include "/program/fullscreen.glsl"

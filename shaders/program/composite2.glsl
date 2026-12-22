@@ -1,4 +1,5 @@
 // Temporal anti-aliasing (variance clipping, Catmull-Rom history)
+#define FULL_SIZE
 #include "/lib/common.glsl"
 #ifdef VSH
 #include "/program/fullscreen.glsl"
@@ -30,23 +31,27 @@ vec3 historyCR(vec2 uv) {
     return max(r / w, 0.0);
 }
 void main() {
-    ivec2 px = ivec2(gl_FragCoord.xy);
-    vec3 cur = texelFetch(colortex0, px, 0).rgb;
 #ifdef TAA
-    ivec2 mx = ivec2(viewSize) - 1;
+    // the pixel of this frame that covers the place, and how far from it that one was drawn. Without upscaling it is just the same pixel
+    vec2 at = RENDER_SCALE < 1.0 ? (texcoord + taaJitter(frameCounter)) * renderSize : gl_FragCoord.xy;
+    ivec2 mx = ivec2(renderSize) - 1, px = clamp(ivec2(at), ivec2(0), mx);
+    vec3 cur = texelFetch(colortex0, px, 0).rgb; float near1 = 1.0;
     float dmin = SKY_D; ivec2 dp = px;
-    vec3 m1 = vec3(0.0), m2 = vec3(0.0);
+    vec3 m1 = vec3(0.0), m2 = vec3(0.0); vec4 sharp = vec4(0.0), smooth1 = vec4(0.0);
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
         ivec2 q = clamp(px + ivec2(x, y), ivec2(0), mx);
         float d = depth0(q);
         if (d < dmin) { dmin = d; dp = q; }
         vec3 c = toY(tm(texelFetch(colortex0, q, 0).rgb));
         m1 += c; m2 += c * c;
+        if (RENDER_SCALE < 1.0) {
+            vec2 o = vec2(q) + 0.5 - at; float r2 = dot(o, o); sharp += vec4(c, 1.0) * exp(-r2 * 2.3 / (RENDER_SCALE * RENDER_SCALE)); smooth1 += vec4(c, 1.0) * exp(-r2 * 2.3);
+        }
     }
     m1 /= 9.0;
     vec3 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
     vec2 vel = vec2(0.0);
-    vec2 duv = (vec2(dp) + 0.5) * texelSize;
+    vec2 duv = (vec2(dp) + 0.5) / renderSize;
     if (dmin >= 0.56) {
         vec3 view = screenToView(vec3(duv + taaJitter(frameCounter), dmin));   // unjittered motion
         vec3 sc = dmin >= SKY_D ? viewDirToScene(view) : viewToScene(view);
@@ -54,6 +59,7 @@ void main() {
         if (pp.x > -0.9) vel = duv - pp.xy;
     }
     vec2 puv = texcoord - vel;
+    if (RENDER_SCALE < 1.0) { near1 = min(sharp.a, 1.0); cur = itm(max(fromY(smooth1.rgb / smooth1.a), 0.0)); }         // near1: how much this frame knows about this very place
     vec3 res = cur;
     if (all(greaterThan(puv, vec2(0.0))) && all(lessThan(puv, vec2(1.0))) && frameCounter > 1) {
         vec3 h = toY(tm(sanitize(historyCR(puv))));
@@ -64,9 +70,12 @@ void main() {
         if (k > 1.0) h = m1 + dlt / k;
         float w = mix(0.06, 0.14, sat(spd * 0.06));
         if (dmin < 0.56) w = 0.35;
-        res = itm(max(fromY(mix(h, toY(tm(cur)), w)), 0.0));
+        if (RENDER_SCALE < 1.0) res = itm(max(fromY(mix(h, sharp.rgb / max(sharp.a, 1e-5), w * near1 * 1.6)), 0.0));
+        else res = itm(max(fromY(mix(h, toY(tm(cur)), w)), 0.0));
     }
     cur = sanitize(res);
+#else
+    vec3 cur = textureLod(colortex0, inPart(texcoord), 0.0).rgb;
 #endif
     outCol = vec4(cur, 1.0);
     outHist = vec4(cur, 1.0);

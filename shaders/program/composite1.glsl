@@ -103,9 +103,9 @@ void main() {
         if (all(greaterThan(q.xy, vec2(0.0))) && all(lessThan(q.xy, vec2(1.0)))) {
             float dq = depth1(q.xy);
             if (dq > dw) {
-                dr = dq; col = textureLod(colortex0, q.xy, 0.0).rgb;
+                dr = dq; col = textureLod(colortex0, inPart(q.xy), 0.0).rgb;
                 path = dr >= SKY_D ? 64.0 : distance(viewToScene(screenToView(vec3(q.xy, dr))), s0);
-                if (waterFirst) { vec4 t = textureLod(colortex13, q.xy, 0.0); col = col * (1.0 - t.a) + t.rgb; }
+                if (waterFirst) { vec4 t = textureLod(colortex13, inPart(q.xy), 0.0); col = col * (1.0 - t.a) + t.rgb; }
             }
         }
 #endif
@@ -141,19 +141,19 @@ void main() {
         vec2 ruv = texcoord + off;
         if (all(greaterThan(ruv, vec2(0.0))) && all(lessThan(ruv, vec2(1.0)))) {
             float dq = depth1(ruv);
-            if (dq > dw) { uv1 = ruv; dr = dq; col = textureLod(colortex0, ruv, 0.0).rgb;
-                if (waterFirst) { vec4 t = textureLod(colortex13, ruv, 0.0); col = col * (1.0 - t.a) + t.rgb; } }
+            if (dq > dw) { uv1 = ruv; dr = dq; col = textureLod(colortex0, inPart(ruv), 0.0).rgb;
+                if (waterFirst) { vec4 t = textureLod(colortex13, inPart(ruv), 0.0); col = col * (1.0 - t.a) + t.rgb; } }
         }
 #endif
         // light scattering inside deep water softens what lies far below; shallow ground stays sharp
         if (!under && dr < SKY_D && linDepth(dw) < 96.0 && linDepth(dr) - linDepth(dw) > 5.2) {
             float zr = linDepth(dr), soft = min(max(zr - linDepth(dw) - 5.0, 0.0) * 0.012, 0.07);
             vec2 rad = vec2(1.0 / aspectRatio, 1.0) * soft / zr * gbufferProjection[1][1] * 0.5;
-            float a0 = dith * TAU, lod = clamp(log2(max(rad.y * viewHeight * 0.45, 1.0)), 0.0, 3.0); vec3 acc = col; float w = 1.0;
+            float a0 = dith * TAU, lod = clamp(log2(max(rad.y * viewSize.y * 0.45, 1.0)), 0.0, 3.0); vec3 acc = col; float w = 1.0;
             for (int i = 0; i < 5; i++) {
                 float an = a0 + float(i) * 2.3999632, r = sqrt((float(i) + 0.5) / 5.0);
                 vec2 q = uv1 + vec2(cos(an), sin(an)) * r * rad;
-                if (depth1(q) > dw) { acc += textureLod(colortex0, q, lod).rgb; w += 1.0; }
+                if (depth1(q) > dw) { acc += textureLod(colortex0, inPart(q, lod), lod).rgb; w += 1.0; }
             }
             col = acc / w;
         }
@@ -253,7 +253,7 @@ void main() {
             vec3 n = mat3(gbufferModelView) * octDecode(G.xy);
             float far1 = d1 >= SKY_D ? 8.0 : distance(viewToScene(screenToView(vec3(texcoord, d1))), sG), th = min(far1, 1.0);
             vec2 q = texcoord - n.xy * vec2(1.0 / aspectRatio, 1.0) * 0.06 * th / max(-vG.z * 0.5, 0.6);
-            if (!isWater && depth1(q) > d0) col = mix(col, textureLod(colortex0, clamp(q, 0.002, 0.998), clamp(log2(40.0 * th / max(-vG.z, 0.5)), 0.0, 4.0)).rgb, 0.85);
+            if (!isWater && depth1(q) > d0) col = mix(col, textureLod(colortex0, inPart(clamp(q, 0.002, 0.998), 3.0), clamp(log2(40.0 * RENDER_SCALE * th / max(-vG.z, 0.5)), 0.0, 4.0)).rgb, 0.85);
             T = exp(-(gd.y < 0.55 ? vec3(1.9, 0.30, 1.8) : vec3(0.30, 1.05, 3.4)) * (0.25 + th)) * (1.0 - tintL.a * 0.5);
             rqWeight *= 0.35;
         }

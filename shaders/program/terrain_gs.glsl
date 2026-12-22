@@ -295,9 +295,9 @@ void main() {
         for (int i = 0; i < 3; i++) {
             g0 = vec4(v_scenePos[i], v_lm[i].x); g1 = vec4(v_tint[i].rgb, v_lm[i].y); g2 = v_uv[i];
             g3 = packFlat(v_bid[2], grown, v_nrm[2], v_tangent[2], v_oreHost[2]); g4 = packSprite(v_sprite[2]);
-            gl_Position = gl_in[i].gl_Position;
+            gl_Position = toPart(gl_in[i].gl_Position);
 #ifdef CROWNS
-            if (curved) { vec3 w = i == 0 ? A : i == 1 ? B : C; g0.xyz = w; gl_Position = gl_ProjectionMatrix * vec4(sceneToView(w), 1.0); gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w; }
+            if (curved) { vec3 w = i == 0 ? A : i == 1 ? B : C; g0.xyz = w; gl_Position = gl_ProjectionMatrix * vec4(sceneToView(w), 1.0); gl_Position = toPart(jittered(gl_Position)); }
 #endif
             EmitVertex();
         }
@@ -341,7 +341,7 @@ void main() {
             vec3 w = cP + cX * q.x + cY * q.y;
             if (cShape == TUBE) { float an = (float(i >> 1) * 0.25 - 0.5) * PI; q = vec2(sin(an), (i & 1) == 0 ? 1.0 : -1.0); k = vec2(q.x, q.y * 0.5 + 0.5); w = cP + cX * q.x + cN * length(cX) * cos(an) + cY * q.y; }
             g0 = vec4(w, v_lm[0].x); g1 = vec4(cCol, v_lm[0].y); g2 = k;
-            gl_Position = gl_ProjectionMatrix * vec4(sceneToView(w), 1.0); gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w; EmitVertex();
+            gl_Position = gl_ProjectionMatrix * vec4(sceneToView(w), 1.0); gl_Position = toPart(jittered(gl_Position)); EmitVertex();
         }
         EndPrimitive();
     }

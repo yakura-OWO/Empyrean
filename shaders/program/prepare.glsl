@@ -1,4 +1,5 @@
 // Sky maps, light colours and a 6-axis ambient cube
+#define FULL_SIZE
 #include "/lib/common.glsl"
 #include "/lib/blocks.glsl"
 #ifdef VSH

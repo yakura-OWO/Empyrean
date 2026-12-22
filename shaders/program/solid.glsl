@@ -132,11 +132,14 @@ void main() {
     lm = vec2(0.0, 1.0);
     const float near1 = 1.0 - 1.0 / 256.0;      // in front of the block they surround
     vec4 a = gl_ProjectionMatrix * vec4(view * near1, 1.0), b = gl_ProjectionMatrix * vec4((gl_ModelViewMatrix * (gl_Vertex + vec4(gl_Normal, 0.0))).xyz * near1, 1.0);
-    vec2 dir = normalize((b.xy / b.w - a.xy / a.w) * viewSize + 1e-6), off = vec2(-dir.y, dir.x) * max(2.5, viewWidth / 1920.0 * 2.5) / viewSize;
+    vec2 dir = normalize((b.xy / b.w - a.xy / a.w) * outSize + 1e-6), off = vec2(-dir.y, dir.x) * max(2.5, viewWidth / 1920.0 * 2.5) / outSize;
     if (off.x < 0.0) off = -off;
     gl_Position = a; gl_Position.xy += (gl_VertexID % 2 == 0 ? off : -off) * a.w;
 #endif
-    gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w;
+    gl_Position = jittered(gl_Position);
+#if !defined GB_TERRAIN && !defined GB_SHEET         // there the geometry stage does it
+    gl_Position = toPart(gl_Position);
+#endif
 }
 #endif
 
@@ -189,7 +192,7 @@ uniform float alphaTestRef;
 #include "/lib/voxel.glsl"
 #include "/lib/terrain.glsl"
 #else
-float footprint(vec2 q) { return max(length(dFdx(q)), length(dFdy(q))); }
+float footprint(vec2 q) { return max(length(dFdx(q)), length(dFdy(q))) * RENDER_SCALE; }
 #endif
 #if defined GB_TERRAIN && defined CONNECTED_BLOCKS && defined COLORED_LIGHT
 #define SEAMLESS
@@ -578,11 +581,11 @@ void main() {
     }
 #endif
 #ifdef SEAMLESS
-    vec2 gx = dFdx(uv), gy = dFdy(uv);
+    vec2 gx = dFdx(uv) * RENDER_SCALE, gy = dFdy(uv) * RENDER_SCALE;
     if (isFramed(bid)) tuv = connectedUV(uv, scenePos, normalize(nrm), bid, false, sprite.xy);
     c = textureGrad(gtexture, tuv, gx, gy);
 #else
-    c = textureGrad(gtexture, tuv, dFdx(uv), dFdy(uv));
+    c = textureGrad(gtexture, tuv, dFdx(uv) * RENDER_SCALE, dFdy(uv) * RENDER_SCALE);
 #endif
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
     Prism prism = Prism(false, vec2(0.0), 0.0, 1.0, 0.0);

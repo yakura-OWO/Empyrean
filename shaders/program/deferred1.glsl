@@ -76,7 +76,7 @@ void main() {
             if (dz > 0.0 && dz < 0.35 + (t - pt) * 1.2 + ld * 0.01) {
                 vec3 hp = viewToScene(screenToView(vec3(s.xy, sd)));
                 vec3 pr = reproject(hp, false);
-                vec3 hN = octDecode(unpack8(textureLod(colortex2, s.xy, 0.0).w));
+                vec3 hN = octDecode(unpack8(textureLod(colortex2, inPart(s.xy), 0.0).w));
                 float facing = dot(hN, mat3(gbufferModelViewInverse) * dir) < 0.1 ? 1.0 : 0.0;
                 if (all(greaterThan(pr.xy, vec2(0.0))) && all(lessThan(pr.xy, vec2(1.0))))
                     acc += min(sanitize(textureLod(colortex5, pr.xy, 0.0).rgb), vec3(14.0)) * facing;

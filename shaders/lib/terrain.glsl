@@ -39,7 +39,7 @@ bool isOre(int id) { return id >= ID_ORE && id <= 139 && id != 138; }
 bool isMineral(int id) { return id == ID_LAPIS || id == ID_MINERAL || id == 102 || id == 138; }
 // Size of a pixel on the surface. Leaning towards its short side keeps floors and side walls detailed when they are
 // seen at an angle; the long side alone would treat them as if they were far away.
-float footprint(vec2 q) { float a = length(dFdx(q)), b = length(dFdy(q)); return pow(max(min(a, b), 1e-5), 0.72) * pow(max(max(a, b), 1e-5), 0.28); }
+float footprint(vec2 q) { float a = length(dFdx(q)), b = length(dFdy(q)); return pow(max(min(a, b), 1e-5), 0.72) * pow(max(max(a, b), 1e-5), 0.28) * RENDER_SCALE; }
 // keeps every line of its sprite: smooth, without warping it
 bool isDrawn(int id) { return (id >= ID_GLAZED && id <= ID_HAY) || id == ID_MARBLE_CUT || isGlowing(id); }
 #ifdef CUTOUT_PASS

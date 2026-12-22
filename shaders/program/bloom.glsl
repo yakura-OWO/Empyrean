@@ -1,5 +1,6 @@
 // Bloom tile atlas (six octaves) in colortex9; alpha carries the adapted exposure.
 // BLOOM_H: down-sample + horizontal blur from scene mips.  otherwise: vertical blur of the atlas
+#define FULL_SIZE
 #include "/lib/common.glsl"
 #include "/lib/bloomtiles.glsl"
 uniform sampler2D colortex0, colortex9;

@@ -38,7 +38,7 @@ void main() {
     sprite = vec4(mc_midTexCoord.xy, abs(gl_MultiTexCoord0.xy - mc_midTexCoord.xy));
 #endif
     gl_Position = gl_ProjectionMatrix * (gl_ModelViewMatrix * gl_Vertex);
-    gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w;
+    gl_Position = toPart(jittered(gl_Position));
 }
 #endif
 #ifdef FSH
@@ -102,6 +102,7 @@ layout(location = 2) out vec4 outGlass;     // normal, light map, mask
 layout(location = 3) out vec4 outDepth;     // water surface depth
 
 void main() {
+    CUT_OUTSIDE
     outWater = vec4(0.0); outGlass = vec4(0.0); outDepth = vec4(0.0);
     vec3 N = normalize(nrm), V = normalize(eyeOffset() - scenePos);
     vec3 wp = scenePos + cameraPosition;
@@ -177,7 +178,7 @@ void main() {
     vec4 c = tint;
 #else
 #ifdef SEAMLESS
-    vec2 tuv = uv, gx = dFdx(uv), gy = dFdy(uv);
+    vec2 tuv = uv, gx = dFdx(uv) * RENDER_SCALE, gy = dFdy(uv) * RENDER_SCALE;
     bool rim = false;
     if (bid >= ID_STAINED && bid <= ID_GLASS) {
         vec2 qs = quadSize(uv, scenePos, sprite.zw);
@@ -201,7 +202,7 @@ void main() {
     vec4 c = textureGrad(gtexture, tuv, gx, gy) * tint;
     if (rim) c = bid == ID_GLASS ? vec4(0.72, 0.86, 0.88, 0.10) : vec4(c.rgb, 0.38);       // as faint as the pane itself: its own sprite is a nearly opaque bar
 #else
-    vec4 c = texture(gtexture, uv) * tint;
+    vec4 c = texture(gtexture, uv, log2(RENDER_SCALE)) * tint;
 #endif
 #endif
     if (c.a < 0.02 && bid != ID_GLASS) discard;     // clear panes still reflect

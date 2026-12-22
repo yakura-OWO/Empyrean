@@ -15,7 +15,7 @@ void main() {
     scenePos = viewToScene(view.xyz);
     mat = dhMaterialId;
     gl_Position = gl_ProjectionMatrix * view;
-    gl_Position.xy += taaJitter(frameCounter) * 2.0 * gl_Position.w;
+    gl_Position = toPart(jittered(gl_Position));
 }
 #endif
 #ifdef FSH
@@ -40,6 +40,7 @@ int blockId(int m) {
     return 0;
 }
 void main() {
+    CUT_OUTSIDE
     if (length(scenePos.xz) < far * 0.6) discard;       // vanilla chunks cover this
     vec3 N = normalize(nrm), c = tint.rgb;
     if (mat == DH_BLOCK_LEAVES || mat == DH_BLOCK_GRASS) c = seasonPlant(c, mat == DH_BLOCK_LEAVES ? ID_LEAVES : ID_GRASS, sat(textureLod(noisetex, floor(scenePos.xz + cameraPosition.xz) / 41.0, 0.0).r * 1.5 - 0.25));

@@ -66,7 +66,7 @@ vec3 renderSky(vec3 rd) {
     c = c * ci.a + ci.rgb;
 #endif
 #ifdef VOLUMETRIC_CLOUDS
-    vec4 cl = textureLod(colortex7, texcoord, 0.0);
+    vec4 cl = textureLod(colortex7, inPart(texcoord, 1.0), 0.0);
     c = c * cl.a + cl.rgb;
 #endif
     c += rainbow(rd, sd) * luma(skyClear(rd));

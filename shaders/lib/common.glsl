@@ -32,8 +32,17 @@ uniform int dhRenderDistance;
 
 #define PI 3.14159265359
 #define TAU 6.28318530718
-#define viewSize vec2(viewWidth, viewHeight)
-#define texelSize (1.0 / vec2(viewWidth, viewHeight))
+// With RENDER_SCALE below 1 everything up to composite1 only covers the lower left part of the screen, renderSize pixels large. composite2 puts
+// several of these frames together to one picture of outSize. viewSize: whichever the pass works on. Positions on the screen stay 0..1 over the
+// whole view everywhere; only where a texture is read with them, inPart() has to lead the way
+#define outSize vec2(viewWidth, viewHeight)
+#define renderSize (RENDER_SCALE < 1.0 ? floor(outSize * (RENDER_SCALE * 0.5) + 0.01) * 2.0 : outSize)
+#ifdef FULL_SIZE
+#define viewSize outSize
+#else
+#define viewSize renderSize
+#endif
+#define texelSize (1.0 / viewSize)
 
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 vec2  sat(vec2 x)  { return clamp(x, 0.0, 1.0); }
@@ -117,16 +126,23 @@ vec2 unpack8(float p) {
 
 // ---- Spaces ----  scene = player-relative world axes
 vec3 projDiv(mat4 m, vec3 p) { vec4 h = m * vec4(p, 1.0); return h.xyz / h.w; }
+vec2 inPart(vec2 uv, float lod) { return RENDER_SCALE < 1.0 ? min(uv, 1.0 - 0.5 * exp2(lod) / renderSize) * renderSize / outSize : uv; }
+vec2 inPart(vec2 uv) { return inPart(uv, 0.0); }
 vec2 taaJitter(int f) {
 #ifdef TAA
+    if (RENDER_SCALE < 1.0) return (fract(vec2(f & 31) * vec2(0.7548777, 0.5698403) + 0.5) - 0.5) / renderSize;       // more places: every pixel of the picture wants its own
     const vec2 h[8] = vec2[8](
         vec2(0.5, 0.3333), vec2(0.25, 0.6667), vec2(0.75, 0.1111), vec2(0.125, 0.4444),
         vec2(0.625, 0.7778), vec2(0.375, 0.2222), vec2(0.875, 0.5556), vec2(0.0625, 0.8889));
-    return (h[f & 7] - 0.5) / viewSize;   // in UV units
+    return (h[f & 7] - 0.5) / renderSize;   // in UV units
 #else
     return vec2(0.0);
 #endif
 }
+// Where a vertex goes: moved a little every frame for TAA, then into the part of the screen in use
+vec4 toPart(vec4 c) { if (RENDER_SCALE < 1.0) { vec2 s = renderSize / outSize; c.xy = c.xy * s + (s - 1.0) * c.w; } return c; }
+vec4 jittered(vec4 c) { c.xy += taaJitter(frameCounter) * 2.0 * c.w; return c; }
+#define CUT_OUTSIDE if (RENDER_SCALE < 1.0 && any(greaterThan(gl_FragCoord.xy, renderSize))) discard;
 vec3 screenToView(vec3 s) {
     if (s.z < 0.56) s.z = (s.z - 0.5) / MC_HAND_DEPTH + 0.5;
     s.xy -= taaJitter(frameCounter);
