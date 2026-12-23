@@ -16,6 +16,7 @@ FMT = {"RGBA16F": (0x881A, 0x1908, 0x1406), "RGBA16": (0x805B, 0x1908, 0x1406), 
        "R32F": (0x822E, 0x1903, 0x1406), "RGBA": (0x8058, 0x1908, 0x1406)}
 STAGES = "NONE SKY SUNSET CUSTOM_SKY SUN MOON STARS VOID TERRAIN_SOLID TERRAIN_CUTOUT_MIPPED TERRAIN_CUTOUT ENTITIES BLOCK_ENTITIES DESTROY OUTLINE DEBUG HAND_SOLID TERRAIN_TRANSLUCENT TRIPWIRE PARTICLES CLOUDS RAIN_SNOW WORLD_BORDER HAND_TRANSLUCENT".split()
 # what Iris 1.12.5 announces on Minecraft 26.4.1. -D OLD_IRIS=1 leaves out what older versions do not have. -D VULKAN=1 draws by the rules of that backend, see source()
+# -D DH_LOST_DEPTH=1: Iris 1.12.5 gives the framebuffers of Distant Horizons the depth of the game whenever that is made anew, and only takes it back if the size changed too
 MACROS = ["MC_VERSION 260401", "IRIS_VERSION 11205", "MC_GL_VERSION 460", "MC_GLSL_VERSION 460", "IS_IRIS", "MC_HAND_DEPTH 0.125", "IRIS_FEATURE_REVERSED_CULLING", "IRIS_FEATURE_BLOCK_EMISSION_ATTRIBUTE"] \
     + [f"MC_RENDER_STAGE_{s} {k}" for k, s in enumerate(STAGES)] \
     + [f"DH_BLOCK_{s} {k}" for k, s in enumerate("UNKNOWN LEAVES STONE WOOD METAL DIRT LAVA DEEPSLATE SNOW SAND TERRACOTTA NETHER_STONE WATER GRASS AIR ILLUMINATED".split())]
@@ -326,9 +327,9 @@ class Renderer:
         up, down = map(float, re.search(r"wetLens = smooth\(2, .*, ([0-9.]+), ([0-9.]+)\)", (SH / "shaders.properties").read_text(encoding="utf-8")).groups()); w0 = float(cfg.get("fluid", 0) == 1); s.wet = w0 + (s.wet - w0) * .5 ** (dt / (.1 * (up if w0 > s.wet else down)))          # Iris counts half lives in tenths of a second
         cam = np.array(cfg["cam"], float); yaw, pitch = map(math.radians, cfg["look"]); s.cam = cam; t = cfg.get("time", 6000) % 24000
         mv = rotx(pitch) @ roty(yaw + math.pi); near, far = .05, cfg.get("far", 160.)
-        f = 1 / math.tan(math.radians(cfg.get("fov", 70)) / 2); zf = far * 4
+        f = 1 / math.tan(math.radians(cfg.get("fov", 70)) / 2); zf = max(far * 4, 2048 * bool(s.opts.get("DH_LOST_DEPTH")))         # the game itself never goes below 16 x 128, the reach of its clouds
         pr = np.array([[f * s.h / s.w,0,0,0],[0,f,0,0],[0,0,-(zf+near)/(zf-near),-2*zf*near/(zf-near)],[0,0,-1,0]])
-        dh = s.opts.get("DISTANT_HORIZONS"); n3, f3 = far * .4, (scene.LOD_R + 512) * 2 ** .5; dpr = pr.copy(); dpr[2, 2:] = -(f3 + n3) / (f3 - n3), -2 * f3 * n3 / (f3 - n3)
+        dh = s.opts.get("DISTANT_HORIZONS"); lost = s.opts.get("DH_LOST_DEPTH"); n3, f3 = far * .4, (scene.LOD_R + 512) * 2 ** .5; dpr = pr.copy(); dpr[2, 2:] = -(f3 + n3) / (f3 - n3), -2 * f3 * n3 / (f3 - n3)
         x = (t / 24000 - .25) % 1; sky = x + ((0.5 - math.cos(x * math.pi) / 2) - x) / 3; sunA = sky + .25 if sky < .75 else sky - .75
         if s.dim != "world0": sky, sunA = 0., .25
         sa = sunA if sunA < .5 else sunA - .5; r = math.radians
@@ -363,9 +364,12 @@ class Renderer:
         s.full("prepare")
         g = [s.ct[k][s.cur[k]] for k in (0, 1, 2)]
         if dh:
-            s.target(g, s.dhdepth[0], (s.w, s.h)); gl.Enable(0xB71); gl.ClearBufferfv(0x1801, 0, one); q = s.begin("dh_terrain"); gl.Enable(0xB44); s.use(s.p["dh_terrain"]); s.geom("lod", dpr, mv, 0); s.end(q)
+            s.target([], s.depth[0], (s.w, s.h)); gl.ClearBufferfv(0x1801, 0, one); s.target(g, s.dhdepth[0], (s.w, s.h)); gl.Enable(0xB71); gl.ClearBufferfv(0x1801, 0, one)
+            if lost: s.target(g, s.depth[0], (s.w, s.h))
+            q = s.begin("dh_terrain"); gl.Enable(0xB44); s.use(s.p["dh_terrain"]); s.geom("lod", dpr, mv, 0); s.end(q)
             gl.ClearTexImage(s.dhdepth[1], 0, 0x1902, 0x1406, None)     # like Iris: not valid before the translucent pass
-        s.target(g, s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.ClearBufferfv(0x1801, 0, one)
+        s.target(g, s.depth[0], (s.w, s.h)); gl.Enable(0xB71)
+        if not dh: gl.ClearBufferfv(0x1801, 0, one)
         q = s.begin("gbuffers_terrain"); gl.Enable(0xB44); s.use(s.p.get("gbuffers_terrain_solid", s.p["gbuffers_terrain"])); s.geom("solid", pr, mv, 0); s.use(s.p.get("gbuffers_terrain_cutout", s.p["gbuffers_terrain"])); s.geom("cutout", pr, mv, 0); s.end(q)
         if cfg.get("rain") and s.dim == "world0" and not cfg.get("snowy"): s.rain(cam, s.u["frameTimeCounter"]); s.use(s.p["gbuffers_textured_lit"]); gl.Disable(0xB44); s.geom("splash", pr, mv, 0); gl.Enable(0xB44)
         if cfg.get("parts"): s.particles(cam, mv, cfg["parts"], s.u["frameTimeCounter"]); s.use(s.p["gbuffers_textured"]); gl.Disable(0xB44); s.geom("parts", pr, mv, 0); gl.Enable(0xB44)
@@ -380,7 +384,7 @@ class Renderer:
             if not (n == "deferred" and s.dim != "world0"): s.full(n)
         tr = [s.ct[k][s.cur[k]] for k in (13, 3, 12, 14)]; gl.Disable(0xB44); gl.BlendFuncSeparate(0x302, 0x303, 1, 0x303)
         if dh:
-            s.copy(s.dhdepth, s.w, s.h); s.target(tr, s.dhdepth[0], (s.w, s.h)); gl.Enable(0xB71); gl.Enable(0xBE2); q = s.begin("dh_water"); s.use(s.p["dh_water"]); s.geom("lodwater", dpr, mv, 0); s.end(q)
+            s.copy(s.dhdepth, s.w, s.h); s.target(tr, (s.depth if lost else s.dhdepth)[0], (s.w, s.h)); gl.Enable(0xB71); gl.Enable(0xBE2); q = s.begin("dh_water"); s.use(s.p["dh_water"]); s.geom("lodwater", dpr, mv, 0); s.end(q)
         s.target(tr, s.depth[0], (s.w, s.h)); gl.Enable(0xB71); gl.Enable(0xBE2); q = s.begin("gbuffers_water"); s.use(s.p["gbuffers_water"]); s.sort_translucent(); s.geom("translucent", pr, mv, 1); s.end(q)
         if cfg.get("hand"): s.hand(cfg["hand"], pr, "translucent")
         if "rain" in s.mesh and cfg.get("rain"): gl.DepthMask(0); s.use(s.p["gbuffers_weather"]); s.geom("rain", pr, mv, 0); gl.DepthMask(1)
