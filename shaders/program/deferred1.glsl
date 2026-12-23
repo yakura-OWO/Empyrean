@@ -5,7 +5,7 @@
 #endif
 #ifdef FSH
 in vec2 texcoord;
-uniform sampler2D colortex1, colortex2, colortex5, colortex6, colortex8;
+uniform sampler2D colortex0, colortex1, colortex2, colortex5, colortex6, colortex8;
 #define DEFERRED_STAGE
 #include "/lib/depth.glsl"
 /* RENDERTARGETS: 6,8 */
@@ -24,6 +24,7 @@ void main() {
     outMeta = vec4(ld, 0.0, 0.0, 1.0);
 #ifdef DISTANT_HORIZONS
     if (d >= 1.0) { outMeta.y = 1.0; return; }              // LODs: bounce light is not visible that far out
+    if (texelFetch(colortex0, fp, 0).a == 0.5 && texelFetch(dhDepthTex0, fp, 0).r >= 1.0) { outMeta.y = 0.5; return; }          // a LOD in the depth buffer of the game, see lod.glsl
 #endif
     if (d < 0.56) { outMeta.x = -ld; return; }              // hand, negative so that nothing filters or reflects it
 #ifdef SSGI

@@ -2,6 +2,7 @@
 #include "/lib/common.glsl"
 #include "/lib/blocks.glsl"
 #ifdef VSH
+#include "/lib/lod.glsl"
 out vec2 lm;
 out vec4 tint;
 out vec3 nrm;
@@ -15,6 +16,7 @@ void main() {
     scenePos = viewToScene(view.xyz);
     mat = dhMaterialId;
     gl_Position = gl_ProjectionMatrix * view;
+    if (lodLostDepth()) gl_Position.z = lodDepth(scenePos, gl_Position.w);
     gl_Position = toPart(jittered(gl_Position));
 }
 #endif
@@ -71,7 +73,7 @@ void main() {
 
     vec3 enc = toSrgb(alb);
     float dth = (ign(gl_FragCoord.xy) - 0.5) / 255.0;
-    outEmit = vec4(0.0, 0.0, 0.0, 1.0);
+    outEmit = vec4(0.0, 0.0, 0.0, 0.5);                 // the alpha marks a LOD, see deferred1.glsl
     outA = vec4(pack8(enc.rg + dth), pack8(vec2(enc.b + dth, emission)), pack8(lm + dth * 0.5), pack8(vec2(sss * 0.94, 1.0)));
     outB = vec4(octEncode(N), pack8(vec2(smoothness, f0)), pack8(octEncode(N)));
 }

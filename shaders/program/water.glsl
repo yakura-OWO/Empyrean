@@ -2,6 +2,10 @@
 #include "/lib/common.glsl"
 #include "/lib/blocks.glsl"
 #ifdef VSH
+#ifdef GB_DH
+#include "/lib/lod.glsl"
+flat out int lostDepth;
+#endif
 out vec2 uv;
 out vec2 lm;
 out vec4 tint;
@@ -38,6 +42,10 @@ void main() {
     sprite = vec4(mc_midTexCoord.xy, abs(gl_MultiTexCoord0.xy - mc_midTexCoord.xy));
 #endif
     gl_Position = gl_ProjectionMatrix * (gl_ModelViewMatrix * gl_Vertex);
+#ifdef GB_DH
+    lostDepth = int(lodLostDepth());
+    if (lostDepth > 0) gl_Position.z = lodDepth(scenePos, gl_Position.w);
+#endif
     gl_Position = toPart(jittered(gl_Position));
 }
 #endif
@@ -51,6 +59,7 @@ flat in int bid;
 flat in vec4 sprite;
 uniform sampler2D gtexture;
 #ifdef GB_DH
+flat in int lostDepth;                  // see lod.glsl
 uniform sampler2D depthtex0;
 #endif
 #include "/lib/clouds.glsl"
@@ -139,7 +148,7 @@ void main() {
         outWater = vec4(octEncode(wN), pack8(lm), 1.0);
         outDepth = vec4(gl_FragCoord.z, 0.0, 0.0, 1.0);
 #ifdef GB_DH
-        outDepth.r += 1.0;          // combined depth, see common.glsl
+        if (lostDepth == 0) outDepth.r += 1.0;          // combined depth, see common.glsl
 #endif
         return;
     }
@@ -177,7 +186,7 @@ void main() {
     }
 #endif
 #ifdef GB_DH
-    if (texelFetch(depthtex0, ivec2(gl_FragCoord.xy), 0).r < 1.0) discard;      // DH has its own depth buffer
+    if (lostDepth == 0 && texelFetch(depthtex0, ivec2(gl_FragCoord.xy), 0).r < 1.0) discard;        // DH has its own depth buffer
     vec4 c = tint;
 #else
 #ifdef SEAMLESS

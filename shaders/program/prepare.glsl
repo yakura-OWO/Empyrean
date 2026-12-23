@@ -14,6 +14,9 @@ in vec2 texcoord;
 #ifdef DIM_END
 #include "/lib/endsky.glsl"
 #endif
+#ifdef DISTANT_HORIZONS
+uniform sampler2D colortex8;
+#endif
 /* RENDERTARGETS: 4 */
 layout(location = 0) out vec4 outSky;
 
@@ -86,6 +89,16 @@ void main() {
 #endif
             return;
         }
+#ifdef DISTANT_HORIZONS
+        if (px.y == 1027 && px.x == 9) {        // did the LODs end up in the depth buffer of the game? See lod.glsl. A few hundred pixels of the last frame tell, and as long as none of them shows a LOD the answer stays
+            bool lost = false, own = false; vec2 q = vec2(hash12(vec2(frameCounter & 1023, 1.0)), hash12(vec2(frameCounter & 1023, 7.0)));
+            for (int i = 0; i < 512; i++) {
+                vec2 m = texelFetch(colortex8, ivec2(fract(q + float(i) * vec2(0.7548777, 0.5698403)) * renderSize * 0.5), 0).xy;
+                if (m.y == 0.5) lost = true; else if (m.y == 1.0 && m.x > far * 1.5 && m.x < 5.0e4) own = true;
+            }
+            outSky.r = lost ? 1.0 : own ? 0.0 : step(0.5, texelFetch(colortex4, px, 0).r);
+        }
+#endif
         if (px.y != 1027 || px.x > 7) return;
         vec3 prev = texelFetch(colortex4, px, 0).rgb, c = vec3(0.0);
 #if defined DIM_OW
