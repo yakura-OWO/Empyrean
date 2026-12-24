@@ -125,6 +125,20 @@ vec3 crust(vec2 q, bool top, vec4 M) {
     vec3 a = plates(q * s + (M.ra - 0.5) * 0.19 + W * (top ? vec2(2.2) : vec2(2.0, 3.6)), s * WRAP); float wide = smoothstep(-0.16, 0.20, W.y - W.x * 0.6 + (a.y - 0.5) * 0.6);
     return vec3(mix(1.0, smoothstep(0.006, 0.035 + 0.060 * wide, a.x), 0.16 + 0.84 * wide), a.yz);
 }
+// Hollows left by impacts: a round floor, a steep side and a raised rim. -1 at the bottom, above 0 on the rim. few: how many are left out, 0..1
+float craters(vec2 p, vec2 n, float few) {
+    vec2 c = floor(p - 0.5), f = p - c; uvec4 h = corners(c, n);
+    vec4 g = max((vec4(h >> 24) / 255.0 - few) / (1.0 - few), 0.0), r = 0.10 + 0.30 * g * g, k = (0.5 - r) * 0.8;
+    vec4 x = vec4(0.5, 1.5, 0.5, 1.5) - f.x + k * (vec4(h & 255u) / 127.5 - 1.0), y = vec4(0.5, 0.5, 1.5, 1.5) - f.y + k * (vec4((h >> 8) & 255u) / 127.5 - 1.0);
+    vec4 d = sqrt(x * x + y * y) / r, a = smoothstep(0.45, 1.0, d) - 1.0 + 0.34 * smoothstep(0.80, 1.0, d) * (1.0 - smoothstep(1.0, 1.55, d));
+    return dot(a * min(r * 3.2, 1.0), vec4(greaterThan(g, vec4(0.0))));
+}
+// End stone, 0..1: swells and craters, on the sides split rock. M: broad noise
+float moonRock(vec2 q, bool top, vec4 M) {
+    if (top) return sat(0.68 + (M.r - 0.5) * 0.30 + 0.50 * craters(q * K(0.55) + (M.ga - 0.5) * 0.10, vec2(K(0.55) * WRAP), 0.35));
+    vec2 s = vec2(K(0.39), K(0.70)); vec3 b = plates(q * s + (M.ra - 0.5) * 0.30 + crustBend * vec2(1.4, 2.4), s * WRAP);
+    return sat(0.70 + (M.r - 0.5) * 0.45 + (b.z - 0.5) * 0.55 - 0.60 * smoothstep(0.055, 0.0, b.x) * smoothstep(-0.10, 0.10, crustBend.x));
+}
 // Sponge: round holes of two sizes in a flat skin, steep at the rim. 1: outside, 0: at the bottom of the largest. M: broad noise
 float spongePores(vec2 q, vec2 M) {
     vec2 w = (M - 0.5) * 0.34; vec3 a = stones(q * K(2.9) + w, K(2.9) * WRAP), b = stones(q * K(7.4) + w * 1.6, K(7.4) * WRAP);
@@ -168,6 +182,12 @@ void terrainMaterial(int id, vec3 tex, vec3 mean, vec2 q, bool top, float px, in
         alb = mean * mix(vec3(1.0), rel, 0.35) * (0.74 + 0.50 * body) * (1.0 - 0.46 * big) * (1.0 - 0.36 * small) * (0.92 + 0.16 * L.r) * (1.0 + grain * 0.14);
         h = body * 0.022 - big * 0.040 - small * 0.007;
         smoothness = 0.14 + 0.10 * F.r;
+    } else if (id == ID_END_STONE) {                // end stone: pale rock beaten by impacts, dust in the hollows, hairline cracks
+        float a = mix(0.5, moonRock(q, top, M), mid), v = fine * cellVis(K(2.3)), b = v > 0.0 ? craters(q * K(2.3) + (F.rg - 0.5) * 0.10, vec2(K(2.3) * WRAP), top ? 0.55 : 0.75) * v : 0.0;
+        float crack = mix(1.0, smoothstep(0.0, 0.035, abs(M.a - 0.5 + (F.r - 0.5) * 0.22)), mid * smoothstep(0.50, 0.66, L.g) * 0.7), low = smoothstep(0.55, 0.10, a);
+        alb = mix(mean, luma(mean) * vec3(1.07, 1.0, 0.84), 0.60) * mix(vec3(1.0), rel, 0.15) * (0.76 + 0.34 * a) * (1.0 + 0.30 * b) * (0.88 + 0.24 * (M.g * 0.5 + F.r * 0.5)) * (0.80 + 0.32 * L.b) * mix(0.62, 1.0, crack) * (1.0 + grain * 0.16);
+        alb *= mix(vec3(1.0), vec3(0.84, 0.82, 0.96), max(low * 0.8, smoothstep(0.50, 0.70, L.r) * 0.6));
+        h = a * 0.060 + b * 0.012 + crack * 0.005 + F.r * 0.004 + grain * 0.0012; smoothness = 0.12 + 0.08 * F.a;
     } else if (id == ID_NETHER || (id == ID_NYLIUM && !top)) {      // netherrack: a dry crust of dark volcanic rock, broken into angular plates, dusted with ash
         float v = mid * cellVis(1.3), v2 = fine * cellVis(K(3.1)); vec3 a = v > 0.0 ? crust(q, top, M) : vec3(0.5), b = v2 > 0.0 ? plates(q * K(3.1) + (F.ra - 0.5) * 0.24, vec2(K(3.1) * WRAP)) : vec3(0.5);
         float gap = mix(1.0, a.x, v), chip = mix(1.0, smoothstep(0.0, 0.05, b.x), v2 * smoothstep(0.42, 0.62, L.g)), ash = smoothstep(0.46, 0.66, L.r * 0.55 + M.a * 0.45) * (top ? 0.60 : 0.25);
@@ -546,7 +566,7 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, boo
 float reliefDepth(int id) {
     if (isDrawn(id) || id == ID_WOOL) return RELIEF_DEPTH * (id == ID_SPONGE ? 0.090 : id == ID_GLOWSTONE || id == ID_WART || id == 108 || id == 106 ? 0.050 : id == ID_WOOL ? 0.018 : id == ID_HAY ? 0.026 : id == ID_COMB || id == ID_GOURD || id == ID_LANTERN || id == ID_EMBOSS ? 0.040 : id == ID_GLAZED || id == ID_CARVED || id == ID_MARBLE_CUT || id == 104 || id == ID_COPPER ? 0.030 : 0.0);
     return RELIEF_DEPTH * (id == ID_COBBLE || id == ID_BASALT ? 0.085 : id == ID_LOG ? 0.070 : id == ID_STONE || id == ID_NETHER || id == ID_NYLIUM || id == ID_SLATE || id == ID_DRIP || id == ID_BEDROCK || id == ID_MOSS || isOre(id) ? 0.065 : id == ID_DIRT || id == ID_GRASS || id == ID_LITTER || id == ID_MASONRY || id == ID_SOULSAND || id == ID_SOULSOIL || id == ID_BLACKSTONE ? 0.050
-         : id == ID_PORE ? 0.045 : id == ID_WOOD || id == ID_GRAVEL || id == ID_TUFF ? 0.035 : id == ID_SANDSTONE ? 0.030 : id == ID_MINERAL || id == 102 || id == 138 ? 0.050 : 0.0);
+         : id == ID_END_STONE ? 0.075 : id == ID_PORE ? 0.045 : id == ID_WOOD || id == ID_GRAVEL || id == ID_TUFF ? 0.035 : id == ID_SANDSTONE ? 0.030 : id == ID_MINERAL || id == 102 || id == 138 ? 0.050 : 0.0);
 }
 // Joints of boards and bricks, read from the sprite: dark lines, and mortar that is greyer than the stones. 1: surface, 0: joint
 float spriteRelief(vec4 rect, vec2 fq, vec3 mean) {
@@ -606,6 +626,7 @@ float reliefHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec4 host) {
     }
     if (id == ID_DRIP) return smoothstep(0.25, 0.75, nz(vec2((q.x + (nz(vec2(q.x * K(0.30), q.y * K(0.08)), 0.30).r - 0.5) * 0.5) * K(0.85), q.y * K(0.06)), 0.85).r);
     if (id == ID_TUFF) { vec3 s = stones(q * K(5.2) + (nz(q * K(1.9), 1.90).ra - 0.5) * 0.35, K(5.2) * WRAP); return 0.5 * M.r + 0.5 * smoothstep(0.62, 0.66, s.y) * smoothstep(0.10, 0.20, s.x); }
+    if (id == ID_END_STONE) return moonRock(q, ends, M);
     if (id == ID_NETHER || id == ID_NYLIUM) { vec3 a = crust(q, ends, M); return (0.60 + 0.40 * a.z) * (0.18 + 0.82 * a.x); }
     if (id == ID_PORE) return 1.0 - smoothstep(0.52, 0.66, M.g);
     vec4 F = nz(q * K(1.9), 1.90);

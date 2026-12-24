@@ -53,7 +53,7 @@ void main() {
     if (water) phase = mix(phaseHG(mu, 0.80), phaseHG(mu, 0.2), 0.5);
 #elif defined DIM_END
     float phase = mix(phaseHG(mu, 0.6), 0.08, 0.5);
-    vec3 amb = skyData(4) / PI * 0.8;
+    vec3 amb = skyData(4) / PI * 0.6;
 #else
     vec3 amb = toLinear(fogColor); amb = mix(vec3(luma(amb)), amb, 0.75) * 0.9 + vec3(0.0085, 0.0068, 0.0062);      // smoke in the colour of the biome
 #endif
@@ -87,7 +87,7 @@ void main() {
         S = (amb + vec3(0.150, 0.036, 0.007) * low * (0.35 + 1.1 * n)) * dens;          // lit from below, close over the lava sea
 #elif defined DIM_END
         float n = textureLod(cloudNoise, (wp + vec3(frameTimeCounter * 0.9, 0.0, 0.0)) / 130.0, 0.0).r;
-        float dens = 0.011 * smoothstep(0.35, 0.8, n) * exp(-sq((wp.y - 52.0) / 26.0)) * FOG_DENSITY + 0.0004;
+        float dens = (0.0075 * smoothstep(0.42, 0.8, n) * exp(-sq((wp.y - 48.0) / 20.0)) + 0.0002) * FOG_DENSITY;
         sig = vec3(dens);
         S = (lc * phase * (t < shadowDistance ? shadowHardClip(sc0 + scd * t) : vec3(1.0)) + amb) * dens;
 #else

@@ -12,9 +12,9 @@ vec3 endBackdrop(vec3 d) {
     float b = fbm2(d.zy * 0.52 + 0.4 + wp) * w.x + fbm2(d.zx * 0.52 + 0.4 - wp) * w.y + fbm2(d.yx * 0.52 + 0.4 + wp) * w.z;
     float band = exp(-sq(dot(d, normalize(vec3(0.4, 0.75, -0.5))) * 1.9));
     float neb = smoothstep(0.42, 0.78, a) * (0.25 + band);
-    vec3 c = vec3(0.018, 0.010, 0.032);
-    c += mix(vec3(0.16, 0.05, 0.42), vec3(0.85, 0.16, 0.48), smoothstep(0.40, 0.66, b)) * neb * 0.60;
-    c += vec3(0.08, 0.40, 0.60) * smoothstep(0.50, 0.80, b) * band * 0.45;
+    vec3 c = vec3(0.010, 0.007, 0.021);
+    c += mix(vec3(0.16, 0.05, 0.42), vec3(0.85, 0.16, 0.48), smoothstep(0.40, 0.66, b)) * neb * 0.52;
+    c += vec3(0.08, 0.40, 0.60) * smoothstep(0.50, 0.80, b) * band * 0.38;
     c *= 1.0 - 0.75 * smoothstep(0.52, 0.72, fbm2(d.xz * 0.9 + d.yy * 0.4));
     c += starField(d, 0.12, 90.0) * 0.55 + starField(d.yzx, 0.25, 170.0) * 0.20;
     return c;

@@ -62,10 +62,14 @@ void main() {
         c = toSrgb(l * mix(vec3(0.90, 1.0, 0.86), vec3(1.42, 1.04, 0.70), smoothstep(0.36, 0.78, mix(textureLod(noisetex, q, 0.0).r, 0.5, far1) * 0.7 + 0.15)));
     }
     if (N.y > 0.5 && (mat == DH_BLOCK_LEAVES || mat == DH_BLOCK_GRASS || mat == DH_BLOCK_DIRT || mat == DH_BLOCK_STONE || mat == DH_BLOCK_SAND)) c = mix(c, vec3(0.91, 0.93, 0.96), snowAmount() * (mat == DH_BLOCK_LEAVES ? 0.55 : 0.97));
-#ifdef DIM_NETHER
-    // netherrack has a colour of its own near by, see terrainMaterial
+#if defined DIM_NETHER || defined DIM_END
+    // netherrack and end stone have a colour of their own near by, see terrainMaterial
     vec3 r = toLinear(c); float rl = luma(r);
+#ifdef DIM_NETHER
     if (mat == DH_BLOCK_NETHER_STONE && r.r > r.g * 2.5) c = toSrgb(mix(mix(r, rl * vec3(1.36, 0.92, 0.70), 0.62), rl * vec3(0.66, 0.60, 0.52), N.y > 0.5 ? 0.25 : 0.10) * vec3(0.82, 0.76, 0.75));
+#else
+    if (r.g > r.b * 1.3 && abs(r.r - r.g) < 0.15 * r.g) c = toSrgb(mix(r, rl * vec3(1.07, 1.0, 0.84), 0.60) * vec3(0.90, 0.89, 0.87));
+#endif
 #endif
     // LODs without a sprite are flat coloured: bring back texel and block sized variation while it is larger than a pixel
     vec3 wp = scenePos + cameraPosition - N * 0.02;

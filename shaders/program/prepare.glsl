@@ -106,7 +106,7 @@ void main() {
         if (px.x == 0)      c = sunAngle < 0.5 ? sunLight() * smoothstep(0.0, 0.03, sunDirW.y) : moonLight();
         else if (px.x == 1) c = sunLight();
 #elif defined DIM_END
-        if (px.x <= 1)      c = vec3(1.0, 0.60, 0.52) * 5.5;
+        if (px.x <= 1)      c = vec3(1.0, 0.70, 0.62) * 5.1;
 #endif
         if (px.x >= 2) {
             vec3 n = vec3(0.0);

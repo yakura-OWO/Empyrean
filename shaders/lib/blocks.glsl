@@ -35,10 +35,11 @@
 #define ID_DRIP 56
 #define ID_NYLIUM 57
 #define ID_BEDROCK 58
+#define ID_END_STONE 59
 #define ID_PARTIAL 60
 #define ID_GRANITE 61        // granite, diorite, andesite, cinnabar
 #define ID_SLATE 62          // deepslate
-#define ID_PORE 63           // end stone, sulfur
+#define ID_PORE 63           // sulfur
 #define ID_GRANITE_PART 64   // stairs, slabs and walls
 #define ID_BLACKSTONE_PART 65
 #define ID_TUFF_PART 66
@@ -234,7 +235,7 @@ int materialOf(int id) {       // cut shapes use the material of their block
     return id == ID_LOG_X || id == ID_LOG_Z || id == ID_BARK ? ID_LOG : id == ID_STONE_PART ? ID_STONE : id == ID_COBBLE_PART ? ID_COBBLE : id == ID_MASONRY_PART ? ID_MASONRY : id == ID_WOOD_PART ? ID_WOOD : id == ID_FRAMED_PART ? ID_FRAMED : id;
 }
 // ground that keeps its id in the voxel grid
-bool isNatural(int id) { return (id >= ID_SOULSAND && id <= ID_CALCITE) || (id >= ID_STONE && id <= ID_NETHER) || (id >= ID_TUFF && id <= ID_BEDROCK) || (id >= ID_GRANITE && id <= ID_PORE); }
+bool isNatural(int id) { return (id >= ID_SOULSAND && id <= ID_CALCITE) || (id >= ID_STONE && id <= ID_NETHER) || (id >= ID_TUFF && id <= ID_END_STONE) || (id >= ID_GRANITE && id <= ID_PORE); }
 // loose ground that keeps tracks
 bool isSoft(int id) { return id == ID_SAND || id == ID_SNOW || id == ID_SOULSAND || id == ID_GRAVEL; }
 int voxelKind(int id) {
