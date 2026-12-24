@@ -2,6 +2,10 @@
 #define TERRAINPACK_GLSL
 // What the terrain geometry stage hands to the fragment shader: 20 components per vertex, so that enough of them fit.
 // g0: scene position, block light. g1: tint, sky light. g2: uv. g3: id and flags, normal, tangent, ore. g4: sprite rectangle
+// The triangle around a card, in halves of its width and in its height. Most pixels of a card show no blade and still cost time, so it is no larger than need be:
+// the blades at its border are shorter and bend inwards, which nobody sees among so many
+#define TUFT_BASE 1.35
+#define TUFT_TOP 1.65
 #if defined REALISTIC_MATERIALS && defined COLORED_LIGHT
 // Sodium draws faces whose sprite has no holes in the solid pass: the top of the grass block, the logs of a campfire. Other renderers and some
 // graphics cards leave them in the cut-out pass, so both have to know grass

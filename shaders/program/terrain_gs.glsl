@@ -420,7 +420,7 @@ void main() {
 #endif
         for (int i = 0; i < count; i++) {
             vec2 q = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0), k = q;
-            if (cShape == ROUND) { q = i == 2 ? vec2(0.0, 2.0) : vec2((i == 0) != cBack ? -1.7320508 : 1.7320508, -1.0); k = q; } else if (cShape == TUFT) { q = i == 2 ? vec2(0.0, 2.0) : vec2(q.x * 2.0, 0.0); k = vec2(q.x * 0.5 + 0.5, q.y); }          // just encloses the card
+            if (cShape == ROUND) { q = i == 2 ? vec2(0.0, 2.0) : vec2((i == 0) != cBack ? -1.7320508 : 1.7320508, -1.0); k = q; } else if (cShape == TUFT) { q = i == 2 ? vec2(0.0, TUFT_TOP) : vec2(q.x * TUFT_BASE, 0.0); k = vec2(q.x * 0.5 + 0.5, q.y); }          // just encloses the card
             else if (cShape == TWIG) k.y = q.y *= 0.5; else if (cShape == STICK) k.y = q.y * 0.5 + 0.5; else k *= cK;
             vec3 w = cP + cX * q.x + cY * q.y;
             if (cShape == TUBE) { float an = (float(i >> 1) * 0.25 - 0.5) * PI; q = vec2(sin(an), (i & 1) == 0 ? 1.0 : -1.0); k = vec2(q.x, q.y * 0.5 + 0.5); w = cP + cX * q.x + cN * length(cX) * cos(an) + cY * q.y; }
