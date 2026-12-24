@@ -144,4 +144,4 @@ option.PARALLAX=Deep Relief
 option.PARALLAX.comment=Joints of bricks and boards, stones and bark are really sunk into the surface when seen from close by. Needs Realistic Materials.
 option.RELIEF_DEPTH=Relief Depth
 option.EDGE_BLEND=Blend Block Edges
-option.EDGE_BLEND.comment=Neighbouring ground blocks such as sand and grass grow into each other. Needs Realistic Materials, Colored Light and Voxel Reflections.
+option.EDGE_BLEND.comment=Beds of rock reach into each other sideways, soil, sand and gravel spread over the rock beside and below them. Needs Realistic Materials, Colored Light and Voxel Reflections.

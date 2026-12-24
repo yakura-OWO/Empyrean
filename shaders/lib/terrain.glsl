@@ -598,24 +598,52 @@ vec2 reliefShift(int id, bool ends, vec2 q, vec2 fq, vec2 scale, vec4 rect, vec4
     return o;
 }
 #ifdef EDGE_BLEND
-// Which block owns this point once the borders are bent by noise. Both sides of a border evaluate the same field,
-// so the seam matches without knowing about each other. Returns false if the point stays with its own block.
-bool blendBlock(vec3 scene, vec3 N, vec2 q, vec3 T, vec3 B, float dither, float px, out int id, out vec4 spr) {
-    float k = 1.0 - smoothstep(42.0, 60.0, length(scene));
-    if (k <= 0.0) return false;
-    vec2 a = nz(q * K(1.0 / 4.3), 0.23).ra, b = nz(q * K(1.0 / 1.3) + 0.31, 0.77).ar, c = nz(q * K(1.7), 1.70).ra;
-    vec2 w = ((a - 0.5) * 0.75 + (b - 0.5) * 0.55 + (c - 0.5) * 0.14) * k;
-    vec3 v = sceneToVoxel(scene) - N * 0.1, v2 = v + T * clamp(w.x, -0.48, 0.48) + B * clamp(w.y, -0.48, 0.48);
-    ivec3 p = ivec3(floor(v)), p2 = ivec3(floor(v2));
-    if (p == p2 || !inVoxel(v)) return false;
-    id = int(texelFetch(voxelSampler, p2, 0).r);
-    id = id == VX_SAND ? ID_SAND : id == VX_SNOW ? ID_SNOW : id;
-    if (!isGround(id)) return false;
-    // covered by another block: that border is a corner, not a transition
-    int above = int(texelFetch(voxelSampler, p2 + ivec3(round(N)), 0).r);
-    if (above != 0 && above != ID_PARTIAL && above != ID_WATER) return false;
-    spr = abs(N.y) > 0.5 ? texelFetch(spriteTop, p2, 0) : texelFetch(spriteSide, p2, 0);
-    return spr.x + spr.y > 0.0;
+// soil, sand, snow: what water carries. The rest is rock
+bool isLoose(int id) { return isSoft(id) || id == ID_DIRT || id == ID_GRASS || id == ID_SOULSOIL || id == ID_MOSS || id == ID_LITTER || id == ID_CLAY || id == ID_MUD || id == ID_NYLIUM; }
+// Ground at a place next to this one, 0: none, or covered by another block: that border is a corner, not a transition
+int groundAt(ivec3 p, ivec3 n) {
+    int id = int(texelFetch(voxelSampler, p, 0).r); id = id == VX_SAND ? ID_SAND : id == VX_SNOW ? ID_SNOW : id;
+    if (!isGround(id)) return 0;
+    int above = int(texelFetch(voxelSampler, p + n, 0).r); return above == 0 || above == ID_PARTIAL || above == ID_WATER ? id : 0;
+}
+// Which block shows at this point. Beds of rock reach into each other sideways and hardly up or down. Loose ground spreads over the rock next to it and
+// runs down the rock below it, but no rock gets into loose ground. Both sides of a border evaluate the same field, so the seam matches without knowing
+// about each other. False if the point stays with its own block. wash: colour and strength of what is stained beyond the seam
+// over: how far a helper pixel lies beyond the edge of its face, in blocks
+bool blendBlock(int me, vec3 scene, vec3 N, vec2 q, vec2 over, vec3 T, vec3 B, out int id, out vec4 spr, out vec4 wash) {
+    id = 0; spr = wash = vec4(0.0); float k = 1.0 - smoothstep(42.0, 60.0, length(scene)); vec3 v = sceneToVoxel(scene) - N * 0.1;
+    if (k <= 0.0 || !inVoxel(v)) return false;
+    bool wall = abs(N.y) < 0.5, loose = isLoose(me); vec3 own = v - T * over.x - B * over.y; ivec3 p = ivec3(floor(own)), n = ivec3(round(N)), t = ivec3(round(T)), b = ivec3(round(B)); vec2 c = nz(q * K(1.7), 1.70).ra - 0.5;
+    if (!loose) {
+        vec2 f = fract(vec2(dot(own, T), dot(own, B))) + over; bvec2 lo = bvec2(f.x < 0.5, f.y < (wall ? 0.87 : 0.5));
+        ivec3 sx = lo.x ? -t : t, sy = lo.y ? -b : b;
+        vec2 u = max(vec2(lo.x ? f.x : 1.0 - f.x, lo.y ? f.y : 1.0 - f.y), 0.0) / (wall ? vec2(0.62, lo.y ? 0.87 : 0.13) : vec2(0.75));          // 1: as far as it ever gets
+        float d = 2.0; ivec3 at = p; int g = 0;
+        for (int i = 0; i < 3 && g == 0; i++) {         // the nearer side, the other one, the corner
+            d = i == 2 ? length(u) : (i == 0) == (u.x < u.y) ? u.x : u.y; if (d >= 1.0) break;
+            at = p + (i == 2 ? sx + sy : (i == 0) == (u.x < u.y) ? sx : sy); g = int(texelFetch(voxelSampler, at, 0).r); g = g == VX_SAND || g == VX_SNOW || isLoose(g) ? groundAt(at, n) : 0;
+        }
+        if (g != 0) {         // only now what costs time, once
+            vec4 s = wall ? texelFetch(spriteSide, at, 0) : texelFetch(spriteTop, at, 0), r2 = nz(q * K(1.0 / 1.3) + 0.31, 0.77); float r = r2.a * 0.62 + r2.r * 0.38;
+            if (wall) r = mix(r, r * 0.34 + nz(vec2(q.x * K(0.24), q.y * K(0.05)), 0.24).r * 0.34 + nz(vec2(q.x * K(0.62) + 0.4, q.y * K(0.11)), 0.62).a * 0.32, smoothstep(-0.4, 0.4, u.x - u.y));          // from above it runs down in streaks, few of them long
+            float e = d / (k * (0.14 + 0.86 * smoothstep(0.34, 0.66, r))) + c.x * 0.60 * (1.0 - d);
+            if (s.x + s.y > 0.0) {
+                if (e < 0.54) { id = g; spr = s; return true; }
+                vec2 tb = unpack8(s.w); vec3 dye = textureLod(gtexture, s.xy, spriteLod(vec2(tb.y * 255.0) / vec2(textureSize(gtexture, 0)))).rgb * vec3(unpack8(s.z), tb.x);
+                wash = vec4(toLinear(dye), 0.90 * smoothstep(1.0, 0.62, e));
+            }
+        }
+    }
+    vec4 a = nz(q * K(1.0 / 4.3), 0.23); vec2 w;
+    if (wall && !loose) w = vec2((nz(vec2(q.x * K(0.10), q.y * K(0.55)), 0.55).r - 0.5) * 1.15 + (nz(vec2(q.x * K(0.34) + 0.3, q.y * K(1.45)), 1.45).a - 0.5) * 0.60 + c.x * 0.16, (a.a - 0.5) * 0.46 + (a.g - 0.5) * 0.16 + c.y * 0.10);
+    else w = (a.ra - 0.5) * 0.75 + (nz(q * K(1.0 / 1.3) + 0.31, 0.77).ar - 0.5) * 0.55 + c * 0.14;
+    w = clamp(w * k, -0.48, 0.48);
+    for (int i = 0; i < 3; i++) {         // where a third block is in the way the seam goes on straight at it
+        ivec3 at = ivec3(floor(v + (i == 2 ? vec3(0.0) : T * w.x) + (i == 1 ? vec3(0.0) : B * w.y))); if (at == p) { if (i == 0) return false; continue; }
+        id = groundAt(at, n); if (id == 0 || isLoose(id) != loose) continue;
+        spr = wall ? texelFetch(spriteSide, at, 0) : texelFetch(spriteTop, at, 0); return spr.x + spr.y > 0.0;
+    }
+    return false;
 }
 #endif
 #endif

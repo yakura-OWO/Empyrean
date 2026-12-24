@@ -868,11 +868,14 @@ void main() {
         float px = solidGround ? footprint(q) : length(scenePos) * 1.4 / viewHeight, hgt = 0.0; gPx = px;
         int id = matId; vec2 sm = sprite.xy, sh = sprite.zw; vec3 tn = tint.rgb;
 #ifdef EDGE_BLEND
-        int nid = 0; vec4 spr = vec4(0.0);
-        if (!crafted && !ore && !fringe && !isPart(bid) && blendBlock(scenePos, gN, q, mT, mB, ditherT(gl_FragCoord.xy), px, nid, spr)) {
+        int nid = 0; vec4 spr = vec4(0.0), wash = vec4(0.0);
+        vec2 f0q = (uv - sprite.xy) / sprite.zw, over = f0q - clamp(f0q, -0.998, 0.998); mat2 Jf = mat2(dFdx(f0q), dFdy(f0q)), Jq = mat2(dFdx(q), dFdy(q));
+        if (over != vec2(0.0)) over = abs(determinant(Jf)) > 1e-12 ? clamp(Jq * (inverse(Jf) * over), -0.3, 0.3) : vec2(0.0);
+        if (!crafted && !ore && !fringe && !isPart(bid) && blendBlock(id, scenePos, gN, q, over, mT, mB, nid, spr, wash)) {
             vec2 tb = unpack8(spr.w); float own = max(tint.r, max(tint.g, tint.b));
             float shade = isTinted(tint.rgb) ? min(own / 0.72, 1.0) : own;        // keep the baked occlusion
             id = nid; sm = spr.xy; sh = vec2(tb.y * 255.0) / vec2(textureSize(gtexture, 0)); tn = vec3(unpack8(spr.z), tb.x) * shade;
+            if (nid == ID_GRASS && !top) { id = ID_DIRT; sm.y += sh.y * 0.35; sh *= 0.60; }          // its side without the green edge
         }
 #endif
 #ifdef PRINTS
@@ -931,6 +934,9 @@ void main() {
         }
         if (crafted) craftedMaterial(id, tx, mean, vec4(sm, sh), q, fq, ends || (id == ID_SANDSTONE && top), px, m, hgt, smoothness);
         else if (!ore) terrainMaterial(id, tx, mean, q, top && gN.y > 0.0, px, m, hgt, smoothness);
+#ifdef EDGE_BLEND
+        if (wash.a > 0.0) { m = mix(m, wash.rgb * clamp(luma(m) / max(luma(mean), 0.02), 0.45, 1.5), wash.a); smoothness *= 1.0 - 0.4 * wash.a; }
+#endif
         if (isSlab(id) && id != ID_SMOOTH && isPart(bid)) {         // worn edges: steps stay readable
             vec2 b = (0.5 - abs(fq - 0.5)) * sh * 2.0 * vec2(textureSize(gtexture, 0)) / 16.0;         // blocks to the nearest edge
             float e = min(b.x, b.y), line = smoothstep(max(0.030, px * 2.5), 0.0, e) * (1.0 - smoothstep(0.05, 0.20, px));

@@ -144,4 +144,4 @@ option.PARALLAX=立體凹凸
 option.PARALLAX.comment=讓磚縫、木板縫、石頭和樹皮真的凹下去，近看有深度。需要開啟寫實材質。
 option.RELIEF_DEPTH=凹凸深度
 option.EDGE_BLEND=方塊邊緣交融
-option.EDGE_BLEND.comment=沙與草地這類相鄰的地面會互相滲入。需要開啟寫實材質、彩色方塊光與場景反射。
+option.EDGE_BLEND.comment=岩層會橫向互相咬合；泥土、沙與礫石會往旁邊和下方的岩石滲染。需要開啟寫實材質、彩色方塊光與場景反射。
