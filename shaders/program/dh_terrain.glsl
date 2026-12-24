@@ -1,4 +1,4 @@
-// Distant Horizons LODs -> the same G-buffer as vanilla terrain
+// Distant Horizons LODs -> the same G-buffer as vanilla terrain. DH_BOXES: the plain boxes it draws besides, which are the beams of far beacons
 #include "/lib/common.glsl"
 #include "/lib/blocks.glsl"
 #ifdef VSH
@@ -44,6 +44,12 @@ int blockId(int m) {
 void main() {
     CUT_OUTSIDE
     if (length(scenePos.xz) < far * 0.6) discard;       // vanilla chunks cover this
+#ifdef DH_BOXES
+    if (mat == DH_BLOCK_ILLUMINATED) {                  // a beam is light, not a painted column: no daylight on it, as bright as gbuffers_beaconbeam. That one draws those in loaded chunks
+        if (length(scenePos.xz) < far * 0.9) discard;
+        outEmit = vec4(toLinear(tint.rgb) * 5.0, 0.5); outA = vec4(0.0, 0.0, 0.0, pack8(vec2(0.0, 1.0))); outB = vec4(octEncode(normalize(nrm)), pack8(vec2(0.0, 0.028)), pack8(octEncode(normalize(nrm)))); return;
+    }
+#endif
     vec3 N = normalize(nrm), c = tint.rgb; bool plain = true;
 #ifdef DISTANT_HORIZONS_TEXTURES
     // Iris 1.12 hands on the sprites of Distant Horizons: each texel relative to the average colour, half grey is no change. This also cuts out plants

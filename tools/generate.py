@@ -20,7 +20,7 @@ P = {
     "gbuffers_particles_translucent": ("solid", ["GB_PARTICLE", "GB_SHEET", "LATE"]), "gbuffers_entities_translucent": ("solid", ["GB_ENTITY", "LATE"]), "gbuffers_block_translucent": ("solid", ["GB_BLOCK", "LATE"]),
     "gbuffers_water": ("water", ["GB_WATER"]), "gbuffers_hand_water": ("water", ["GB_HANDWATER"]),
     "gbuffers_weather": ("water", ["GB_WEATHER"]),
-    "dh_terrain": ("dh_terrain", []), "dh_water": ("water", ["GB_DH"]),
+    "dh_terrain": ("dh_terrain", []), "dh_generic": ("dh_terrain", ["DH_BOXES"]), "dh_water": ("water", ["GB_DH"]),
     "gbuffers_spidereyes": ("glow", ["GLOW_GAIN 6.0"]), "gbuffers_beaconbeam": ("glow", ["GLOW_GAIN 5.0"]),
     "gbuffers_armor_glint": ("glow", ["GLOW_GAIN 0.7"]),
     "gbuffers_lightning": ("glow", ["GLOW_GAIN 40.0", "GLOW_UNTEXTURED"]),
