@@ -96,6 +96,12 @@ vec3 stones(vec2 p, float period) {
     }
     return vec3(d2 - d1, hash12(id + 17.3), d1);
 }
+// Sponge: round holes of two sizes in a flat skin, steep at the rim. 1: outside, 0: at the bottom of the largest. M: broad noise
+float spongePores(vec2 q, vec2 M) {
+    vec2 w = (M - 0.5) * 0.34; vec3 a = stones(q * K(2.9) + w, K(2.9) * WRAP), b = stones(q * K(7.4) + w * 1.6, K(7.4) * WRAP);
+    float ra = a.y < 0.22 ? 0.0 : 0.13 + 0.27 * a.y, rb = b.y < 0.30 ? 0.0 : 0.17 + 0.24 * b.y;
+    return min(smoothstep(0.50, 1.0, a.z / max(ra, 1e-3)), 0.35 + 0.65 * smoothstep(0.42, 1.0, b.z / max(rb, 1e-3)));
+}
 // tex: smoothed sprite, mean: its average. h: height in blocks for the normal
 void terrainMaterial(int id, vec3 tex, vec3 mean, vec2 q, bool top, float px, inout vec3 alb, out float h, inout float smoothness) {
     float fine = 1.0 - smoothstep(0.016, 0.080, px), mid = 1.0 - smoothstep(0.060, 0.240, px);
@@ -439,10 +445,9 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, boo
             alb = tex * (0.80 + 0.22 * streak + 0.16 * F.r) * mix(vec3(1.0), vec3(1.35, 1.25, 1.10), net * 0.5);
             h = lv * 0.036 + streak * 0.005 * mid + F.r * 0.002 + net * 0.002; smoothness = 0.52 + 0.12 * streak - 0.2 * net;
         } else if (id == ID_SPONGE) {       // open pores of all sizes
-            vec3 a = (mid = min(mid, cellVis(K(5.0)))) > 0.0 ? stones(q * K(5.0) + (M.rg - 0.5) * 0.6, K(5.0) * WRAP) : vec3(0.5, 0.5, 0.5);
-            float big = (1.0 - smoothstep(0.16, 0.34, a.z - a.y * 0.10)) * mid, small = smoothstep(0.52, 0.70, F.g) * fine;
-            alb = tex * (0.74 + 0.34 * M.r + 0.16 * F.r) * (1.0 - 0.62 * big) * (1.0 - 0.42 * small);
-            h = lv * 0.014 - big * 0.040 - small * 0.008 + M.r * 0.016; smoothness = 0.12 + 0.4 * smoothstep(0.30, 0.15, mean.r - mean.b) * step(mean.b, 0.2) * 0.3;
+            float sharp = 1.0 - smoothstep(0.25, 0.60, gPx * 6.5), up = sharp > 0.0 ? mix(0.72, spongePores(q, nz(q * K(1.0 / 1.9), 0.53).rg), sharp) : 0.72, pit = smoothstep(0.44, 0.72, F.g) * fine, tuft = nz(q * K(7.3), 7.30).r - 0.5;
+            alb = mix(mean, tex, 0.45) * mix(vec3(0.30, 0.22, 0.13), vec3(1.0), smoothstep(-0.05, 0.85, up)) * (0.86 + 0.30 * smoothstep(0.80, 1.0, up)) * (0.88 + 0.20 * M.r) * (1.0 - 0.34 * pit * up) * (1.0 + 0.22 * tuft * fine);          // little light gets to the bottom
+            h = up * 0.030 - pit * 0.008 + tuft * 0.006 * fine; smoothness = 0.10 + 0.4 * smoothstep(0.30, 0.15, mean.r - mean.b) * step(mean.b, 0.2) * 0.3;
         } else if (id == ID_COMB) {         // six-sided wax cells, some filled with honey
             vec2 p = q * K(7.0), s = vec2(1.0, 896.0 / 517.0), a = mod(p, s) - s * 0.5, b = mod(p - s * 0.5, s) - s * 0.5, c = dot(a, a) < dot(b, b) ? a : b, id2 = cellOf(floor(p - c + 0.25), vec2(K(7.0) * WRAP)); c = abs(c);
             float e = 0.5 - max(c.x, c.x * 0.5 + c.y * 0.8660254), v = 1.0 - smoothstep(0.018, 0.050, px), wall = mix(0.4, 1.0 - smoothstep(0.05, 0.13, e), v), full = step(0.55, hash12(id2 + 3.0));
@@ -504,7 +509,7 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, boo
 // ---- Relief: the surface is sunk below the face of the block and looked up along the line of sight ----
 // Depth in blocks between the highest and the lowest point
 float reliefDepth(int id) {
-    if (isDrawn(id) || id == ID_WOOL) return RELIEF_DEPTH * (id == ID_SPONGE || id == ID_GLOWSTONE || id == ID_WART || id == 108 || id == 106 ? 0.050 : id == ID_WOOL ? 0.018 : id == ID_HAY ? 0.026 : id == ID_COMB || id == ID_GOURD || id == ID_LANTERN || id == ID_EMBOSS ? 0.040 : id == ID_GLAZED || id == ID_CARVED || id == ID_MARBLE_CUT || id == 104 || id == ID_COPPER ? 0.030 : 0.0);
+    if (isDrawn(id) || id == ID_WOOL) return RELIEF_DEPTH * (id == ID_SPONGE ? 0.090 : id == ID_GLOWSTONE || id == ID_WART || id == 108 || id == 106 ? 0.050 : id == ID_WOOL ? 0.018 : id == ID_HAY ? 0.026 : id == ID_COMB || id == ID_GOURD || id == ID_LANTERN || id == ID_EMBOSS ? 0.040 : id == ID_GLAZED || id == ID_CARVED || id == ID_MARBLE_CUT || id == 104 || id == ID_COPPER ? 0.030 : 0.0);
     return RELIEF_DEPTH * (id == ID_COBBLE || id == ID_BASALT ? 0.085 : id == ID_LOG ? 0.070 : id == ID_STONE || id == ID_NETHER || id == ID_NYLIUM || id == ID_SLATE || id == ID_DRIP || id == ID_BEDROCK || id == ID_MOSS || isOre(id) ? 0.065 : id == ID_DIRT || id == ID_GRASS || id == ID_LITTER || id == ID_MASONRY || id == ID_SOULSAND || id == ID_SOULSOIL || id == ID_BLACKSTONE ? 0.050
          : id == ID_PORE ? 0.045 : id == ID_WOOD || id == ID_GRAVEL || id == ID_TUFF ? 0.035 : id == ID_SANDSTONE ? 0.030 : id == ID_MINERAL || id == 102 || id == 138 ? 0.050 : 0.0);
 }
@@ -531,9 +536,9 @@ float drawnHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec3 mean) {
     bool sponge = id == ID_SPONGE, wart = id == ID_WART || id == 108, glow = id == ID_GLOWSTONE, magma = id == 106;
     float lv = sponge || wart || glow ? 0.0 : spriteLevel(rect, fq, mean);
     if (!(sponge || wart || glow || magma)) return lv;
-    vec3 M = nz(q * K(1.0 / 1.9), 0.53).rgb; vec2 k = sponge ? vec2(K(5.0), 0.6) : wart ? vec2(K(6.0), 0.8) : glow ? vec2(K(4.6), 0.5) : vec2(K(3.3), 0.7);       // as in craftedMaterial
+    vec3 M = nz(q * K(1.0 / 1.9), 0.53).rgb; if (sponge) return spongePores(q, M.rg); vec2 k = wart ? vec2(K(6.0), 0.8) : glow ? vec2(K(4.6), 0.5) : vec2(K(3.3), 0.7);       // as in craftedMaterial
     vec3 a = stones(q * k.x + (M.rg - 0.5) * k.y, k.x * WRAP);
-    return sponge ? smoothstep(0.16, 0.34, a.z - a.y * 0.10) * (0.75 + 0.25 * M.r) : wart ? 1.0 - sq(min(a.z * 1.25, 1.0)) : glow ? (0.4 + 0.6 * a.y) * smoothstep(0.0, 0.09, a.x) : min(smoothstep(0.02, 0.12, a.x), 1.0 - smoothstep(0.62, 0.95, lv));
+    return wart ? 1.0 - sq(min(a.z * 1.25, 1.0)) : glow ? (0.4 + 0.6 * a.y) * smoothstep(0.0, 0.09, a.x) : min(smoothstep(0.02, 0.12, a.x), 1.0 - smoothstep(0.62, 0.95, lv));
 }
 float reliefHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec4 host) {
     vec3 mean = host.rgb;
@@ -574,8 +579,8 @@ float reliefHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec4 host) {
 // height: 0..1 at the visible point, shade: share of the sun that reaches it
 vec2 reliefShift(int id, bool ends, vec2 q, vec2 fq, vec2 scale, vec4 rect, vec4 mean, vec3 V, vec3 L, float depth, float dither, out float height, out float shade) {
     vec2 ray = -V.xy / max(V.z, 0.22) * depth;
-    float steps = mix(14.0, 7.0, sat(V.z)), dt = 1.0 / steps, t = 0.0, h = reliefHeight(id, ends, q, fq, rect, mean), t0 = 0.0, h0 = h;
-    for (int i = 0; i < 14 && 1.0 - t > h; i++) {         // no whole number of steps: it would jump while the view turns
+    float steps = mix(14.0, 7.0, sat(V.z)) * (id == ID_SPONGE ? 2.0 : 1.0), dt = 1.0 / steps, t = 0.0, h = reliefHeight(id, ends, q, fq, rect, mean), t0 = 0.0, h0 = h;
+    for (int i = 0; i < 28 && 1.0 - t > h; i++) {         // no whole number of steps: it would jump while the view turns
         t0 = t; h0 = h; t = min(t + dt, 1.0);
         vec2 o = ray * t; h = reliefHeight(id, ends, q + o, fq + o * scale, rect, mean);
     }
