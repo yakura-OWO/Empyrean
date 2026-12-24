@@ -19,8 +19,11 @@
 #define CROWN_NEAR min(LEAF_DISTANCE * 0.5, 18.0)        // closer than this leaf blocks are hollow: only sprigs and branches
 #endif
 #endif
-#if defined REALISTIC_MATERIALS && !defined SOLID_PASS
-#define BUILT       // campfires and pointed dripstone, built anew
+#ifdef REALISTIC_MATERIALS
+#define CAMP        // campfires, built anew. The logs of the model have no holes
+#ifndef SOLID_PASS
+#define BUILT       // so are flames, amethyst clusters and pointed dripstone
+#endif
 #endif
 uvec4 packFlat(int id, uint grown, vec3 n, vec4 t, vec4 ore) {
     return uvec4(uint(id) | grown << 8 | (t.w < 0.0 ? 512u : 0u) | uint(ore.w + 0.5) << 10, packUnorm2x16(octEncode(n)), packUnorm2x16(octEncode(normalize(t.xyz + 1e-6))), packUnorm4x8(vec4(ore.rgb, 0.0)));

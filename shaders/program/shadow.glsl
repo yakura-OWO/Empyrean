@@ -58,7 +58,7 @@ void main() {
                 else if (bid == ID_CAMPFIRE) id = uint(VX_CAMPFIRE);
                 else if (bid == ID_SOULFIRE) id = uint(VX_CAMPFIRE + 1);
                 else if (isPlant(bid)) id = 0u;
-                else if (bid == ID_METAL_THIN || isPart(bid)) id = uint(ID_PARTIAL);
+                else if (bid == ID_METAL_THIN || bid == ID_DEADFIRE || isPart(bid)) id = uint(ID_PARTIAL);
                 else if ((bid >= ID_PLASTER && bid < 99) || bid >= 130) id = uint(voxelKind(bid));
                 if (id != 0u) {
                     imageStore(voxelImg, iv, uvec4(id, 0u, 0u, 0u));
@@ -86,6 +86,11 @@ void main() {
         float skyl = sat((gl_TextureMatrix[1] * gl_MultiTexCoord1).y);
         sp += wavingOffset(sp + cameraPosition, bid, gl_MultiTexCoord0.y < mc_midTexCoord.y, skyl, at_midBlock.xyz / 64.0);
     }
+#ifdef REALISTIC_MATERIALS
+    if (terrain && (bid == ID_CAMPFIRE || bid == ID_SOULFIRE || bid == ID_DEADFIRE)) {          // the cone of logs that is drawn instead of the model, see terrain_gs.glsl
+        vec3 o = at_midBlock.xyz / 64.0; sp.xz += o.xz * mix(0.40, 0.90, smoothstep(0.0, 0.6, 0.5 - o.y));
+    }
+#endif
     worldPos = sp + cameraPosition;
     vec3 c = shadowClip(sp);
     c.xy /= shadowDistort(c.xy);

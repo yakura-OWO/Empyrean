@@ -104,13 +104,14 @@
 #define ID_CAMPFIRE 175      // burning; in the voxel grid they shine like torches
 #define ID_SOULFIRE 176
 #define ID_FLAME 177         // 177..180: set by the geometry shader
-#define ID_BILLET 178        // its logs, 179 with soul fire
+#define ID_BILLET 178        // its logs
 #define ID_HEARTH 180        // stones and ash
 #define ID_PLASTER_PART 181  // 181..184: stairs, slabs and walls again
 #define ID_CALCITE_PART 182
 #define ID_PORE_PART 183     // sulfur
 #define ID_GLAZED_PART 184   // bricks of ice
 #define ID_ICICLE 185
+#define ID_DEADFIRE 186      // campfire that has gone out
 #define ID_FROST 128         // ice crystal
 #define ID_GLOWSTONE 122     // 122..125: light sources that are told apart by their surface
 #define ID_SCULK 123

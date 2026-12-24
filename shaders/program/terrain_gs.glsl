@@ -5,6 +5,7 @@
 #include "/lib/blocks.glsl"
 #include "/lib/terrainpack.glsl"
 #include "/lib/season.glsl"
+#include "/lib/crystal.glsl"
 layout(triangles) in;
 #if defined BLADES || defined SPRIGS || defined SPIKES
 #define PLANTED
@@ -52,7 +53,11 @@ uniform usampler3D voxelSampler;
 #define PLATE 3             // rectangle, uv -k..k
 #define TUBE 5              // the side of a round log that faces the camera, 180 degrees of it in four flat strips. uv x -1..1, y 0..1
 #define TUFT 4              // triangle around a card of grass, uv 0..1, Y up
-int cId, cShape; vec3 cP, cX, cY, cN, cT, cData, cCol; bool cBack; float cK;
+#define HEX 6               // one part of a crystal: 0..2 a side and the face of the point above it, 3 the three faces of the point behind
+#define SPIRE 8             // a part of a tapering body, 0.. rows from below
+#define ROOM 7              // rectangle in front of a crystal that the fragment shader looks up
+int cId, cShape; vec3 cP, cX, cY, cN, cT, cData, cCol; bool cBack; float cK, cMode;
+Crystal cGem; int cSide, cPart;
 // card that turns around its own axis towards the camera: what a round or many-sided stick looks like from here
 void stick(vec3 p, vec3 ax, float wide, int id, vec3 col, vec3 data) {
     cP = p; cY = ax; cX = normalize(cross(ax, -p) + 1e-9) * wide; cN = normalize(cross(cX, ax)); if (dot(cN, p) > 0.0) { cX = -cX; cN = -cN; }
@@ -204,33 +209,98 @@ void grassItem(int j) {
     cP = p - vec3(0.0, 0.02, 0.0); cX = s * wide; cY = tip + vec3(0.0, 0.01, 0.0); cN = normalize(cross(s, tip) + 1e-5); cT = s; cShape = TUFT; cId = ID_BLADE; cCol = v_tint[0].rgb; cData = vec3(h.z, f1, snow);
 }
 #endif
+#if defined CAMP || defined SPIKES
+// room for a crystal that grows from p. n: out of the wall it stands on, what is behind that is left out
+void crystalRoom(vec3 p, vec3 ax, vec3 n, float kind, float light1) {
+    vec3 m = p + ax * cGem.H * 0.5, v = normalize(m); float al = dot(ax, v), r = cGem.R * 1.16; vec3 y = ax - v * al; float l = length(y); y = l < 1e-3 ? crystalFrame(v)[0] : y / l;
+    cP = m - v * (cGem.H * 0.5 * abs(al) + r * l); cX = cross(v, y) * r; cY = y * (cGem.H * 0.5 * l + r * abs(al)); cT = ax; cN = n; cCol = p; cData = vec3(kind, light1, 0.0); cShape = ROOM; cId = ID_SPIKE;
+}
+#endif
 #ifdef BUILT
-// ---- a campfire built anew: logs that lean against each other over a bed of ash, a ring of stones, flames. The two crossed sprites of the
-// fire, drawn from both sides, are eight triangles; each of them builds one part. The squared logs of the model are dropped
+// ---- amethyst clusters and buds: eight triangles of two crossed sprites, each of them becomes a crystal and a tiny one at its foot.
+// They stay where they are, whichever way they grow. The sprite tells how far: its highest row
+vec3 clusterAxis, clusterRoot; int clusterNo; float clusterTall; vec2 clusterSeed;
+int clusterSetup() {
+    vec2 e1 = v_uv[1] - v_uv[0], e2 = v_uv[2] - v_uv[0]; float det = e1.x * e2.y - e1.y * e2.x; if (abs(det) < 1e-12) return 0;
+    vec3 dn = ((C - A) * e1.x - (B - A) * e2.x) / det, up = -normalize(dn), lo = min(A, min(B, C)), hi = max(A, max(B, C)), c0 = (lo + hi) * 0.5, u = abs(up.y) > 0.5 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0), w = cross(up, u);
+    vec2 as = vec2(textureSize(gtexture, 0)), n = max(floor(v_sprite[0].zw * as * 2.0 + 0.5), 1.0); ivec2 o = ivec2(floor((v_sprite[0].xy - v_sprite[0].zw) * as + 0.5)); int top = 160;
+    for (int i = 0; i < 128; i++) if (texelFetch(gtexture, o + ivec2((vec2((i & 7) * 2 + (i >> 3 & 1), i >> 3) + 0.5) * n / 16.0), 0).a > 0.1) { top = i; break; }
+    if (top == 160) return 0;
+    vec3 cl = mod(floor(c0 + fract(cameraPosition)) + floor(cameraPosition), 128.0); clusterSeed = vec2(cl.x + cl.y * 3.1, cl.z + cl.y * 1.7); clusterAxis = up; clusterTall = float(16 - (top >> 3)) / 16.0; clusterRoot = c0 - up * 0.5;
+    clusterNo = (dot(N0, u) > 0.0 ? 1 : 0) + (dot(N0, w) > 0.0 ? 2 : 0) + (dot(mid - c0, up) > 0.0 ? 4 : 0); if (clusterNo >= int(3.5 + 5.0 * clusterTall)) return 0;
+    return dist < 24.0 ? 5 : 4;
+}
+void clusterItem(int j) {
+    float no = float(clusterNo), big = clusterTall, k = j < 4 ? 0.0 : 40.0, h1 = hash12(clusterSeed + no * 7.3 + k), h2 = hash12(clusterSeed * 1.7 + no * 3.9 + k + 11.0), h3 = hash12(clusterSeed * 1.3 + no * 5.1 + k + 23.0), turn = hash12(clusterSeed + 5.0) * TAU;
+    int ring = clusterNo == 0 ? 0 : clusterNo < 4 ? 1 : 2; float an = turn + (ring == 1 ? no * TAU / 3.0 : no * TAU / 4.0 + 0.7) + (h1 - 0.5) * 0.7, lean = ring == 0 ? 0.10 * h2 : ring == 1 ? 0.27 + 0.18 * h2 : 0.62 + 0.26 * h2, off = ring == 0 ? 0.02 : ring == 1 ? 0.115 : 0.17;
+    float H = big * (ring == 0 ? 0.96 : ring == 1 ? 0.66 + 0.20 * h3 : 0.44 + 0.18 * h3), R = (0.034 + 0.082 * big) * (ring == 0 ? 1.0 : ring == 1 ? 0.86 : 0.66) * (0.90 + 0.2 * h1);
+    if (j == 4) { an += 0.8; lean = 0.50 + 0.5 * h2; off = 0.21 + 0.08 * h3; H = big * (0.14 + 0.14 * h3); R = 0.022 + 0.024 * big * h1; }
+    vec3 a = crystalFrame(clusterAxis)[0], b = cross(a, clusterAxis), d = a * cos(an) + b * sin(an); off *= 0.45 + 0.55 * big; float fr = v_bid[0] == ID_FROST ? 1.0 / 3.0 : 2.0 / 3.0;
+    cGem = Crystal(R, H, max(H - R * (1.25 + 0.9 * h2), H * 0.45), floor(fract(h1 * 7.0 + h3) * 255.0) / 256.0); vec3 ax = normalize(clusterAxis * cos(lean) + d * sin(lean)), p = clusterRoot + d * off;
+    if (j == 4) { crystalRoom(p, ax, clusterAxis, fr, big * 0.25); return; }
+    vec3 e = -p * crystalFrame(ax); cSide = int(floor(atan(e.z, e.x) / (TAU / 6.0) + 6.5)); cPart = j; cT = ax; cN = clusterAxis; cCol = p; cData = vec3(fr, big * 0.25, 0.0); cShape = HEX; cId = v_bid[0];
+}
+// where vertex i of a part lies on the crystal. The root reaches into the ground, however much it leans
+vec3 crystalVertex(int i) {
+    if (cPart == 3 ? i == 2 : i == 4) return crystalPoint(cGem);
+    if (cPart == 3) { vec2 c = crystalCorner(cGem, cSide + (i < 2 ? 4 - i : 5 - i)); return vec3(c.x, cGem.cap, c.y); }
+    vec2 c = crystalCorner(cGem, cSide + cPart + 5 - (i & 1)); return vec3(c.x, i < 2 ? -cGem.R * 1.3 : cGem.cap, c.y);
+}
+#endif
+#ifdef CAMP
+// ---- a campfire built anew: logs that lean against each other over a bed of ash, a ring of stones, flames. All of it has its place in the
+// world, cards that face the camera only make room for what the fragment shader looks up. Eight triangles build one part each: with a fire
+// those of its two crossed sprites, drawn from both sides. Without one the upper sides of the four logs of the model, or from far below,
+// where the game leaves those out, their lower sides. The rest of the model is dropped
 int part; float sd; vec3 hearth;
-int fireSetup() {
-    if (abs(N0.x) < 0.3 || abs(N0.z) < 0.3) return 0;
-    vec3 lo = min(A, min(B, C)), hi = max(A, max(B, C)), c0 = (lo + hi) * 0.5, cl = floor(c0 + cameraPosition); hearth = vec3(c0.x, floor(lo.y + fract(cameraPosition.y) + 0.02) - fract(cameraPosition.y), c0.z);
-    part = (N0.x > 0.0 ? 4 : 0) + (N0.z > 0.0 ? 2 : 0) + (mid.y > c0.y ? 1 : 0); sd = hash12(mod(cl.xz, 128.0) + cl.y); return part == 7 || part > 2 ? 2 : 4;
+int fireSetup(bool dead) {
+    vec3 lo = min(A, min(B, C)), hi = max(A, max(B, C)), c0 = (lo + hi) * 0.5, cl = floor(mid - N0 * 0.03 + fract(cameraPosition));
+    if (dead) {
+        bool under = cameraPosition.y < floor((cl.y + floor(cameraPosition.y)) / 16.0) * 16.0; if (N0.y * (under ? -1.0 : 1.0) < 0.5) return 0;
+        vec3 d = mid - (cl - fract(cameraPosition)) - 0.5; float h = (d.y + 0.5) * 16.0; bool x = abs(d.x) > abs(d.z); if (h < 2.0) return 0;        // the coal between them
+        part = (h < (under ? 2.5 : 5.5) ? 0 : 4) + ((x ? d.x : d.z) > 0.0 ? 1 : 0) + ((x ? d.z : d.x) > 0.0 ? 2 : 0);
+    } else {
+        if (abs(N0.x) < 0.3 || abs(N0.z) < 0.3) return 0;
+        cl = floor(c0 + fract(cameraPosition)); part = (N0.x > 0.0 ? 4 : 0) + (N0.z > 0.0 ? 2 : 0) + (mid.y > c0.y ? 1 : 0);
+    }
+    hearth = cl - fract(cameraPosition) + vec3(0.5, 0.0, 0.5); cl = mod(cl + floor(cameraPosition), 128.0); sd = hash12(cl.xz + cl.y); return part > 2 ? part == 7 && dead ? 1 : 2 : 4;
 }
-void fireItem(int j) {
-    bool soul = v_bid[0] == ID_SOULFIRE; bool log1 = part > 2; float k = float(part == 7 ? j : log1 ? (part - 3) * 2 + j : part * 4 + j), h = fract(sd * 7.3 + k * 0.618), an = sd * TAU + k * TAU / (log1 ? 8.0 : 12.0) + (h - 0.5) * 0.26, low = mod(k, 2.0); vec3 d = vec3(cos(an), 0.0, sin(an)), o = hearth; cCol = vec3(1.0); cShape = PLATE; cId = ID_HEARTH;
-    if (part == 7 && j == 1) { cP = o + vec3(0.0, 0.012, 0.0); cX = vec3(0.0, 0.0, 0.52); cY = vec3(0.52, 0.0, 0.0); cN = vec3(0.0, 1.0, 0.0); cT = vec3(0.0, 0.0, 1.0); cData = vec3(0.0, soul ? 1.0 : 0.0, sd); cK = 1.0; }          // ash
-    else if (part == 7) stick(o + vec3(0.0, 0.94, 0.0), vec3(0.0, 0.84, 0.0), 0.60, ID_FLAME, vec3(1.0), vec3(soul ? 1.0 : 0.0, sd, 0.0));
-    else if (log1) {            // logs
-        float R = 0.050 + 0.020 * h; vec3 p = o + d * (0.41 - 0.04 * low) + vec3(0.0, R * 0.9, 0.0), e = o - d * (0.10 + 0.10 * low) + vec3(0.0, mix(0.34, 0.20, low) + 0.06 * h, 0.0); float H = distance(p, e) * 0.5;
-        stick((p + e) * 0.5, (e - p) * 0.5 * (1.0 + R / H), R * 1.10, soul ? ID_BILLET + 1 : ID_BILLET, vec3(1.0), vec3(R * 4.0, H, fract(h * 3.7 + k * 0.21))); cShape = TUBE;
-    } else { float R = 0.085 + 0.045 * h; cP = o + d * (0.50 + 0.04 * h) + vec3(0.0, R * 0.42, 0.0); cN = normalize(-cP); cT = normalize(cross(vec3(0.0, 1.0, 0.0), cN)); cY = cross(cN, cT) * R * 1.75; cX = cT * R * 1.75; cP += cN * R * 0.5; cData = vec3(1.0, fract(h * 5.1), h); }       // stones
+void fireItem(int j, bool dead) {
+    bool log1 = part > 2; float k = float(log1 ? (part - 3) * 2 + j : part * 4 + j), h = fract(sd * 7.3 + k * 0.618), an = sd * TAU + k * TAU / (log1 ? 8.0 : 12.0) + (h - 0.5) * 0.30; vec3 d = vec3(cos(an), 0.0, sin(an)), o = hearth;
+    cCol = vec3(1.0); cShape = PLATE; cId = ID_HEARTH; cMode = dead ? 2.0 : v_bid[0] == ID_SOULFIRE ? 1.0 : 0.0;
+    if (part == 7 && j == 0) { cP = o + vec3(0.0, 0.012, 0.0); cX = vec3(0.0, 0.0, 0.50); cY = vec3(0.50, 0.0, 0.0); cN = vec3(0.0, 1.0, 0.0); cT = vec3(0.0, 0.0, 1.0); cData = vec3(0.0, 0.0, sd); cK = 1.0; }          // ash
+    else if (part == 7) {       // flames, up to 1.9 blocks high, seen through a window in the middle of the fire
+        cGem = Crystal(0.46, 1.92, 0.0, floor(sd * 255.0) / 256.0); crystalRoom(o, vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), 0.0, sd); vec3 m = o + vec3(0.0, 0.96, 0.0); float D = max(length(m), 0.3), near = max(D - length(cP - m), 0.12); m -= m / D * 0.08; cP = m; cX *= D / near; cY *= D / near; cId = ID_FLAME;
+    } else if (log1) {          // logs: feet on a circle, heads together above the middle. When the fire is out some have fallen
+        bool fell = dead ? h > 0.62 : false; float R = 0.040 + 0.022 * h, foot = 0.335 - 0.05 * fract(h * 5.3), top = fell ? 0.13 : 0.47 + 0.17 * fract(h * 9.1); if (dead) an += (fract(h * 3.3) - 0.5) * 0.35;
+        d = vec3(cos(an), 0.0, sin(an)); vec3 p = o + d * foot + vec3(0.0, R * 0.7, 0.0), e = o + vec3(-d.z, 0.0, d.x) * 0.035 - d * (fell ? 0.16 : 0.055) + vec3(0.0, top, 0.0); float H = distance(p, e) * 0.5;
+        stick((p + e) * 0.5, (e - p) * 0.5 * (1.0 + R / H), R * 1.10, ID_BILLET, vec3(1.0), vec3(R * 4.0, H, fract(h * 3.7 + k * 0.21))); cShape = TUBE;
+    } else { float R = 0.072 + 0.030 * h; cP = o + d * (0.425 + 0.02 * h) + vec3(0.0, R * 0.50, 0.0); cN = normalize(-cP); cT = normalize(cross(vec3(0.0, 1.0, 0.0), cN)); cY = cross(cN, cT) * R * 1.75; cX = cT * R * 1.75; cP += cN * R * 0.5; cData = vec3(1.0, fract(h * 5.1), h); }       // stones
 }
-// ---- pointed dripstone, sulfur spikes, icicles: two crossed sprites become one round body, see dripSurface in solid.glsl
-bool dripItem() {
-    vec3 lo = min(A, min(B, C)), hi = max(A, max(B, C)), c0 = (lo + hi) * 0.5; if (N0.x < 0.0 || N0.z < 0.0 || mid.y < c0.y) return false;
+#endif
+#ifdef BUILT
+// ---- pointed dripstone, sulfur spikes, icicles: eight triangles of two crossed sprites, each of them becomes an eighth of the body. See spire.glsl
+#define SPIRE_NOISE(p, s) textureLod(noisetex, p, 2.0)
+#include "/lib/spire.glsl"
+vec3 spireRad, spireFoot; float spireSeed, spireY; int spirePart, spireKind;
+int spireSetup() {
+    vec3 lo = min(A, min(B, C)), hi = max(A, max(B, C)), c0 = (lo + hi) * 0.5; spirePart = (N0.x > 0.0 ? 4 : 0) + (N0.z > 0.0 ? 2 : 0) + (mid.y > c0.y ? 1 : 0);
     // radius at the top, in the middle and at the bottom: how many texels of those rows are stone
-    vec2 as = vec2(textureSize(gtexture, 0)), n = max(floor(v_sprite[0].zw * as * 2.0 + 0.5), 1.0); ivec2 o = ivec2(floor((v_sprite[0].xy - v_sprite[0].zw) * as + 0.5)); vec3 rad = vec3(0.0); vec4 sum = vec4(0.0);
-    for (int i = 0; i < 96; i++) { int r = i / 32; vec4 t = texelFetch(gtexture, o + ivec2((vec2(i % 16, (r == 0 ? 0 : r == 1 ? 7 : 14) + (i / 16 & 1)) + 0.5) * n / 16.0), 0); if (t.a > 0.1) { rad += vec3(r == 0, r == 1, r == 2) / 32.0; sum += vec4(t.rgb, 1.0); } }
-    if ((B.y - A.y) * (v_uv[1].y - v_uv[0].y) + (C.y - A.y) * (v_uv[2].y - v_uv[0].y) > 0.0) rad = rad.zyx;         // icicles that grow upwards are the same sprite upside down
-    c0.y = floor(c0.y + fract(cameraPosition.y)) + 0.5 - fract(cameraPosition.y);         // the whole height of the block: the pieces join
-    stick(c0, vec3(0.0, 0.501, 0.0), 0.5, v_bid[0], v_tint[0].rgb * sum.rgb / max(sum.a, 1.0), rad); return true;
+    vec2 as = vec2(textureSize(gtexture, 0)), n = max(floor(v_sprite[0].zw * as * 2.0 + 0.5), 1.0); ivec2 o = ivec2(floor((v_sprite[0].xy - v_sprite[0].zw) * as + 0.5)); vec4 sum = vec4(0.0); spireRad = vec3(0.0);
+    for (int i = 0; i < 64; i++) { int r = i >> 4; vec4 t = texelFetch(gtexture, o + ivec2((vec2(i & 15, r == 0 ? 0 : r == 3 ? 15 : 6 + r) + 0.5) * n / 16.0), 0); if (t.a > 0.1) { spireRad += vec3(r == 0, (r == 1 || r == 2) ? 0.5 : 0.0, r == 3) / 32.0; sum += vec4(t.rgb, 1.0); } }
+    if ((B.y - A.y) * (v_uv[1].y - v_uv[0].y) + (C.y - A.y) * (v_uv[2].y - v_uv[0].y) > 0.0) spireRad = spireRad.zyx;         // icicles that grow upwards are the same sprite upside down
+    vec3 own1 = floor(c0 + fract(cameraPosition)), cl = mod(own1 + floor(cameraPosition), 128.0); spireFoot = vec3(c0.x, own1.y - fract(cameraPosition.y), c0.z); spireSeed = floor(hash12(cl.xz + 0.5) * 255.0) / 255.0; spireY = cl.y;
+    cCol = v_tint[0].rgb * sum.rgb / max(sum.a, 1.0); spireKind = v_bid[0] == ID_ICICLE ? SPIRE_ICE : cCol.g - cCol.b > 0.16 ? SPIRE_SULFUR : SPIRE_STONE;
+    if (spireKind == SPIRE_ICE) spireRad = floor(spireRad * 16.0 + 0.01) / 16.0;          // the root of an icicle is a texel wider than what hangs from it
+    own = cCol; return dist < 28.0 ? 2 : 1;
+}
+bool spireItem(int j, int total) {
+    float n = float(total) * 8.0, a = (float(spirePart * total + j) + 0.5) / n * TAU; vec2 e = -spireFoot.xz; if (dot(vec2(cos(a), sin(a)), e / max(length(e), 1e-3)) < -0.62 && length(e) > 0.6) return false;         // turned away
+    cCol = own; cN = vec3(cos(a), 0.0, sin(a)); cT = vec3(0.0, 1.0, 0.0); cData = spireRad; cMode = float(spireKind); cShape = SPIRE; cId = v_bid[0]; cPart = spirePart * total + j; cSide = total * 8; return true;
+}
+// place of vertex i, seen from the middle of the lower side of the block
+vec3 spireVertex(int i) {
+    float ph = float(cPart + 1 - (i & 1)) / float(cSide), y = float(i >> 1) / (cSide > 8 ? 5.0 : 3.0), R = spireRadius(spireKind, spireRad, ph, y, spireY + y, spireSeed); return vec3(cos(ph * TAU) * R, y, sin(ph * TAU) * R);
 }
 #endif
 #ifdef SPIKES
@@ -250,9 +320,9 @@ bool spikeItem() {
         vec3 h = hash33(cell * 1.9 + float(tried) * 5.0 + half1 * 190.0 + 21.0); vec2 f = (floor(h.xy * 12.0) + 2.5) / 16.0 * 2.0 - 1.0, t = v_sprite[0].xy + f * v_sprite[0].zw;
         vec3 x = texelFetch(gtexture, ivec2(floor(t * as)), 0).rgb; float hi = max(x.r, max(x.g, x.b)), lo = min(x.r, min(x.g, x.b)); if (outlined ? hi - lo < 0.16 : distance(x, host) < 0.22 || hi - lo < 0.10) continue;
         vec3 k = hash33(cell * 2.7 + float(tried) * 11.0 + half1 * 90.0 + 3.0), root = A + du * (t.x - v_uv[0].x) + dv * (t.y - v_uv[0].y) + (du * v_sprite[0].z * (k.x - 0.5) + dv * v_sprite[0].w * (k.y - 0.5)) / 8.0;
-        float tall = (0.07 + 0.17 * k.z * k.z + 0.05 * h.z) * fd; vec3 ax = normalize(N0 + (k - 0.5) * 1.15 + normalize(du) * f.x * 0.22 + normalize(dv) * f.y * 0.22); if (dot(ax, N0) < 0.5) ax = normalize(ax + N0 * 0.6);
+        float tall = (0.07 + 0.17 * k.z * k.z + 0.05 * h.z) * fd, R = 0.016 + 0.13 * tall; vec3 ax = normalize(N0 + (k - 0.5) * 1.15 + normalize(du) * f.x * 0.22 + normalize(dv) * f.y * 0.22); if (dot(ax, N0) < 0.5) ax = normalize(ax + N0 * 0.6);
         if (tall < 0.012) return false;
-        stick(root - N0 * 0.02 + ax * (tall + 0.02) * 0.5, ax * (tall + 0.02) * 0.5, 0.016 + 0.11 * tall, ID_SPIKE, vec3(1.0), vec3(v_bid[0] == 131 ? 0.0 : 1.0, h.x, h.z)); tried++; return true;
+        cGem = Crystal(R, tall, max(tall - R * (1.1 + 0.9 * h.z), tall * 0.40), floor(h.x * 255.0) / 256.0); crystalRoom(root, ax, N0, v_bid[0] == 131 ? 0.0 : 1.0, 0.0); tried++; return true;
     }
     return false;
 }
@@ -278,10 +348,12 @@ void main() {
     }
 #endif
 #ifdef BUILT
-    bool fire = id == ID_CAMPFIRE || id == ID_SOULFIRE, drip = id == ID_DRIPCONE || id == ID_ICICLE && !fringe; keep = !fire && !drip; if ((fire || drip) && away(mid, 2.0)) return;
-#elif defined SOLID_PASS
-    keep = id != ID_CAMPFIRE && id != ID_SOULFIRE;          // the squared logs of the model
+    bool drip = id == ID_DRIPCONE || id == ID_ICICLE && !fringe, grew = id == ID_CLUSTER || id == ID_FROST; keep = !drip && !grew;
 #endif
+#ifdef CAMP
+    bool dead = id == ID_DEADFIRE, fire = dead || id == ID_CAMPFIRE || id == ID_SOULFIRE; if (fire) keep = false;
+#endif
+    if (!keep && away(mid, 2.0)) return;
 #endif
 #ifdef CROWNS
     bool leaves = isLeaves(id), off = leaves && away(mid, 2.4), curved = leaves && !off && dist < LEAF_DISTANCE * 1.15 && dot(N0, mid) < 0.35 * dist; Nc = N0;
@@ -307,7 +379,10 @@ void main() {
     }
 #ifdef REALISTIC_MATERIALS
 #ifdef BUILT
-    if (fire) total = fireSetup(); if (drip) total = 1;
+    if (drip) total = spireSetup(); if (grew) total = clusterSetup();
+#endif
+#ifdef CAMP
+    if (fire) total = fireSetup(dead);
 #endif
 #ifdef SPIKES
     bool gem = id == 131 || id == 132; if (gem && !away(mid, 1.5)) total = spikeSetup();
@@ -319,7 +394,7 @@ void main() {
     if (grown != 0u) total = grassSetup();
 #endif
     for (int j = 0; j < total; j++) {
-        bool ok = false; cBack = false; cK = 1.0;
+        bool ok = false; cBack = false; cK = 1.0; cMode = 0.0;
 #ifdef BLADES
         if (grown != 0u) { grassItem(j); ok = true; } else
 #endif
@@ -329,19 +404,30 @@ void main() {
 #ifdef SPIKES
         if (gem) ok = spikeItem(); else
 #endif
+#ifdef CAMP
+        if (fire) { fireItem(j, dead); ok = true; } else
+#endif
 #ifdef BUILT
-        if (fire) { fireItem(j); ok = true; } else if (drip) ok = dripItem();
+        if (grew) { clusterItem(j); ok = true; } else if (drip) ok = spireItem(j, total);
 #else
         {}
 #endif
         if (!ok) continue;
-        uvec4 f3 = packFlat(cId, 0u, cN, vec4(cT, 1.0), vec4(cData, 0.0)); uvec2 f4 = packSprite(v_sprite[2]); int count = cShape == ROUND || cShape == TUFT ? 3 : cShape == TUBE ? 10 : 4;
+        uvec4 f3 = packFlat(cId, 0u, cN, vec4(cT, 1.0), vec4(cData, cMode)); uvec2 f4 = packSprite(v_sprite[2]); int count = cShape == ROUND || cShape == TUFT ? 3 : cShape == TUBE ? 10 : cShape == HEX ? 5 : cShape == SPIRE ? cSide > 8 ? 12 : 8 : 4;
+        bool gem1 = cShape == HEX || cShape == ROOM; mat3 X = mat3(1.0); vec3 root = cCol; if (gem1) { X = crystalFrame(cT); f4 = uvec2(packHalf2x16(vec2(cGem.R, cGem.H)), packHalf2x16(vec2(cGem.cap, cGem.seed))); }
+#ifdef BUILT
+        if (cShape == SPIRE) f4.x = packUnorm4x8(vec4(cCol, spireSeed));
+#endif
         for (int i = 0; i < count; i++) {
             vec2 q = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0), k = q;
             if (cShape == ROUND) { q = i == 2 ? vec2(0.0, 2.0) : vec2((i == 0) != cBack ? -1.7320508 : 1.7320508, -1.0); k = q; } else if (cShape == TUFT) { q = i == 2 ? vec2(0.0, 2.0) : vec2(q.x * 2.0, 0.0); k = vec2(q.x * 0.5 + 0.5, q.y); }          // just encloses the card
             else if (cShape == TWIG) k.y = q.y *= 0.5; else if (cShape == STICK) k.y = q.y * 0.5 + 0.5; else k *= cK;
             vec3 w = cP + cX * q.x + cY * q.y;
             if (cShape == TUBE) { float an = (float(i >> 1) * 0.25 - 0.5) * PI; q = vec2(sin(an), (i & 1) == 0 ? 1.0 : -1.0); k = vec2(q.x, q.y * 0.5 + 0.5); w = cP + cX * q.x + cN * length(cX) * cos(an) + cY * q.y; }
+#ifdef BUILT
+            if (cShape == HEX) w = root + X * crystalVertex(i); if (cShape == SPIRE) { cCol = spireVertex(i); w = spireFoot + cCol; }
+#endif
+            if (gem1) cCol = (w - root) * X;
             g0 = vec4(w, v_lm[0].x); g1 = vec4(cCol, v_lm[0].y); g2 = k; g3 = f3; g4 = f4;          // all of them for every vertex: EmitVertex() leaves the outputs undefined, and only OpenGL drivers happen to keep them
             gl_Position = gl_ProjectionMatrix * vec4(sceneToView(w), 1.0); gl_Position = toPart(jittered(gl_Position)); EmitVertex();
         }

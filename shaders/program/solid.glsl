@@ -263,6 +263,11 @@ float facet(vec3 p, vec3 s, float off, vec3 V, vec3 L, out float spark) {
     return abs(dot(n, V)) * 0.6 + abs(dot(n, L)) * 0.4;
 }
 // Cut crystal: broken surface planes, then facets flashing at three depths inside
+#ifdef GB_TERRAIN
+#define GEM_CUT 0.40       // facets two blocks wide
+#else
+#define GEM_CUT 1.0        // held in the hand it is one block, not a wall
+#endif
 void crystalMaterial(vec3 mean, vec3 wp, vec3 size, vec3 gN, vec3 V, vec3 r, vec3 L, float near1, float tilt, inout vec3 alb, inout vec3 N, inout float smoothness) {
     vec3 o; float e, s, sp = 0.0, b = 0.5;
     vec3 n = shard(wp, size * 1.35, vec3(0.0), o, e), deep = pow(mean, vec3(1.45));
@@ -275,29 +280,8 @@ void crystalMaterial(vec3 mean, vec3 wp, vec3 size, vec3 gN, vec3 V, vec3 r, vec
     }
     vec3 fire = 0.6 + 0.4 * cos(TAU * (n.x * 1.3 + vec3(0.0, 0.33, 0.67)));       // colours split by the cut
     alb = deep * (0.20 + 1.55 * b * b * 1.6) + (mean * 0.4 + 0.6 * fire) * sp * 0.22 * near1;
-    alb += (mean * 0.5 + 0.3) * smoothstep(0.030, 0.0, e) * 0.10 * near1;
+    alb += (mean * 0.5 + 0.3) * smoothstep(0.030 * min(size.x, 1.0), 0.0, e) * 0.10 * near1;
     smoothness = 0.95;
-}
-#endif
-#if defined GB_TERRAIN && defined REALISTIC_MATERIALS
-// Amethyst points drawn from scratch: leaning six-sided prisms with pointed ends, milky at the root and violet at the tip.
-// p: position on the quad, y along the growth direction. size: 0..1 for buds to full clusters
-struct Prism { bool hit; vec2 n; float y, edge, seed; };
-Prism prisms(vec2 p, float size, float seed) {
-    Prism r = Prism(false, vec2(0.0), 0.0, 1.0, 0.0);
-    for (int i = 0; i < 6; i++) {           // later ones stand in front and are shorter
-        float a = hash12(vec2(seed, float(i) * 7.1)), b = hash12(vec2(seed + 5.3, float(i) * 3.7)), k = float(i);
-        float side = (i & 1) == 0 ? 1.0 : -1.0, off = (0.02 + 0.062 * k + 0.04 * a) * side;
-        float h = size * (0.97 - 0.105 * k - 0.14 * b), hw = size * (0.112 - 0.007 * k + 0.030 * a), cap = hw * (1.7 + 0.7 * b);
-        float dx = p.x - 0.5 - off - off * (0.9 + 0.8 * b) * p.y, w = p.y < h - cap ? hw * (0.94 + 0.06 * p.y / h) : hw * (h - p.y) / cap;
-        if (p.y > h || abs(dx) > w) continue;
-        float t = dx / w, l = -0.50 + 0.36 * a, m = 0.38 + 0.36 * b;      // the two visible edges between three faces
-        float e = min(min(abs(t - l), abs(t - m)) * w, w - abs(dx)), tip = smoothstep(-0.006, 0.006, p.y - (h - cap) - (abs(t) - 0.5) * hw * 0.5);
-        r.hit = true; r.y = p.y / h; r.seed = a * 17.0 + b * 5.0 + k;
-        r.n = vec2(t < l ? -0.85 : t > m ? 0.85 : (a - 0.5) * 0.35, 0.02 + tip * 0.62);
-        r.edge = min(e, abs(p.y - (h - cap) - (abs(t) - 0.5) * hw * 0.5) + 0.002) / 0.012;
-    }
-    return r;
 }
 #endif
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS && !defined SPRIGS && !defined SOLID_PASS
@@ -362,7 +346,7 @@ void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, flo
     } else if (isGem(id)) {
         bool ame = id == ID_AMETHYST;         // amethyst grows in upright columns with cloudy, pale zones
         float milk = ame ? smoothstep(0.42, 0.78, n.r * 0.55 + NZ(vec2(q.x * 0.3515625, q.y * 0.1015625), 0.35).a * 0.45) : 0.0;
-        crystalMaterial(ame ? mix(mean * vec3(0.80, 0.62, 1.0), vec3(0.80, 0.77, 0.90), milk * 0.75) : mean, wp, ame ? vec3(1.75, 0.62, 1.75) : vec3(1.0), gN, V, r, L, near1, ame ? 0.26 : 0.20, alb, N, smoothness);
+        crystalMaterial(ame ? mix(mean * vec3(0.80, 0.62, 1.0), vec3(0.80, 0.77, 0.90), milk * 0.75) : mean, wp, (ame ? vec3(1.75, 0.62, 1.75) : vec3(1.0)) * GEM_CUT, gN, V, r, L, near1, ame ? 0.26 : 0.20, alb, N, smoothness);
     } else {                    // brushed metal: long fine grooves that smear reflections across the grain
         vec3 g = spriteGrain(tex, mean, METAL_GRAIN);
         float vis = 1.0 - smoothstep(0.060, 0.300, footprint(q));
@@ -469,41 +453,68 @@ void sprigSurface() {
 #endif
 
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
-#if defined SPIKES
-// Crystal seen from anywhere: uv.x runs across the stick, uv.y to its point. The six faces stay where they are while the view moves
-void spikeSurface() {
-    float cap = 0.60 + 0.22 * oreHost.b, wide = uv.y < cap ? mix(0.80, 1.0, uv.y / cap) : (1.0 - uv.y) / (1.0 - cap); if (abs(uv.x) > wide) discard;
-    vec3 ax = tangent.xyz, f = normalize(nrm), s = cross(ax, f), ref = normalize(cross(ax, abs(ax.y) > 0.8 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))), ref2 = cross(ax, ref);
-    s *= sign(dot(dFdx(scenePos) * sign(dFdx(uv.x)), s) + 1e-9);
-    float x = clamp(uv.x / wide, -1.0, 1.0); vec3 rd = f * sqrt(max(1.0 - x * x, 0.0)) + s * x; float ph = atan(dot(rd, ref2), dot(rd, ref)) + oreHost.g * TAU, k = floor(ph / (TAU / 6.0) + 0.5), off = ph - k * TAU / 6.0, an = k * TAU / 6.0 - oreHost.g * TAU;
-    bool tip = uv.y > cap; vec3 N = normalize(ref * cos(an) + ref2 * sin(an) + ax * (tip ? 0.85 : 0.05)), gN = f;
-    float near1 = 1.0 - smoothstep(0.10, 0.45, fwidth(uv.x)), edge = max(smoothstep(0.40, 0.52, abs(off)), tip ? 0.0 : smoothstep(0.035, 0.0, abs(uv.y - cap))) * near1, h = hash12(vec2(k + 7.0, oreHost.b * 31.0));
-    bool gem = oreHost.r < 0.5; float veil = textureLod(noisetex, vec2(uv.x * 0.09 + oreHost.g * 3.0, uv.y * 0.16 + k * 0.37), 0.0).r, L1 = abs(dot(N, lightDirW));
-    vec3 root = gem ? vec3(0.34, 0.66, 0.74) : vec3(0.10, 0.46, 0.22), tipC = gem ? vec3(0.50, 0.92, 0.95) : vec3(0.06, 0.62, 0.22), alb = mix(root, tipC, smoothstep(0.0, 0.9, uv.y + (veil - 0.5) * 0.5));
-    alb *= (0.45 + 0.50 * L1) * (0.75 + 0.5 * h); alb = mix(alb, alb * 1.5 + 0.06, smoothstep(0.58, 0.80, veil) * 0.6 * near1) + (gem ? vec3(0.30, 0.45, 0.48) : vec3(0.12, 0.40, 0.20)) * edge * 0.55;
-    vec3 V = normalize(eyeOffset() - scenePos); float nv = dot(N, V); if (nv < 0.05) N = normalize(N + V * (0.05 - nv));
+#include "/lib/crystal.glsl"
+#if defined SPIKES || defined BUILT
+// Crystals of amethyst, ice, diamond and emerald. tint: place on the crystal, or on the rectangle in front of a small one, which is looked up here.
+// oreHost.r: 0 diamond, 1/3 ice, 2/3 amethyst, 1 emerald, g: size of the bunch / 4. nrm: out of the ground they grow on
+void crystalSurface() {
+    vec2 a = unpackHalf2x16(g4.x), b = unpackHalf2x16(g4.y); Crystal c = Crystal(a.x, a.y, b.x, b.y); int kind = int(oreHost.r * 3.0 + 0.5); mat3 X = crystalFrame(tangent.xyz);
+    vec3 eye = eyeOffset(), rw = normalize(scenePos - eye), rd = rw * X, p = tint.rgb; vec4 P[12]; for (int k = 0; k < 12; k++) P[k] = crystalPlane(c, k);
+    if (bid == ID_SPIKE) {
+        float t0 = -1e9, t1 = 1e9; for (int k = 0; k < 12; k++) { float s = dot(rd, P[k].xyz), t = (P[k].w - dot(p, P[k].xyz)) / s; if (s < 0.0) t0 = max(t0, t); else t1 = min(t1, t); }
+        if (t0 >= t1) discard; p += rd * t0; if (dot(X * p, nrm) < 0.0) discard;
+    }
+    float s1 = -1e9, s2 = -1e9; int f = 0; for (int k = 0; k < 12; k++) { float s = dot(p, P[k].xyz) - P[k].w; if (s > s1) { s2 = s1; s1 = s; f = k; } else s2 = max(s2, s); }
+    float px = length(scenePos) * 1.4 / viewHeight, near1 = 1.0 - smoothstep(0.15, 0.60, px / c.R), y = p.y / c.H, sd = c.seed * 7.0; vec3 n = P[f].xyz, N = X * n;
+    // through the crystal: how thick it is here, and which face lies behind
+    vec3 r = refract(rd, n, 1.0 / 1.55); float t1 = 1e9, t2 = 1e9; int g = 0; for (int k = 0; k < 12; k++) { float s = dot(r, P[k].xyz); if (s <= 0.0) continue; float t = (P[k].w - dot(p, P[k].xyz)) / s; if (t < t1) { t2 = t1; t1 = t; g = k; } else t2 = min(t2, t); }
+    t1 = clamp(t1, 0.0, c.R * 5.0); vec3 q = p + r * t1 * 0.5; float thick = t1 / (c.R * 2.0), edge = smoothstep(0.030 * c.R + px, 0.0, s1 - s2) * near1, rib = smoothstep(0.10 * c.R, 0.0, t2 - t1) * near1, L1 = abs(dot(N, lightDirW)), L2 = abs(dot(X * P[g].xyz, lightDirW));
+    float veil = textureLod(noisetex, vec2(q.x + q.z * 0.6, q.y * 0.45 - q.z * 0.4) * 0.55 + sd, 0.0).r, wisp = textureLod(noisetex, vec2(q.x * 0.8 - q.z, q.y * 0.7 + q.z * 0.5) * 1.3 + sd * 1.7, 0.0).a;
+    float full = sat(y * mix(1.0, 1.35, step(0.5, oreHost.r)) + (veil - 0.5) * 0.8); vec3 pale, deep;
+    if (kind == 2) { pale = vec3(0.76, 0.72, 0.86); deep = vec3(0.175, 0.055, 0.42); full = smoothstep(0.12, 0.95, full); }         // milky root, violet point
+    else if (kind == 1) { pale = vec3(0.80, 0.87, 0.92); deep = vec3(0.30, 0.54, 0.80); full = smoothstep(0.10, 0.95, full); }
+    else if (kind == 0) { pale = vec3(0.36, 0.68, 0.76); deep = vec3(0.42, 0.88, 0.94); }
+    else { pale = vec3(0.12, 0.46, 0.24); deep = vec3(0.035, 0.52, 0.17); }
+    vec3 body = mix(pale, deep, full), alb = body * mix(vec3(1.30), body + 0.25, sat(thick)) * (0.48 + 0.34 * L1 + 0.42 * L2 * near1);
+    alb = mix(alb, pale * 1.15 + 0.04, smoothstep(0.56, 0.80, wisp) * 0.42 * (1.0 - 0.5 * full) * near1);         // healed cracks
+    alb = mix(alb, pale * 1.2 + 0.06, rib * 0.20 + edge * 0.34);
+    if (f < 6) n.y += (textureLod(noisetex, vec2(float(f) * 0.37 + sd, p.y * 1.9), 0.0).r - 0.5) * 0.16 * near1;         // the sides grew in steps
+    N = normalize(X * n); vec3 gN = X * P[f].xyz; float nv = dot(N, -rw); if (nv < 0.05) N = normalize(N - rw * (0.05 - nv));
 #ifdef ORE_GLOW
-    float glow = 0.10 * (0.4 + 0.8 * uv.y);
+    float glow = kind == 0 || kind == 3 ? 0.10 * (0.4 + 0.8 * y) : 0.012;
 #else
-    float glow = 0.0;
+    float glow = kind == 0 || kind == 3 ? 0.0 : 0.012;
 #endif
-    writeSurface(alb, N, gN, 0.94, (GEM_F0 + (gem ? 0.0 : 1.0)) / 255.0, glow, GEM_SSS, mix(0.55, 1.0, smoothstep(0.0, 0.35, uv.y)));
+    writeSurface(alb, N, gN, 0.94, kind == 1 ? 0.030 : (GEM_F0 + (kind == 0 ? 0.0 : kind == 3 ? 1.0 : 3.0)) / 255.0, glow, kind == 1 ? 0.70 : GEM_SSS, mix(0.50, 1.0, smoothstep(0.0, 0.35, y)));
 }
 #endif
 #if defined BUILT
-// Pointed dripstone: the width of every row of the sprite turns into the radius of a round stone
-void dripSurface() {
-    vec3 wp = scenePos + fract(cameraPosition) + mod(floor(cameraPosition), WRAP), r = oreHost.rgb; float y = 1.0 - uv.y, R = r.x + y * (4.0 * r.y - 3.0 * r.x - r.z) + y * y * 2.0 * (r.x + r.z - 2.0 * r.y);      // curve through the three radii
-    float x = uv.x / max(R, 1e-3); if (R < 0.004 || abs(x) > 1.0) discard;
-    vec3 f = normalize(nrm), s = vec3(f.z, 0.0, -f.x); s *= sign(dot(dFdx(scenePos) * sign(dFdx(uv.x)), s) + 1e-9);
-    vec3 rd = f * sqrt(max(1.0 - x * x, 0.0)) + s * x; float ph = atan(rd.x, rd.z) / TAU;
-    gPx = length(scenePos) * 1.4 / viewHeight; float fold = nz(vec2(ph * 2.0, wp.y * 0.0546875), 1.0).r, ring = nz(vec2(ph * 1.0 + 0.3, wp.y * 1.3984375), 1.4).r, fine = nz(vec2(ph * 3.0, wp.y * 0.8984375), 1.0).a;
-    vec3 alb = toLinear(tint.rgb) * (0.52 + 0.62 * smoothstep(0.25, 0.75, fold)) * (0.80 + 0.36 * ring) * (0.86 + 0.28 * fine) * mix(vec3(1.0), vec3(1.14, 1.0, 0.84), ring);
-    bool icy = bid == ID_ICICLE; if (icy) alb = mix(vec3(0.34, 0.52, 0.70), vec3(0.80, 0.90, 0.97), sat(0.55 * ring + 0.35 * fold + 0.45 * x * x)) * (0.90 + 0.20 * fine);         // clear in the middle, white at the edge and in the ribs
-    float hgt = icy ? fold * 0.012 + ring * 0.020 : fold * 0.050 + ring * 0.016 + fine * 0.005; vec3 sx = dFdx(scenePos), sy = dFdy(scenePos), r1 = cross(sy, rd), r2 = cross(rd, sx); float det = dot(sx, r1), lim = gPx * 0.8;
-    vec3 bn = normalize(abs(det) * rd - sign(det) * (clamp(dFdx(hgt), -lim, lim) * r1 + clamp(dFdy(hgt), -lim, lim) * r2) * SURFACE_BUMP); vec3 N = dot(bn, rd) > 0.2 ? bn : rd, V = normalize(eyeOffset() - scenePos); float nv = dot(N, V); if (nv < 0.05) N = normalize(N + V * (0.05 - nv));
-    if (icy) writeSurface(alb, N, f, 0.92, 0.020, 0.0, 0.70, 1.0);
-    else writeSurface(alb, N, f, 0.40 + 0.22 * fold, 0.035, 0.0, 0.0, mix(0.65, 1.0, smoothstep(0.2, 0.6, fold)));
+// Pointed dripstone, icicles, spikes of sulfur. tint: place, seen from the middle of the lower side of the block, oreHost: three radii, kind
+#define SPIRE_NOISE(p, s) nz(p, s)
+#include "/lib/spire.glsl"
+void spireSurface() {
+    vec4 own = unpackUnorm4x8(g4.x); vec3 r = oreHost.rgb, p = tint.rgb, up = vec3(0.0, 1.0, 0.0), V = normalize(eyeOffset() - scenePos); int kind = int(oreHost.w + 0.5); float s = own.a, y = sat(p.y), wy = scenePos.y + fract(cameraPosition.y) + mod(floor(cameraPosition.y), WRAP);
+    gPx = length(scenePos) * 1.4 / viewHeight; float ph = atan(p.z, p.x) / TAU, core = spireCore(r, y), slope = spireSlope(r, y), thin = 1.0 - smoothstep(0.03, 0.17, core); vec3 er = vec3(cos(ph * TAU), 0.0, sin(ph * TAU)), et = vec3(-er.z, 0.0, er.x), gN = normalize(er - up * slope), N;
+    vec3 hue = toLinear(own.rgb); hue /= max(luma(hue), 0.02);           // the pieces of one spike differ in brightness, not in tone
+    if (kind == SPIRE_SULFUR) {
+        vec2 d, f = spireFacet(ph, wy, s, d); vec3 h = hash33(vec3(f, s * 53.0)) - 0.5; float a = (f.x + 0.5) / SPIRE_SIDES - s, near1 = 1.0 - smoothstep(0.01, 0.05, gPx), edge = max(smoothstep(0.07, 0.0, d.x), smoothstep(0.10, 0.0, d.y)) * near1;
+        N = normalize(vec3(cos(a * TAU), 0.0, sin(a * TAU)) + et * h.x * 0.55 + up * (h.y * 0.75 - slope)); float veil = nz(vec2(ph * 2.0 + h.z, wy * 0.3984375), 1.0).r, fine = nz(vec2(ph * 3.0 + h.x, wy * 0.8984375), 1.8).a, L = abs(dot(N, lightDirW));
+        vec3 clear1 = hue * vec3(1.12, 1.0, 0.42) * 0.50, dull = hue * vec3(1.02, 1.0, 0.75) * 0.36, alb = mix(dull, clear1, smoothstep(0.30, 0.65, veil + 0.25 * thin)) * (0.66 + 0.42 * L + 0.30 * h.z) * (0.88 + 0.24 * fine); alb = mix(alb, hue * 0.72, edge * 0.45) * mix(0.62, 1.0, smoothstep(0.0, 0.30, d.y));
+        float nv = dot(N, V); if (nv < 0.32) N = normalize(N + V * (0.32 - nv)); writeSurface(alb, N, gN, 0.60 + 0.16 * veil, 0.045, 0.0, 0.45, mix(0.6, 1.0, smoothstep(0.0, 0.25, d.y))); return;
+    }
+    float R = max(spireRadius(kind, r, ph, y, wy, s), 0.004), e = max(0.006, gPx * 0.7 / (TAU * R)), e2 = max(0.010, gPx * 0.7); e = min(e, 0.06);
+    float dp = (spireRadius(kind, r, ph + e, y, wy, s) - spireRadius(kind, r, ph - e, y, wy, s)) / (2.0 * e * TAU * R), dy = (spireRadius(kind, r, ph, y, wy + e2, s) - spireRadius(kind, r, ph, y, wy - e2, s)) / (2.0 * e2);
+    N = normalize(er - et * clamp(dp, -1.6, 1.6) - up * (slope + clamp(dy, -1.2, 1.2))); float deep = smoothstep(-0.10, 0.10, R / max(core, 0.01) - 0.86), nv = dot(N, V);
+    vec4 a = nz(vec2(ph * 2.0 + s * 7.0, wy * 0.1015625), 1.0), b = nz(vec2(ph * 2.0 + s, wy * 1.1953125), 1.5), c = nz(vec2(ph + s * 2.0, wy * 1.8984375), 1.6);
+    if (kind == SPIRE_ICE) {
+        // clear at the skin, a white heart of bubbles, brighter where the ripples stand out
+        float in1 = sqrt(max(1.0 - nv * nv, 0.0)), heart = smoothstep(0.75, 0.10, in1 + (a.r - 0.5) * 0.9) * (1.0 - thin); vec3 alb = mix(vec3(0.40, 0.60, 0.78), vec3(0.54, 0.73, 0.88), smoothstep(0.30, 0.70, a.a)) * (0.92 + 0.16 * b.r); alb = mix(alb, vec3(0.84, 0.92, 0.97), max(heart * 0.50, in1 * in1 * 0.55)) * (0.90 + 0.14 * deep);
+        if (nv < 0.05) N = normalize(N + V * (0.05 - nv)); writeSurface(alb, N, gN, 0.94, 0.020, 0.0, 0.70, mix(0.8, 1.0, deep)); return;
+    }
+    // stone that water laid down: tan and cream, streaked where it ran, dark in the folds, wet and pale at the point
+    float run = smoothstep(0.32, 0.68, a.r), rust = smoothstep(0.50, 0.75, a.a), band = smoothstep(0.30, 0.70, c.r); vec3 alb = hue * mix(0.165, 0.245, run) * (0.90 + 0.18 * band) * (0.90 + 0.20 * b.a);
+    alb = mix(alb, alb * vec3(1.16, 0.95, 0.76), rust * 0.6); alb = mix(alb, mix(hue, vec3(1.0), 0.45) * 0.36, max(thin * 0.50, run * band * 0.22)); alb *= mix(0.62, 1.0, deep);
+    if (nv < 0.05) N = normalize(N + V * (0.05 - nv)); writeSurface(alb, N, gN, 0.34 + 0.20 * run + 0.26 * thin, 0.035, 0.0, 0.0, mix(0.55, 1.0, deep));
 }
 #endif
 #endif
@@ -538,24 +549,35 @@ void lavaSurface() {
 #endif
 
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
-#if defined BUILT
-// Campfire: tongues of flame on a card that faces the camera. They lick upwards, tear off and cool from white over orange to red
+#ifdef CAMP
+#ifdef BUILT
+// Campfire: seven tongues of flame that rise between the logs, bend, tear off and cool from yellow over orange to red. The card is a window in
+// front of them, the view goes through in steps: from every side they are where they were. tint: place, y up from the middle of the hearth
+const float TALL = 1.38;           // how much higher the fire burns than the shape below was drawn
 void flameSurface() {
-    float t = frameTimeCounter, sd = oreHost.g * 9.0; vec2 p = uv;
-    float n0 = textureLod(noisetex, vec2(p.x * 0.09 + sd, p.y * 0.10 - t * 0.17), 0.0).r - 0.5, n1 = textureLod(noisetex, vec2(p.x * 0.21 - sd, p.y * 0.19 - t * 0.41), 0.0).a - 0.5, x = p.x + (n0 * 0.40 + n1 * 0.55) * p.y * 1.5, d = -1.0;
-    for (int i = 0; i < 4; i++) {
-        float k = float(i), h = 0.60 + 0.55 * textureLod(noisetex, vec2(t * 0.065 + k * 0.31, sd + k * 0.17), 0.0).r - 0.10 * abs(k - 1.5), y = p.y / h, o = (k - 1.5) * 0.36 * (1.0 - 0.40 * p.y) + (textureLod(noisetex, vec2(t * 0.11 + k * 0.23, sd + k * 0.41), 0.0).a - 0.5) * 0.45 * p.y;
-        d = max(d, 1.0 - length(vec2((x - o) / (0.30 * (1.0 - 0.80 * sat(y))), max(y - 0.22, 0.0) * 1.28)));
+    vec3 rd = normalize(scenePos - eyeOffset()) * crystalFrame(vec3(0.0, 1.0, 0.0)), p = tint.rgb; float t = frameTimeCounter, sd = oreHost.g * 9.0, a = max(dot(rd.xz, rd.xz), 1e-5), b = dot(p.xz, rd.xz), h = b * b - a * (dot(p.xz, p.xz) - 0.1764);
+    if (h <= 0.0) discard; h = sqrt(h); vec2 y = (vec2(0.02, 1.38 * TALL) - p.y) / rd.y; float t0 = max(max((-b - h) / a, min(y.x, y.y)), 0.05 - length(scenePos)), t1 = min((-b + h) / a, max(y.x, y.y)); if (t1 <= t0) discard;
+    vec4 T[7]; for (int i = 0; i < 7; i++) {          // where it stands, how high it reaches now, how wide it is
+        float k = float(i), an = k * TAU / 6.0 + sd, up = textureLod(noisetex, vec2(t * 0.060 + k * 0.31, sd + k * 0.17), 0.0).r, o = (i & 1) == 0 ? 0.10 : 0.19; T[i] = i == 0 ? vec4(0.0, 0.0, 0.70 + 0.90 * min(up, 0.65), 0.125) : vec4(cos(an) * o, sin(an) * o, ((i & 1) == 0 ? 0.42 : 0.22) + 0.85 * up, 0.088);
     }
-    d += n1 * 0.75 * smoothstep(0.10, 0.55, p.y); float a = smoothstep(0.0, 0.42, d) * smoothstep(0.0, 0.05, p.y) * (1.0 - 0.35 * p.y), heat = sat(d * 1.15 + 0.10 - 0.25 * p.y), ember = 0.0;
-    for (int i = 0; i < 5; i++) {           // sparks that rise and fade
-        float k = float(i), f = fract(t * (0.23 + 0.05 * k) + k * 0.37 + sd); vec2 e = vec2(sin(k * 5.1 + floor(t * (0.23 + 0.05 * k) + k * 0.37 + sd) * 2.3) * 0.45 + sin(f * 9.0 + k) * 0.10, 0.08 + f * 0.92) - p; e.y *= 1.15;
-        ember = max(ember, smoothstep(0.022, 0.010, length(e)) * (1.0 - f));
+    const int N = 22; float ds = (t1 - t0) / float(N), clear = 1.0, x = t0 + ds * (0.25 + 0.5 * ditherT(gl_FragCoord.xy + 31.0)); vec3 sum = vec3(0.0); bool soul = oreHost.w > 0.5;
+    for (int s = 0; s < N; s++, x += ds) {
+        vec3 q = p + rd * x; vec2 n = textureLod(noisetex, vec2(q.x + q.z * 0.45, q.y * 0.55 - t * 0.55) * 0.42 + sd, 0.0).rg + textureLod(noisetex, vec2(q.z - q.x * 0.45, q.y * 0.50 - t * 1.00) * 0.72 - sd, 0.0).ga * 0.7 - 0.85; q.y /= TALL; q.xz += n * 0.34 * smoothstep(0.05, 0.80, q.y);
+        float d = 0.0; for (int i = 0; i < 7; i++) { float u = q.y / T[i].z; if (u < 1.0) d = max(d, 1.0 - length(q.xz - T[i].xy * (1.0 - 0.70 * u)) / (T[i].w * pow(1.0 - u, 0.65) * (0.80 + 1.5 * u * (1.0 - u)))); }
+        d -= max(n.x - n.y * 0.5, 0.0) * 1.6 * smoothstep(0.20, 0.9, q.y) + 0.10 * q.y; if (d <= 0.0) continue;
+        float heat = sat(d * 1.05 + 0.30 - 0.42 * q.y), pass = exp(-smoothstep(0.0, 0.50, d) * ds * mix(15.0, 42.0, heat) * smoothstep(0.0, 0.16, q.y));
+        vec3 c = soul ? mix(mix(vec3(0.01, 0.16, 0.42), vec3(0.04, 0.50, 0.80), smoothstep(0.05, 0.45, heat)), vec3(0.30, 0.92, 1.0), smoothstep(0.50, 1.0, heat)) : mix(mix(vec3(0.72, 0.040, 0.002), vec3(1.0, 0.17, 0.006), smoothstep(0.05, 0.45, heat)), vec3(1.0, 0.50, 0.085), smoothstep(0.45, 0.95, heat));
+        sum += c * mix(0.9, 5.2, heat * heat) * clear * (1.0 - pass); clear *= pass; if (clear < 0.02) break;
     }
-    if (max(a, ember * 3.0) <= ditherT(gl_FragCoord.xy)) discard;
-    vec3 c = oreHost.r > 0.5 ? mix(mix(vec3(0.01, 0.16, 0.42), vec3(0.05, 0.62, 0.85), smoothstep(0.05, 0.40, heat)), vec3(0.62, 0.98, 1.0), smoothstep(0.42, 0.90, heat)) : mix(mix(vec3(0.72, 0.045, 0.002), vec3(1.0, 0.20, 0.008), smoothstep(0.05, 0.45, heat)), vec3(1.0, 0.50, 0.080), smoothstep(0.50, 0.98, heat));
-    outEmit = vec4(c * mix(1.3, 5.2, heat * heat) + c * ember * 9.0, 1.0); writeSurface(vec3(0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 0.0, 1.0);
+    float alpha = 1.0 - clear, ember = 0.0, px = length(scenePos) * 1.4 / viewHeight;
+    for (int i = 0; i < 6; i++) {           // sparks that rise and fade
+        float k = float(i), v = t * (0.21 + 0.04 * k) + k * 0.37 + sd, f = fract(v), an = k * 2.4 + floor(v) * 2.3 + f * 3.0; vec3 e = vec3(cos(an) * (0.06 + 0.20 * f), 0.15 + f * 1.20 * TALL, sin(an) * (0.06 + 0.20 * f)) - p; float r = 0.0045 + px * 0.6;
+        ember = max(ember, smoothstep(r * 1.5, r * 0.6, length(e - rd * dot(e, rd))) * (1.0 - f) * min(0.0045 / px * 2.0, 1.0));
+    }
+    vec3 c = sum / max(alpha, 1e-3); if (max(alpha, ember) <= ditherT(gl_FragCoord.xy)) discard;
+    outEmit = vec4(mix(c, (soul ? vec3(0.10, 0.75, 1.0) : vec3(1.0, 0.24, 0.02)) * 9.0, ember), 1.0); writeSurface(vec3(0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 0.0, 1.0);
 }
+#endif
 // Round log, cut off at both ends, traced inside a half tube that just covers it: that way logs that cross hide each other as they should. oreHost: radius * 4, half length, seed
 void billetSurface() {
     vec3 ax = tangent.xyz, s = normalize(cross(ax, nrm)), eye = eyeOffset(), rd = normalize(scenePos - eye); float R = oreHost.r * 0.25, H = oreHost.g; s *= sign(dot(dFdx(scenePos) * sign(dFdx(uv.x)), s) + 1e-9);
@@ -563,10 +585,10 @@ void billetSurface() {
     vec3 m = eye - (scenePos - (s * uv.x + normalize(nrm) * out1) * R * 1.10 - ax * (uv.y * 2.0 - 1.0) * (H + R)); float da = dot(rd, ax), ma = dot(m, ax), a = 1.0 - da * da, b = dot(m, rd) - ma * da, h = b * b - a * (dot(m, m) - ma * ma - R * R); if (h <= 0.0) discard;
     h = sqrt(h); float t = (-b - h) / max(a, 1e-5), y = ma + t * da; bool cut = abs(y) > H; float sg = y < 0.0 ? -1.0 : 1.0; if (cut) { t = (sg * H - ma) / da; if (abs(b + a * t) >= h) discard; y = sg * H; }
     vec3 q = m + rd * t - ax * y, N = cut ? ax * sg : q / R, r1 = normalize(cross(ax, abs(ax.y) > 0.8 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))), r2 = cross(ax, r1); float an = atan(dot(q, r2), dot(q, r1)) / TAU, rad = length(q) / R, yn = y / H, alb1, rough = 0.12;
-    vec4 F = textureLod(noisetex, vec2(an + oreHost.b, y * 0.35 + oreHost.b), 0.0), M = textureLod(noisetex, vec2(an * 3.0, y * 0.75 + oreHost.b * 3.0), 0.0); float fur = smoothstep(0.02, 0.24, abs(M.r - 0.5 + (F.r - 0.5) * 0.3)), burnt = smoothstep(-0.35, 0.75, yn + (F.a - 0.5) * 0.9), crack = smoothstep(0.085, 0.0, abs(M.a - 0.5 + (F.g - 0.5) * 0.25)), breath = 0.45 + 0.8 * textureLod(noisetex, vec2(an, y) * 0.4 + frameTimeCounter * 0.011, 0.0).r;
+    vec2 on = cut ? vec2(dot(q, r1), dot(q, r2)) * 1.7 : vec2(an, y * 0.35); vec4 F = textureLod(noisetex, on + oreHost.b, 0.0), M = textureLod(noisetex, (cut ? on * 2.3 : vec2(an * 3.0, y * 0.75)) + oreHost.b * 3.0, 0.0); float fur = smoothstep(0.02, 0.24, abs(M.r - 0.5 + (F.r - 0.5) * 0.3)), cold = float(oreHost.w > 1.5), burnt = smoothstep(-0.35 - 0.45 * cold, 0.75 - 0.55 * cold, yn + (F.a - 0.5) * 0.9), crack = smoothstep(0.085, 0.0, abs(M.a - 0.5 + (F.g - 0.5) * 0.25)), breath = 0.45 + 0.8 * textureLod(noisetex, vec2(an, y) * 0.4 + frameTimeCounter * 0.011, 0.0).r;
     vec3 alb; if (cut) { float ring = 0.5 + 0.5 * sin((rad + (F.r - 0.5) * 0.25) * 34.0); alb = mix(vec3(0.46, 0.26, 0.115), vec3(0.30, 0.15, 0.060), ring * 0.6) * mix(1.0, 0.35, smoothstep(0.86, 0.95, rad)); } else { alb = mix(vec3(0.055, 0.030, 0.017), vec3(0.245, 0.130, 0.062), fur) * (0.7 + 0.6 * F.g); N = normalize(N + (r2 * cos(an * TAU) - r1 * sin(an * TAU)) * (F.r - 0.5) * 1.1 + ax * (M.r - 0.5) * 0.35); }
-    alb = mix(alb, vec3(0.018, 0.015, 0.013) * (0.6 + 0.9 * fur), burnt * 0.94); alb = mix(alb, vec3(0.34, 0.33, 0.32), smoothstep(0.62, 0.85, M.g) * burnt * 0.35);
-    outEmit = vec4((bid == ID_BILLET ? vec3(1.0, 0.15, 0.010) : vec3(0.05, 0.50, 0.80)) * crack * burnt * burnt * breath * 6.5, 1.0); float nv = dot(N, -rd); if (nv < 0.05) N = normalize(N - rd * (0.05 - nv));
+    alb = mix(alb, vec3(0.018, 0.015, 0.013) * (0.6 + 0.9 * fur), burnt * 0.94); alb = mix(alb, vec3(0.40, 0.39, 0.38), smoothstep(0.62 - 0.12 * cold, 0.85, M.g) * burnt * mix(0.35, 0.75, cold * smoothstep(-0.3, 0.6, N.y)));          // charred, ash on top
+    outEmit = vec4((oreHost.w < 0.5 ? vec3(1.0, 0.15, 0.010) : oreHost.w < 1.5 ? vec3(0.05, 0.50, 0.80) : vec3(0.0)) * crack * burnt * burnt * breath * 6.5, 1.0); float nv = dot(N, -rd); if (nv < 0.05) N = normalize(N - rd * (0.05 - nv));
     writeSurface(alb, N, normalize(nrm), cut ? 0.22 : 0.12, 0.03, 0.0, 0.0, mix(0.55, 1.0, fur));
 }
 // Ring of stones (oreHost.r 1) and the bed of ash below the fire (0)
@@ -574,7 +596,7 @@ void hearthSurface() {
     float r = length(uv); vec4 F = textureLod(noisetex, uv * 0.11 + oreHost.b * 3.1, 0.0), M = textureLod(noisetex, uv * 0.31 + oreHost.g * 2.3, 0.0);
     if (oreHost.r > 0.5) {
         // the card only makes room: the stone itself, a ball with a few sides knocked off, lies still and is looked up along the line of sight
-        float R = 0.085 + 0.045 * oreHost.b, sd = oreHost.b * 91.0, a = sd * 2.7; vec3 T = tangent.xyz, c = scenePos - normalize(nrm) * R * 0.5 - (T * uv.x + cross(normalize(nrm), T) * uv.y) * R * 1.75, eye = eyeOffset(), rd = normalize(scenePos - eye);
+        float R = 0.072 + 0.030 * oreHost.b, sd = oreHost.b * 91.0, a = sd * 2.7; vec3 T = tangent.xyz, c = scenePos - normalize(nrm) * R * 0.5 - (T * uv.x + cross(normalize(nrm), T) * uv.y) * R * 1.75, eye = eyeOffset(), rd = normalize(scenePos - eye);
         mat3 X = mat3(cos(a), 0.0, sin(a), 0.0, 1.0, 0.0, -sin(a), 0.0, cos(a)); vec3 size = R * vec3(1.32, 0.82 + 0.25 * fract(sd * 1.7), 0.98), m = (eye - c) * X / size, d = rd * X / size;
         float dd = dot(d, d), b = dot(m, d) / dd, h = b * b - (dot(m, m) - 1.0) / dd; if (h <= 0.0) discard;
         float t0 = -b - sqrt(h), t1 = -b + sqrt(h); vec3 n = m + d * t0;
@@ -583,13 +605,13 @@ void hearthSurface() {
             if (dn < 0.0) { if (e > t0) { t0 = e; n = k; } } else t1 = min(t1, e);
         }
         vec3 o = m + d * t0, w = eye + rd * t0; if (t0 >= t1 || w.y < c.y - R * 0.42) discard;          // the rest of it is in the ground
-        F = textureLod(noisetex, vec2(o.x + o.z * 0.7, o.y - o.z * 0.5) * 0.09 + sd, 0.0); M = textureLod(noisetex, vec2(o.x - o.z * 0.6, o.y + o.z * 0.8) * 0.33 + sd, 0.0);
+        vec3 na = abs(n); vec2 on = na.x > max(na.y, na.z) ? o.yz : na.y > na.z ? o.zx : o.xy; F = textureLod(noisetex, on * 0.09 + sd, 0.0); M = textureLod(noisetex, on * 0.26 + sd * 1.3, 0.0);
         vec3 N = normalize(X * (normalize(mix(n, o, 0.30) + (M.rga - 0.5) * 0.75) / size)); float soot = smoothstep(0.35, 0.85, F.a);
         writeSurface(vec3(0.185, 0.178, 0.168) * (0.55 + 0.75 * M.r) * (0.65 + 0.7 * fract(sd * 0.7)) * mix(1.0, 0.40, soot), N, N, 0.18, 0.035, 0.0, 0.0, mix(0.35, 1.0, smoothstep(-0.42, 0.35, (w.y - c.y) / R)));
     } else {
-        if (smoothstep(1.0, 0.45, r + (F.r - 0.5) * 0.7) <= ditherT(gl_FragCoord.xy)) discard;
+        if (smoothstep(0.94, 0.78, r + (F.r - 0.5) * 0.7) <= ditherT(gl_FragCoord.xy)) discard;
         float coal = smoothstep(0.10, 0.0, abs(M.r - 0.5)) * smoothstep(0.75, 0.15, r), breath = 0.4 + 0.9 * textureLod(noisetex, uv * 0.2 + frameTimeCounter * 0.013, 0.0).r;
-        outEmit = vec4((oreHost.g > 0.5 ? vec3(0.05, 0.50, 0.80) : vec3(1.0, 0.16, 0.010)) * coal * breath * 4.0, 1.0); writeSurface(mix(vec3(0.030, 0.027, 0.025), vec3(0.25, 0.24, 0.235), smoothstep(0.45, 0.80, M.g) * 0.8), vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), 0.08, 0.03, 0.0, 0.0, 0.8);
+        outEmit = vec4((oreHost.w < 0.5 ? vec3(1.0, 0.16, 0.010) : oreHost.w < 1.5 ? vec3(0.05, 0.50, 0.80) : vec3(0.0)) * coal * breath * 4.0, 1.0); writeSurface(mix(vec3(0.030, 0.027, 0.025), vec3(0.25, 0.24, 0.235), smoothstep(0.45, 0.80, M.g) * 0.8), vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), 0.08, 0.03, 0.0, 0.0, 0.8);
     }
 }
 #endif
@@ -601,12 +623,15 @@ void main() {
     unpackTerrain();
 #ifdef REALISTIC_MATERIALS
 #ifdef SPIKES
-    if (bid == ID_SPIKE) { spikeSurface(); DISSOLVE return; }
+    if (bid == ID_SPIKE) { crystalSurface(); DISSOLVE return; }
 #endif
 #ifdef BUILT
-    if (bid == ID_DRIPCONE || bid == ID_ICICLE) { dripSurface(); DISSOLVE return; }
+    if (bid == ID_SPIKE || bid == ID_CLUSTER || bid == ID_FROST) { crystalSurface(); DISSOLVE return; }
+    if (bid == ID_DRIPCONE || bid == ID_ICICLE) { spireSurface(); DISSOLVE return; }
     if (bid == ID_FLAME) { flameSurface(); DISSOLVE return; }
-    if (bid == ID_BILLET || bid == ID_BILLET + 1) { billetSurface(); DISSOLVE return; }
+#endif
+#ifdef CAMP
+    if (bid == ID_BILLET) { billetSurface(); DISSOLVE return; }
     if (bid == ID_HEARTH) { hearthSurface(); DISSOLVE return; }
 #endif
 #endif
@@ -634,15 +659,6 @@ void main() {
     c = textureGrad(gtexture, tuv, gx, gy);
 #else
     c = textureGrad(gtexture, tuv, dFdx(uv) * RENDER_SCALE, dFdy(uv) * RENDER_SCALE);
-#endif
-#if defined GB_TERRAIN && defined REALISTIC_MATERIALS
-    Prism prism = Prism(false, vec2(0.0), 0.0, 1.0, 0.0);
-    bool frost = bid == ID_FROST; if (bid == ID_CLUSTER || frost) {        // the coverage of the sprite tells buds from grown clusters
-        vec2 l = (uv - sprite.xy) / sprite.zw * 0.5; vec3 cell = floor(scenePos + fract(cameraPosition) + mod(floor(cameraPosition), WRAP) + 0.001); cell = mod(cell, WRAP);
-        prism = prisms(vec2(l.x + 0.5, 0.5 - l.y), clamp(sqrt(textureLod(gtexture, sprite.xy, spriteLod(sprite.zw)).a / 0.26), 0.35, 1.0), hash12(cell.xz + cell.y * 3.1) * 50.0 + (nrm.x * nrm.z > 0.0 ? 11.0 : 0.0));
-        if (!prism.hit) discard;
-        c = frost ? vec4(0.66, 0.80, 0.95, 1.0) : vec4(0.62, 0.45, 0.85, 1.0);
-    }
 #endif
 #ifdef GB_PARTICLE
     // vanilla draws water in flat blue
@@ -971,22 +987,6 @@ void main() {
 #ifdef BLADES
         if (id == ID_GRASS && top && isTinted(tn)) alb *= mix(vec3(0.46, 0.36, 0.30), vec3(1.0), max(white, 0.0) + (1.0 - white) * smoothstep(0.30, 0.95, length(scenePos) / GRASS_DISTANCE));       // shaded by the blades
 #endif
-    }
-#endif
-#if defined GB_TERRAIN && defined REALISTIC_MATERIALS && defined MATERIALS
-    if (bid == ID_CLUSTER || frost) {
-        vec3 e = eyeOffset() - scenePos; float dist = length(e), near1 = 1.0 - smoothstep(12.0, 40.0, dist); e /= dist;
-        vec3 mT = normalize(tangent.xyz), up = cross(mT, gN); up *= sign(dot(up, vec3(0.013, 1.0, 0.017)) + 1e-4);
-        N = normalize(gN * (dot(gN, e) < 0.0 ? -1.0 : 1.0) + mT * prism.n.x + up * prism.n.y);
-        vec2 l = (uv - sprite.xy) / sprite.zw * 0.5;
-        float veil = textureLod(noisetex, vec2(l.x * 1.9 + prism.seed, l.y * 0.55 + prism.seed * 0.37), 0.0).r, wisp = textureLod(noisetex, l * vec2(3.1, 1.7) + prism.seed, 0.0).a;
-        float violet = smoothstep(0.10, 0.95, prism.y + (veil - 0.5) * 0.55), L1 = abs(dot(N, lightDirW));
-        alb = frost ? mix(vec3(0.80, 0.87, 0.92), vec3(0.30, 0.54, 0.80), violet) : mix(vec3(0.74, 0.71, 0.84), vec3(0.20, 0.075, 0.43), violet);          // milky root, violet or blue point
-        alb = mix(alb, vec3(0.82, 0.80, 0.90), smoothstep(0.60, 0.80, wisp) * 0.45 * (1.0 - 0.6 * violet) * near1);      // healed fractures
-        alb *= 0.62 + 0.55 * L1;
-        alb += (frost ? vec3(0.40, 0.46, 0.50) : vec3(0.42, 0.38, 0.52)) * smoothstep(1.0, 0.0, prism.edge) * 0.55 * near1;
-        smoothness = 0.94;
-        f0 = frost ? 0.030 : (GEM_F0 + 3.0) / 255.0; sss = frost ? 0.70 : GEM_SSS; emission *= 0.05; seamless = true;
     }
 #endif
 #if defined GB_TERRAIN && defined CROWNS
