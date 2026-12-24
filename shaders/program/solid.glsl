@@ -78,6 +78,13 @@ vec4 oreSprite() {
     }
     return vec4(sum / max(na, 1.0), 0.0);
 }
+// 1: lava drawn in one even tone, so that what is darker is a sign: the arrows of packs for redstone, which show where it runs to
+float lavaSigns() {
+    vec2 as = vec2(textureSize(gtexture, 0)); ivec2 lo = ivec2(floor((sprite.xy - sprite.zw) * as + 0.5)), n = ivec2(floor(sprite.zw * as * 2.0 + 0.5)); float y[64], hi = 0.0, even = 0.0;
+    for (int i = 0; i < 64; i++) { y[i] = ORE_TEXEL(i % 8 * 2, i / 8 * 2).g; hi = max(hi, y[i]); }
+    for (int i = 0; i < 64; i++) even += step(hi * 0.8, y[i]);          // close to the brightest: at most 41 % of the game's own lava, in any frame, but 77 % and more of such packs
+    return even > 64.0 * 0.6 ? 1.0 : 0.0;
+}
 #endif
 #if defined GB_ENTITY && defined INTERACTION && defined COLORED_LIGHT
 #define STIR
@@ -111,7 +118,7 @@ void main() {
     sprite = vec4(mc_midTexCoord.xy, abs(gl_MultiTexCoord0.xy - mc_midTexCoord.xy));
     oreHost = vec4(0.0);
 #ifdef REALISTIC_MATERIALS
-    oreHost = bid >= ID_ORE && bid <= 139 && bid != 138 ? oreSprite() : vec4(0.0);
+    oreHost = bid >= ID_ORE && bid <= 139 && bid != 138 ? oreSprite() : vec4(bid == 105 ? lavaSigns() : 0.0, 0.0, 0.0, 0.0);
     // thin strips on blocks that are otherwise plain cubes: edges drawn by a resource pack
     if (bid == 138 || bid == ID_AMETHYST || bid == ID_SAND || bid == ID_GRAVEL || bid == ID_SNOW) {
         vec2 n = sprite.zw * vec2(textureSize(gtexture, 0)) * 2.0;
@@ -501,6 +508,35 @@ void dripSurface() {
 #endif
 #endif
 
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS && !defined CUTOUT_PASS
+#define LAVA
+// Molten rock: broad hot and dull patches, drawn out into streaks by the current. It creeps on level ground, runs down slopes and falls along
+// walls. Two pictures of the current take turns, so it never gets stretched out of shape. y of p: the way it runs
+float lavaHeat(vec2 p, float t, out float skin) {
+    vec2 a = nz(p * vec2(K(1.0 / 17.0), K(1.0 / 25.0)) + vec2(t * 0.0013, 0.0), 0.06).ra - 0.5, b = nz(p * vec2(K(1.0 / 6.0), K(1.0 / 9.0)) + a.yx * 0.4 - vec2(0.0, t * 0.0028), 0.17).ga - 0.5;
+    float broad = nz(p * vec2(K(1.0 / 10.0), K(1.0 / 15.0)) + a * 0.70 + b * 0.14, 0.12).r, streak = nz(p * vec2(K(1.0 / 3.4), K(1.0 / 8.0)) + a * 1.6 + b * 0.34, 0.40).r, thin = nz(p * vec2(K(1.0 / 1.3), K(1.0 / 3.6)) + a * 2.8 + b * 0.9, 1.1).a;
+    skin = streak * 0.55 + thin * 0.45; return broad * 0.54 + streak * 0.32 + thin * 0.14;
+}
+void lavaSurface() {
+    vec3 dx = dFdx(scenePos), dy = dFdy(scenePos), g = normalize(cross(dx, dy)), V = normalize(eyeOffset() - scenePos), w = scenePos + fract(cameraPosition) + mod(floor(cameraPosition), WRAP); if (dot(g, V) < 0.0) g = -g;
+    bool fall = abs(g.y) < 0.5; vec2 q = fall ? vec2(w.x + w.z, w.y) : w.xz, run = fall ? vec2(0.0, -1.0) : g.y > 0.0 ? g.xz * min(3.0, 0.5 / max(length(g.xz), 1e-4)) : vec2(0.0); gPx = footprint(q);
+    float t = frameTimeCounter, f = t * 0.11, s0, s1, s2; vec2 k = fract(vec2(f, f + 0.5)); float h;
+    if (fall) { float h1 = lavaHeat(q - run * (k.x - 0.5) * 6.0 + floor(f) * 3.0, t, s1), h2 = lavaHeat(q - run * (k.y - 0.5) * 6.0 + floor(f + 0.5) * 3.0 + 17.0, t, s2), m = abs(k.x * 2.0 - 1.0); h = mix(h1, h2, m); s0 = mix(s1, s2, m); h = (h - 0.48) / sqrt(1.0 - 2.0 * m * (1.0 - m)) + 0.48; }          // two pictures at once would be flatter than one
+    else if (run == vec2(0.0)) h = lavaHeat(q, t * 4.0, s0);
+    else {          // Every triangle has a slope of its own. The same picture twice, a little ahead and a little behind: on average it is where it lies on level lava, so no line shows where two slopes meet
+        k = fract(vec2(0.0, 0.5) + t * 0.30 + nz(q * K(0.0625), 0.5).r * 3.0); float m = abs(k.x * 2.0 - 1.0); h = mix(lavaHeat(q - run * (k.x - 0.5), t * 4.0, s1), lavaHeat(q - run * (k.y - 0.5), t * 4.0, s2), m); s0 = mix(s1, s2, m);
+    }
+    if (oreHost.r > 0.5) {          // signs of the resource pack stay readable: cooler
+        vec2 as = vec2(textureSize(gtexture, 0)); float mean = max(textureLod(gtexture, sprite.xy, spriteLod(sprite.zw)).g, 0.05), y = textureLod(gtexture, uv, 0.0).g / mean; h = mix(h, h * 0.45, smoothstep(0.88, 0.60, y) * (1.0 - smoothstep(0.4, 1.2, length(fwidth(uv * as)))));
+    }
+    float heat = smoothstep(0.16, 0.80, h); vec3 c = mix(mix(vec3(0.20, 0.010, 0.001), vec3(1.10, 0.085, 0.004), smoothstep(0.0, 0.36, heat)), mix(vec3(2.1, 0.26, 0.012), vec3(2.7, 0.60, 0.035), smoothstep(0.62, 1.0, heat)), smoothstep(0.26, 0.74, heat)) * lavaGlow(lm.y);
+    float hgt = s0 * 0.05 * (1.0 - 0.6 * heat); vec3 r1 = cross(dy, g), r2 = cross(g, dx); float det = dot(dx, r1), lim = gPx * 0.7; vec3 N = normalize(abs(det) * g - sign(det) * (clamp(dFdx(hgt), -lim, lim) * r1 + clamp(dFdy(hgt), -lim, lim) * r2));
+    if (!fall && g.y > 0.0) N = normalize(vec3(N.xz - g.xz, 1.0).xzy);           // light sees no edges between the slopes either
+    float nv = dot(N, V); if (nv < 0.05) N = normalize(N + V * (0.05 - nv));
+    outEmit = vec4(c, 1.0); writeSurface(vec3(0.050, 0.030, 0.024) * (1.0 - 0.6 * heat), N, g, 0.55 - 0.25 * heat, 0.035, 0.0, 0.0, 1.0);
+}
+#endif
+
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
 #if defined BUILT
 // Campfire: tongues of flame on a card that faces the camera. They lick upwards, tear off and cool from white over orange to red
@@ -688,7 +724,11 @@ void main() {
     if (isLeaves(bid) && oreHost.r < 0.97) {          // crowns thin out, texel by texel
         vec3 bl = floor(mod(scenePos - nrm * 0.5 + fract(cameraPosition) + mod(floor(cameraPosition), WRAP), WRAP)); if (hash12(floor((uv - sprite.xy) / sprite.zw * 8.0 + 8.0) + bl.xz * 17.0 + bl.y * 5.3) > mix(0.20, 1.0, oreHost.r)) discard;
     }
-    if (c.a < cut && !solidGround) discard;
+    bool molten = false;
+#ifdef LAVA
+    if (bid == 105) { vec3 m = textureLod(gtexture, sprite.xy, spriteLod(sprite.zw)).rgb; molten = m.r > m.b * 1.6 + 0.12; }          // a cauldron holds some too, its iron is grey
+#endif
+    if (c.a < cut && !(solidGround || molten)) discard;
 #else
     if (c.a < cut) discard;
 #endif
@@ -702,6 +742,9 @@ void main() {
     c.rgb = mix(c.rgb, entityColor.rgb, entityColor.a);
 #endif
 
+#ifdef LAVA
+    if (molten) { lavaSurface(); DISSOLVE return; }
+#endif
     vec3 gN = normalize(nrm);
 #if defined GB_PARTICLE || defined GB_BASIC || defined GB_LINE
     gN = vec3(0.0, 1.0, 0.0);

@@ -69,7 +69,13 @@ void main() {
     if (id == 0) smoothness = 0.06 + 0.20 * luma(c);
     smoothness = min(smoothness, 0.40);                 // below the reflection threshold: LODs never trace
     vec3 alb = toLinear(c);
-    if (id == 105) { alb *= vec3(1.0, 0.62, 0.40); emission *= 0.6; }
+    if (id == 105) {
+#ifdef REALISTIC_MATERIALS
+        alb = LAVA_MEAN * 0.12; emission = lavaGlow(lm.y) / max(9.0 * 0.12 * EMISSION_STRENGTH, 1e-3);          // as bright as lavaSurface on average
+#else
+        alb *= vec3(1.0, 0.62, 0.40); emission *= 0.6;
+#endif
+    }
 
     vec3 enc = toSrgb(alb);
     float dth = (ign(gl_FragCoord.xy) - 0.5) / 255.0;

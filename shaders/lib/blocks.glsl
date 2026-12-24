@@ -205,6 +205,9 @@ bool isPart(int id) { return (id >= ID_STONE_PART && id <= ID_FRAMED_PART) || (i
 bool isLeaves(int id) { return id == ID_LEAVES || id == ID_NEEDLES || id == ID_BLOSSOM; }
 // light sources with a surface of their own, see craftedMaterial
 bool isGlowing(int id) { return id == 104 || id == 106 || (id >= 108 && id <= 111) || (id >= ID_GLOWSTONE && id <= ID_LANTERN); }
+// How bright lava looks: less where the eye is used to the dark, or all of it turns pale
+#define LAVA_MEAN vec3(1.55, 0.22, 0.011)
+float lavaGlow(float sky) { return mix(0.42, 1.0, sky * smoothstep(-0.05, 0.25, sunDirW.y)) * EMISSION_STRENGTH; }
 int materialOf(int id) {       // cut shapes use the material of their block
     if (id == ID_GRANITE_PART) return ID_GRANITE;
     if (id == ID_BLACKSTONE_PART) return ID_BLACKSTONE;
