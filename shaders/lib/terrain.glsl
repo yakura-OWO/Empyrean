@@ -41,7 +41,12 @@ bool isMineral(int id) { return id == ID_LAPIS || id == ID_MINERAL || id == 102 
 // seen at an angle; the long side alone would treat them as if they were far away.
 float footprint(vec2 q) { float a = length(dFdx(q)), b = length(dFdy(q)); return pow(max(min(a, b), 1e-5), 0.72) * pow(max(max(a, b), 1e-5), 0.28) * RENDER_SCALE; }
 // keeps every line of its sprite: smooth, without warping it
-bool isDrawn(int id) { return (id >= ID_GLAZED && id <= ID_HAY) || id == ID_MARBLE_CUT || isGlowing(id); }
+bool isDrawn(int id) {
+#ifdef WORN_METAL
+    if (id == ID_COPPER) return true;          // cut, chiselled: lines and pictures sunk into worn copper
+#endif
+    return (id >= ID_GLAZED && id <= ID_HAY) || id == ID_MARBLE_CUT || isGlowing(id);
+}
 #ifdef CUTOUT_PASS
 bool isCrafted(int id) { return false; }
 #else
@@ -57,6 +62,10 @@ vec4 nz(vec2 p, float s) {
     return textureLod(noiseLod, (fract(p) * n + o) / vec2(196.0, 134.0), 0.0);
 }
 float cellVis(float s) { return 1.0 - smoothstep(0.22, 0.70, gPx * s); }        // cells, s of them per block
+#ifdef WORN_METAL
+#define MZ(p, s) nz(p, s)
+#include "/lib/metal.glsl"
+#endif
 float spriteLod(vec2 halfSize) { vec2 n = halfSize * vec2(textureSize(gtexture, 0)) * 2.0; return log2(max(min(n.x, n.y), 1.0)); }     // one texel covers the sprite
 
 // Sprite without visible pixels: the colours of neighbouring texels meet in a band of the given width, wrapped at the border.
@@ -413,6 +422,11 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, boo
             float seam = spriteSeam(rect, f, 0.17 + px * n) * vis, crz = smoothstep(0.016, 0.0, abs(M.a - 0.5 + (F.r - 0.5) * 0.06)) * fine * smoothstep(0.40, 0.60, L);
             alb = tex * (0.90 + 0.12 * M.r + 0.08 * F.a) * mix(1.0, 0.42, seam) * (1.0 - 0.22 * crz);
             h = lv * 0.030 - seam * 0.012; smoothness = 0.88 - 0.40 * seam - 0.10 * crz;
+#ifdef WORN_METAL
+        } else if (id == ID_COPPER) {
+            float seam = spriteSeam(rect, f, 0.15 + px * n) * vis, b, s1 = 0.0; vec3 a; wornMetal(id, mean, q, px, !ends, a, b, s1);
+            alb = a * mix(0.52, 1.18, smoothstep(0.10, 0.72, lv)) * mix(1.0, 0.72, seam); h = lv * 0.034 - seam * 0.004 + b * 0.0016; smoothness = s1 - 0.22 * seam - 0.12 * smoothstep(0.45, 0.10, lv);
+#endif
         } else if (id == ID_MARBLE_CUT) {
             float seam = spriteSeam(rect, f, 0.14 + px * n) * vis, v;
             alb = marble(mix(mean, tex, 0.75), q, M, F, px, v) * mix(1.0, 0.80, seam); h = lv * 0.034 - seam * 0.005; smoothness = 0.86 - 0.08 * v - 0.28 * seam;
@@ -490,7 +504,7 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, boo
 // ---- Relief: the surface is sunk below the face of the block and looked up along the line of sight ----
 // Depth in blocks between the highest and the lowest point
 float reliefDepth(int id) {
-    if (isDrawn(id) || id == ID_WOOL) return RELIEF_DEPTH * (id == ID_SPONGE || id == ID_GLOWSTONE || id == ID_WART || id == 108 || id == 106 ? 0.050 : id == ID_WOOL ? 0.018 : id == ID_HAY ? 0.026 : id == ID_COMB || id == ID_GOURD || id == ID_LANTERN || id == ID_EMBOSS ? 0.040 : id == ID_GLAZED || id == ID_CARVED || id == ID_MARBLE_CUT || id == 104 ? 0.030 : 0.0);
+    if (isDrawn(id) || id == ID_WOOL) return RELIEF_DEPTH * (id == ID_SPONGE || id == ID_GLOWSTONE || id == ID_WART || id == 108 || id == 106 ? 0.050 : id == ID_WOOL ? 0.018 : id == ID_HAY ? 0.026 : id == ID_COMB || id == ID_GOURD || id == ID_LANTERN || id == ID_EMBOSS ? 0.040 : id == ID_GLAZED || id == ID_CARVED || id == ID_MARBLE_CUT || id == 104 || id == ID_COPPER ? 0.030 : 0.0);
     return RELIEF_DEPTH * (id == ID_COBBLE || id == ID_BASALT ? 0.085 : id == ID_LOG ? 0.070 : id == ID_STONE || id == ID_NETHER || id == ID_NYLIUM || id == ID_SLATE || id == ID_DRIP || id == ID_BEDROCK || id == ID_MOSS || isOre(id) ? 0.065 : id == ID_DIRT || id == ID_GRASS || id == ID_LITTER || id == ID_MASONRY || id == ID_SOULSAND || id == ID_SOULSOIL || id == ID_BLACKSTONE ? 0.050
          : id == ID_PORE ? 0.045 : id == ID_WOOD || id == ID_GRAVEL || id == ID_TUFF ? 0.035 : id == ID_SANDSTONE ? 0.030 : id == ID_MINERAL || id == 102 || id == 138 ? 0.050 : 0.0);
 }

@@ -54,6 +54,7 @@ const float shadowDistance = 128.0; // [64.0 96.0 128.0 160.0 192.0 256.0 320.0]
 #define VOXEL_REFLECTIONS
 #define FAST_REFLECTIONS
 #define CONNECTED_BLOCKS
+#define METAL_STYLE 1 // [0 1]
 #define REALISTIC_MATERIALS
 #define EDGE_BLEND
 #define ORE_GLOW

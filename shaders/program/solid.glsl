@@ -315,6 +315,9 @@ Leaf foliage(vec2 p, bool needles, float grow) {
 #define NZ(p, s) textureLod(noisetex, p, 0.0)
 #endif
 #ifdef MATERIALS
+#if defined WORN_METAL && !defined METAL_GLSL
+#include "/lib/metal.glsl"
+#endif
 // Continuous material under a toned down sprite. mean: average colour of the sprite, tex: this texel
 void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, float dist, mat2x3 tb, inout vec3 alb, inout vec3 N, inout float smoothness) {
     vec3 T = tb[0], B = tb[1];
@@ -347,6 +350,12 @@ void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, flo
         bool ame = id == ID_AMETHYST;         // amethyst grows in upright columns with cloudy, pale zones
         float milk = ame ? smoothstep(0.42, 0.78, n.r * 0.55 + NZ(vec2(q.x * 0.3515625, q.y * 0.1015625), 0.35).a * 0.45) : 0.0;
         crystalMaterial(ame ? mix(mean * vec3(0.80, 0.62, 1.0), vec3(0.80, 0.77, 0.90), milk * 0.75) : mean, wp, (ame ? vec3(1.75, 0.62, 1.75) : vec3(1.0)) * GEM_CUT, gN, V, r, L, near1, ame ? 0.26 : 0.20, alb, N, smoothness);
+#ifdef WORN_METAL
+    } else {
+        float b; wornMetal(id, mean, q, footprint(q), abs(gN.y) < 0.5, alb, b, smoothness); vec2 tn = (n.rg - 0.5) * 0.010 + vec2(0.0, b * 0.12); alb *= spriteGrain(tex, mean, 0.06);
+        N = normalize(gN + (T * tn.x + B * tn.y) * SURFACE_BUMP);
+    }
+#else
     } else {                    // brushed metal: long fine grooves that smear reflections across the grain
         vec3 g = spriteGrain(tex, mean, METAL_GRAIN);
         float vis = 1.0 - smoothstep(0.060, 0.300, footprint(q));
@@ -357,6 +366,7 @@ void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, flo
         smoothness = clamp(0.81 + f * 0.10, 0.68, 0.93);
         N = normalize(gN + (T * tn.x + B * tn.y) * SURFACE_BUMP);
     }
+#endif
 }
 #endif
 
@@ -744,7 +754,7 @@ void main() {
 #ifdef LAVA
     if (bid == 105) { vec3 m = textureLod(gtexture, sprite.xy, spriteLod(sprite.zw)).rgb; molten = m.r > m.b * 1.6 + 0.12; }          // a cauldron holds some too, its iron is grey
 #endif
-    if (c.a < cut && !(solidGround || molten)) discard;
+    if (c.a < cut && !(solidGround || molten || isSeamless(bid))) discard;
 #else
     if (c.a < cut) discard;
 #endif
@@ -828,6 +838,9 @@ void main() {
         vec3 mp = mT * l.x + mB * l.y;
 #endif
         seamlessMaterial(bid, toLinear(textureLod(gtexture, sprite.xy, 4.0).rgb), toLinear(c.rgb / max(tint.rgb, 0.05)), mp, gN, e / dist, dist, mat2x3(mT, mB), alb, N, smoothness);
+#ifdef WORN_METAL
+        if (isMetal(bid)) f0 = wornF0;
+#endif
     }
 #endif
 #ifdef GEAR
@@ -881,7 +894,7 @@ void main() {
         if (id == ID_SMOOTH) wr = vec2(0.0);
         if (crafted && ((isSlab(id) && id != ID_SMOOTH) || isMineral(id))) fq = mix(fq, sign(fq) * 1.5 - fq, step(0.75, abs(fq)));       // no bevelled frame
         fq = crafted || ore ? fq * 0.5 + 0.5 : q;
-        if (isDrawn(id)) { if (id != ID_GLAZED && id != ID_CARVED && id != ID_MARBLE_CUT && id != 104) fq += wr * (id == ID_GOURD || id == ID_LANTERN || id == ID_HAY || id == ID_BONE || id == ID_EMBOSS ? 1.0 : 4.0) / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)); wr = vec2(0.0); }
+        if (isDrawn(id)) { if (id != ID_GLAZED && id != ID_CARVED && id != ID_MARBLE_CUT && id != ID_COPPER && id != 104) fq += wr * (id == ID_GOURD || id == ID_LANTERN || id == ID_HAY || id == ID_BONE || id == ID_EMBOSS ? 1.0 : 4.0) / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)); wr = vec2(0.0); }
         vec3 lt = toLinear(tn), mean = toLinear(textureLod(gtexture, sm, spriteLod(sh)).rgb), m = mean, tx; float cav = 1.0, sunIn = 1.0;
         bool ends = crafted && (((bid == ID_LOG || bid == ID_STRIPPED || bid == ID_BONE || bid == ID_HAY) && top) || ((bid == ID_LOG_X || bid == ID_STRIPPED + 1 || bid == ID_BONE + 1 || bid == ID_HAY + 1) && abs(gN.x) > 0.5) || ((bid == ID_LOG_Z || bid == ID_STRIPPED + 2 || bid == ID_BONE + 2 || bid == ID_HAY + 2) && abs(gN.z) > 0.5));
         vec3 host = oreHost.rgb, e = normalize(eyeOffset() - scenePos);
@@ -908,7 +921,7 @@ void main() {
         if (isPart(bid) && crafted) fq = clamp(fq, vec2(0.0), vec2(0.9999));
         vec2 fr = fq;
         if (rimmed) { fq = clamp(fq + wr * 0.5 / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)), 1.5 * RIM, 1.0 - 1.5 * RIM); wr = vec2(0.0); }      // stay off the outline
-        tx = smoothSprite(sm, sh, fq, wr, px, !crafted ? 0.5 : id == ID_WOOD || id == ID_SMOOTH ? 0.22 : id == ID_GLAZED || id == ID_CARVED || id == ID_MARBLE_CUT ? 0.14 : 0.36);
+        tx = smoothSprite(sm, sh, fq, wr, px, !crafted ? 0.5 : id == ID_WOOD || id == ID_SMOOTH ? 0.22 : id == ID_GLAZED || id == ID_CARVED || id == ID_MARBLE_CUT || id == ID_COPPER ? 0.14 : 0.36);
         float edge1 = 0.0;
         if (id == ID_SMOOTH) {          // one clean band in the mean colour of the sprite's border: its uneven pixels looked like a chain once they had depth
             vec2 qx = dFdx(q), qy = dFdy(q), fx = dFdx(fq), fy = dFdy(fq), sc = max(abs(qx * fx + qy * fy) / max(qx * qx + qy * qy, vec2(1e-12)), vec2(1e-3)), d = (0.5 - abs(fq - 0.5)) / sc, as = vec2(textureSize(gtexture, 0)), in1 = min(sc * 1.6 / 16.0, vec2(0.45));
@@ -925,6 +938,9 @@ void main() {
         }
         hgt -= edge1 * 0.006; smoothness -= edge1 * 0.20;
         if (!isSlab(id)) f0 = id == ID_GLAZED || id == ID_CARVED || id == ID_MARBLE_CUT ? 0.07 : 0.035;
+#ifdef WORN_METAL
+        if (id == ID_COPPER) f0 = wornF0;
+#endif
         vec3 oreN = vec3(0.0);
         if (ore) {
             vec2 n = max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)); vec3 gem; float om = oreMask(vec4(sm, sh), fq + wr * 0.25 / n, oreHost, gem);
