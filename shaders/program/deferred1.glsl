@@ -8,6 +8,10 @@ in vec2 texcoord;
 uniform sampler2D colortex0, colortex1, colortex2, colortex5, colortex6, colortex8;
 #define DEFERRED_STAGE
 #include "/lib/depth.glsl"
+#include "/lib/voxel.glsl"
+#ifdef LAMP_LIST
+#include "/lib/lamps.glsl"
+#endif
 /* RENDERTARGETS: 6,8 */
 layout(location = 0) out vec4 outGI;
 layout(location = 1) out vec4 outMeta;
@@ -89,6 +93,9 @@ void main() {
         vis += v;
     }
     vec4 cur = vec4(acc, vis) / float(GI_RAYS);
+#ifdef LAMP_LIST
+    cur.rgb += farLamps(scene, N, rs) * (9.0 / PI) * BLOCKLIGHT_STRENGTH;
+#endif
     hist = min(hist + 1.0, 40.0);
     outGI = mix(old, cur, 1.0 / hist);
     outMeta.y = hist;

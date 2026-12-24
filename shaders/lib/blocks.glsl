@@ -147,6 +147,12 @@ const vec3 dyeColor[16] = vec3[16](
     vec3(0.45, 0.26, 0.12), vec3(0.25, 0.55, 0.10), vec3(0.95, 0.12, 0.10), vec3(0.08));
 
 const vec3 warmLight = vec3(1.0, 0.56, 0.24);
+// lamps that are listed for lamps.glsl. Lava and whatever only glimmers is not
+#if defined FAR_LAMPS && defined SSGI && defined COLORED_LIGHT && defined VOXEL_REFLECTIONS && !defined DIM_NETHER
+#define LAMP_LIST
+#endif
+#define LAMP_MAX 4096
+bool isLamp(int id) { return (id >= 100 && id <= 113 && id != 102 && id != 105 && id != 106) || id == 119 || id == 120 || id == VX_CAMPFIRE || id == VX_CAMPFIRE + 1 || id == ID_GLOWSTONE || id == ID_LANTERN; }
 vec3 emitColor(int id) {        // light emitted into the voxel grid
     if (id == 100 || id == VX_CAMPFIRE) return vec3(1.0, 0.54, 0.22);          // torch, lantern, campfire
     if (id == 101 || id == VX_CAMPFIRE + 1) return vec3(0.16, 0.78, 1.0);          // soul fire family

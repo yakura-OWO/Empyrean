@@ -62,7 +62,7 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 ![Crystals, ores, mirrors and the coloured shadows of stained glass](docs/minerals.jpg)
 
 ### Light and sky
-- Soft shadows, coloured shadows of stained glass, light through plants, screen-space global illumination, coloured block light that spreads
+- Soft shadows, coloured shadows of stained glass, light through plants, screen-space global illumination, coloured block light that spreads, lamps that light up great halls beyond the 15 blocks of the game
 - Atmospheric scattering, volumetric clouds and cirrus, moon phases, Milky Way, aurora, rainbows
 - **Fireworks**: more than twice as large, and every kind becomes a shell of a real display: chrysanthemum with a coloured core (small ball), golden willow (large ball), double star, creeper with a golden waterfall, crossette (burst), long glittering tails (trail) and strobes (twinkle)
 - Volumetric fog and pulsing lava in the Nether; a black hole with gravitational lensing and nebulae in the End

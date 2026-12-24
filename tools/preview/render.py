@@ -141,7 +141,7 @@ class Renderer:
         s.near = s.tex3d(64, 32, 64, 0x8232, 0x8D94, 0x1401, None, False, True)
         s.sprites = [s.tex3d(128, 64, 128, 0x805B, 0x1908, 0x1406, None, False, True) for _ in (0, 1)]
         s.fl = [s.tex3d(128, 64, 128, 0x881A, 0x1908, 0x1406, None, False) for _ in (0, 1)]
-        s.wave = s.tex2d(512, 256, 0x881A, 0x1908, 0x1406); s.stir = s.tex2d(256, 256, 0x8236, 0x8D94, 0x1405, near=True); s.prints = s.tex2d(512, 512, 0x881A, 0x1908, 0x1406); s.burst = s.tex2d(512, 1600, 0x8235, 0x8D94, 0x1404, near=True); s.bmid = s.tex2d(64, 16, 0x8814, 0x1908, 0x1406, near=True); s.fire = s.tex2d(w, h * 3, 0x8236, 0x8D94, 0x1405, near=True); s.tiles = s.tex2d(768, 512, 0x881A, 0x1908, 0x1406)
+        s.wave = s.tex2d(512, 256, 0x881A, 0x1908, 0x1406); s.stir = s.tex2d(256, 256, 0x8236, 0x8D94, 0x1405, near=True); s.lamps = s.tex2d(128, 33, 0x8236, 0x8D94, 0x1405, near=True); s.prints = s.tex2d(512, 512, 0x881A, 0x1908, 0x1406); s.burst = s.tex2d(512, 1600, 0x8235, 0x8D94, 0x1404, near=True); s.bmid = s.tex2d(64, 16, 0x8814, 0x1908, 0x1406, near=True); s.fire = s.tex2d(w, h * 3, 0x8236, 0x8D94, 0x1405, near=True); s.tiles = s.tex2d(768, 512, 0x881A, 0x1908, 0x1406)
         for t in s.fl + s.sprites: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
         s.trace = s.tex2d(w, h, 0x881A, 0x1908, 0x1406)
         s.nrm = s.tex2d(1, 1, 0x8058, 0x1908, 0x1401, np.array([[[128, 128, 255, 255]]], np.uint8)); s.spec = s.tex2d(1, 1, 0x8058, 0x1908, 0x1401, np.zeros((1, 1, 4), np.uint8))
@@ -190,16 +190,16 @@ class Renderer:
         d = {f"colortex{k}": (0xDE1, s.ct[k][s.cur[k]]) for k in s.ct}
         d.update(dhDepthTex0=(0xDE1, s.dhdepth[0]), dhDepthTex1=(0xDE1, s.dhdepth[1]), depthtex0=(0xDE1, s.depth[0]), depthtex1=(0xDE1, s.depth[1]), depthtex2=(0xDE1, s.depth[1]), shadowtex0=(0xDE1, s.sdepth[0]), shadowtex1=(0xDE1, s.sdepth[1]),
                  shadowcolor0=(0xDE1, s.scol), gtexture=(0xDE1, s.atlas), normals=(0xDE1, s.nrm), specular=(0xDE1, s.spec), noisetex=(0xDE1, s.noise), cloudNoise=(0x806F, s.cloud), noiseLod=(0xDE1, s.nlod),
-                 voxelSampler=(0x806F, s.vox), atlasTex=(0xDE1, s.atlas), nearSampler=(0x806F, s.near), traceSampler=(0xDE1, s.trace), spriteTop=(0x806F, s.sprites[0]), spriteSide=(0x806F, s.sprites[1]), glassSampler=(0xDE1, s.glass), waveSampler=(0xDE1, s.wave), printSampler=(0xDE1, s.prints), burstSampler=(0xDE1, s.bmid), tileSampler=(0xDE1, s.tiles), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
+                 voxelSampler=(0x806F, s.vox), atlasTex=(0xDE1, s.atlas), nearSampler=(0x806F, s.near), lampSampler=(0xDE1, s.lamps), traceSampler=(0xDE1, s.trace), spriteTop=(0x806F, s.sprites[0]), spriteSide=(0x806F, s.sprites[1]), glassSampler=(0xDE1, s.glass), waveSampler=(0xDE1, s.wave), printSampler=(0xDE1, s.prints), burstSampler=(0xDE1, s.bmid), tileSampler=(0xDE1, s.tiles), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
         return d
     def use(s, p, extra=None):
         gl.UseProgram(p.id); sm = s.samplers(); unit = iu = 0
         for n, (loc, ty) in p.uni.items():
             if n in sm:
                 gl.ActiveTexture(0x84C0 + unit); gl.BindTexture(*sm[n]); gl.Uniform1i(loc, unit); unit += 1; continue
-            im = ("voxelImg", "floodImgA", "floodImgB", "topImg", "sideImg", "nearImg", "glassImg", "waveImg", "stirImg", "printImg", "burstImg", "burstMidImg", "traceImg", "fireImg", "tileImg")
+            im = ("voxelImg", "floodImgA", "floodImgB", "topImg", "sideImg", "nearImg", "glassImg", "waveImg", "stirImg", "printImg", "burstImg", "burstMidImg", "traceImg", "fireImg", "tileImg", "lampImg")
             if n in im:
-                k = im.index(n); t = (s.vox, *s.fl, *s.sprites, s.near, s.glass, s.wave, s.stir, s.prints, s.burst, s.bmid, s.trace, s.fire, s.tiles)[k]; gl.BindImageTexture(iu, t, 0, 1, 0, 0x88BA, (0x8232, 0x881A, 0x881A, 0x805B, 0x805B, 0x8232, 0x8236, 0x881A, 0x8236, 0x881A, 0x8235, 0x8814, 0x881A, 0x8236, 0x881A)[k]); gl.Uniform1i(loc, iu); iu += 1; continue
+                k = im.index(n); t = (s.vox, *s.fl, *s.sprites, s.near, s.glass, s.wave, s.stir, s.prints, s.burst, s.bmid, s.trace, s.fire, s.tiles, s.lamps)[k]; gl.BindImageTexture(iu, t, 0, 1, 0, 0x88BA, (0x8232, 0x881A, 0x881A, 0x805B, 0x805B, 0x8232, 0x8236, 0x881A, 0x8236, 0x881A, 0x8235, 0x8814, 0x881A, 0x8236, 0x881A, 0x8236)[k]); gl.Uniform1i(loc, iu); iu += 1; continue
             v = (extra or {}).get(n, s.u.get(n))
             if v is None: print("unset uniform", p.name, n); s.u[n] = 0 if ty in (0x1404, 0x1406) else (0,) * 4; continue
             if ty == 0x8B5C: gl.UniformMatrix4fv(loc, 1, 0, np.asarray(v, np.float32).T.tobytes())
@@ -406,7 +406,7 @@ class Renderer:
         if s.ratio: n = math.ceil(8 * s.ratio ** 2); s.u.update(SRScaledViewportSize=(int(s.w / s.ratio), int(s.h / s.ratio)), SRJitterOffset=(halton(s.frame % n + 1, 2) - .5, .5 - halton(s.frame % n + 1, 3)))
         # shadow + voxels
         for t in s.sprites: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
-        gl.ClearTexImage(s.glass, 0, 0x8D94, 0x1405, None)
+        gl.ClearTexImage(s.glass, 0, 0x8D94, 0x1405, None); gl.ClearTexImage(s.lamps, 0, 0x8D94, 0x1405, None)
         gl.ClearTexImage(s.vox, 0, 0x8D94, 0x1401, None); gl.Enable(0xB71); gl.DepthFunc(0x203); gl.DepthMask(1); gl.Disable(0xB44); gl.Disable(0xBE2); one = (C.c_float * 4)(1, 1, 1, 1)
         s.target([s.scol], s.sdepth[0], (s.smres,) * 2); gl.ClearBufferfv(0x1801, 0, one); gl.ClearBufferfv(0x1800, 0, one); q = s.begin("shadow")
         s.use(s.p["shadow"], {"renderStage": STAGES.index("TERRAIN_SOLID")}); s.geom("solid", spr, smv, 0); s.geom("cutout", spr, smv, 0); s.copy(s.sdepth, s.smres, s.smres)
