@@ -49,8 +49,9 @@ vec3 ambientTexel(vec3 n) {
     vec3 ground = (lightCol * ly / PI + skyData(4) / PI * 0.8) * vec3(0.14, 0.13, 0.10);
     for (int i = 0; i < N; i++) {
         vec3 d = cosineDir(n, vec2((float(i) + 0.5) / float(N), fract(float(i) * 0.61803399)));
-        vec3 r = skyCloudy(d);
+        vec4 m = textureLod(colortex4, skyMapUV(d, 1.0), 0.0); vec3 r = m.rgb;
 #ifdef DIM_OW
+        r *= 1.0 - m.a;                                 // without the lights of the night: they are there for mirrors
         r = mix(ground, r, smoothstep(-0.06, 0.02, d.y));
 #endif
         acc += min(r, vec3(12.0));
@@ -119,9 +120,9 @@ void main() {
         outSky.rgb = sanitize(c);
         return;
     }
-    vec3 last = texelFetch(colortex4, px, 0).rgb;
+    vec4 last4 = texelFetch(colortex4, px, 0); vec3 last = last4.rgb; float shine = 0.0;           // shine: how much of the light is aurora and milky way
     // one sixteenth per frame in 16x16 tiles, so whole GPU waves skip together
-    if ((((px.x >> 4) * 5 + (px.y >> 4) * 4) & 15) != ((frameCounter * 7) & 15) && frameCounter > 20) { outSky.rgb = last; return; }
+    if ((((px.x >> 4) * 5 + (px.y >> 4) * 4) & 15) != ((frameCounter * 7) & 15) && frameCounter > 20) { outSky = last4; return; }
     float panel = px.y >= 512 ? 1.0 : 0.0;
     vec2 uv = (gl_FragCoord.xy - vec2(0.0, panel * 512.0) - 0.5) / (SKY_RES - 1.0);
     vec3 d = skyMapDir(uv);
@@ -134,7 +135,14 @@ void main() {
     if (panel > 0.5) {
         vec3 ld = lightDirW, amb = skyData(4) / PI;
         vec3 lc = skyData(0);
-        vec3 ro = vec3(cameraPosition.x, max(cameraPosition.y, 64.0), cameraPosition.z);
+        vec3 ro = vec3(cameraPosition.x, max(cameraPosition.y, 64.0), cameraPosition.z), night = vec3(0.0);
+#if AURORA > 0
+        night += aurora(d, 0.5);
+#endif
+#ifdef MILKY_WAY
+        if (sunDirW.y < 0.02 && d.y > 0.0) night += milkyWay(celestialSpace(d)).rgb * starlight() * smoothstep(0.02, -0.16, sunDirW.y) * (1.0 - rainStrength) * smoothstep(-0.02, 0.16, d.y);
+#endif
+        shine = luma(night) / max(luma(c + night), 1e-6); c += night;
 #ifdef CIRRUS
         vec4 ci = cirrus(ro, d, ld, lc, amb);
         c = c * ci.a + ci.rgb;
@@ -149,9 +157,9 @@ void main() {
 #endif
         c += rainbow(d, sunDirW) * luma(clear);
         c = sanitize(c);
-        if (frameCounter > 12) c = mix(c, sanitize(last), 0.80);
+        if (frameCounter > 12) { c = mix(c, sanitize(last), 0.80); shine = mix(shine, sat(last4.a), 0.80); }
     }
-    outSky.rgb = sanitize(c);
+    outSky = vec4(sanitize(c), shine);
 #endif
 }
 #endif

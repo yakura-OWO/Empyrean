@@ -23,10 +23,8 @@ vec3 starField(vec3 d, float density, float scale) {
     }
     return acc;
 }
-vec3 nightSky(vec3 d) {
-    vec3 c = celestialSpace(d);
-    vec3 col = starField(c, 0.10, 85.0) * 0.22 + starField(c.yzx, 0.16, 150.0) * 0.07;
 #ifdef MILKY_WAY
+vec4 milkyWay(vec3 c) {         // a: how close to its middle
     vec3 gn = normalize(vec3(0.35, 0.62, 0.70));
     float lat = dot(c, gn);
     vec3 u = normalize(cross(gn, vec3(0.0, 0.0, 1.0))), v = cross(gn, u);
@@ -40,10 +38,18 @@ vec3 nightSky(vec3 d) {
     vec3 mw = mix(vec3(0.20, 0.28, 0.52), vec3(0.85, 0.62, 0.45), sat(bulge * 1.1)) * (core * 0.55 + bulge * 0.75);
     mw *= (0.35 + n1 * 0.9) * (1.0 - dust * 0.82);
     mw += vec3(0.55, 0.16, 0.30) * core * smoothstep(0.55, 1.0, n1) * 0.30;
-    col += mw * 0.15;
-    col += starField(c.zxy, 0.45 * core, 210.0) * 0.035;
+    return vec4(mw * 0.15, core);
+}
 #endif
-    return col * mix(1.45, 0.80, abs(float(moonPhase) / 4.0 - 1.0));         // moonlight drowns the faint ones
+float starlight() { return mix(1.45, 0.80, abs(float(moonPhase) / 4.0 - 1.0)); }         // moonlight drowns the faint ones
+vec3 nightSky(vec3 d) {
+    vec3 c = celestialSpace(d);
+    vec3 col = starField(c, 0.10, 85.0) * 0.22 + starField(c.yzx, 0.16, 150.0) * 0.07;
+#ifdef MILKY_WAY
+    vec4 mw = milkyWay(c); col += mw.rgb;
+    col += starField(c.zxy, 0.45 * mw.a, 210.0) * 0.035;
+#endif
+    return col * starlight();
 }
 vec3 sunDisc(vec3 d, vec3 s, vec3 tint) {
     float a = acos(clamp(dot(d, s), -1.0, 1.0)) / 0.021;
