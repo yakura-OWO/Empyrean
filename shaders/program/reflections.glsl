@@ -38,10 +38,9 @@ bool traceSSR(vec3 view, vec3 dir, vec3 n, float dither, out vec3 hit) {
     // plane of the reflecting surface for (screen xy, 1) * view depth
     vec2 f = vec2(gbufferProjection[0][0], gbufferProjection[1][1]);
     vec4 pl = vec4(n.xy * 2.0 / f, -n.z - dot(n.xy, 1.0 / f), dot(view, n) + 0.02 - view.z * 0.002);
-    for (int i = 0; i < SSR_STEPS; i++) {
+    for (int i = 0; i <= SSR_STEPS && pt < 1.0; i++) {
         float x = (float(i) + dither + 0.15) / float(SSR_STEPS);
-        float t = x * mix(x, 1.0, 0.25);
-        if (t > 1.0) break;
+        float t = i == SSR_STEPS ? 1.0 : min(x * mix(x, 1.0, 0.25), 1.0);          // the end counts too: seen from close to the mirror, all that is far away lies in the last step
         vec3 s = a + dl * t;
         float sc = texelFetch(colortex8, ivec2(min(s.xy * hs, hs - 1.0)), 0).x, ray = 1.0 / s.z;
         // negative: hand. The ray must have crossed the surface during this step, not long before
