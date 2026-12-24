@@ -3,12 +3,15 @@ import numpy as np
 
 T = {n: k for k, n in enumerate("""grass_top grass_side dirt stone sand log log_top leaves planks glass water cobble torch glowstone tallgrass flower
  iron gold brick netherrack lava end_stone obsidian soul redstone white red_glass blue_glass snow lantern bricks verdant pearl ice diamond emerald netherite pink_glass slime honey copper splash gravel ore_coal ore_iron ore_gold ore_redstone ore_diamond ore_lapis ore_emerald cluster polished quartz amethyst lapis coal raw_iron
- granite diorite deepslate concrete sandstone sbricks vbricks soulsand soulsoil basalt smoothbasalt blackstone moss podzol clay calcite tuff drip nylium bedrock terracotta polgranite stripped stripped_top wool birch crimson_top ore_copper ore_quartz ore_deepdia ore_nethergold ore_deepcoal infested hl smooth pane pane_top cpane_top armour_0 armour_1 armour_2 armour_3 armour_4 armour_5 armour_6 armour_9 sword_0 sword_1 sword_2 sword_3 sword_4 sword_5 sword_7 sword_8 glazed_a glazed_b chiseled pillar melon pumpkin hay hay_top sponge comb wart kelp bone bone_top sealamp froglight magma sculk crying needles cherry dwool dcone dbase campfire spark smoke sulfur cinnabar cut_cinnabar ice_bricks snow_bricks red_leaves icicle_tip icicle_base frost spike_tip brittle""".split())}
+ granite diorite deepslate concrete sandstone sbricks vbricks soulsand soulsoil basalt smoothbasalt blackstone moss podzol clay calcite tuff drip nylium bedrock terracotta polgranite stripped stripped_top wool birch crimson_top ore_copper ore_quartz ore_deepdia ore_nethergold ore_deepcoal infested hl smooth pane pane_top cpane_top armour_0 armour_1 armour_2 armour_3 armour_4 armour_5 armour_6 armour_9 sword_0 sword_1 sword_2 sword_3 sword_4 sword_5 sword_7 sword_8 glazed_a glazed_b chiseled pillar melon pumpkin hay hay_top sponge comb wart kelp bone bone_top sealamp froglight magma sculk crying needles cherry dwool dcone dbase campfire spark smoke sulfur cinnabar cut_cinnabar ice_bricks snow_bricks red_leaves icicle_tip icicle_base frost spike_tip brittle
+ copper_exposed copper_weathered copper_oxidized cut_copper cut_copper_oxidized chiseled_copper chiseled_copper_oxidized camp_off bud_s bud_m bud_l lava_flow wet_sponge""".split() + [f"{m}_{p}" for m in ("dr", "su", "ic") for p in ("tip", "frustum", "middle", "base")])}
 GEAR = {0: (.80, .80, .80), 1: (.95, .80, .25), 2: (.25, .85, .80), 3: (.27, .23, .25), 4: (.55, .55, .57), 5: (.80, .45, .33), 6: (.55, .34, .22), 7: (.50, .38, .18), 8: (.52, .52, .52), 9: (.28, .60, .30)}
 
 # tiles of the atlas that can be taken from a resource pack, see --pack
 PACK = {"stone": "stone", "dirt": "dirt", "cobble": "cobblestone", "netherrack": "netherrack", "deepslate": "deepslate", "planks": "oak_planks", "sbricks": "stone_bricks", "vbricks": "bricks", "gravel": "gravel", "infested": "infested_stone", "smooth": "smooth_stone", "hl": "high_light_b",
-        "ore_deepdia": "deepslate_diamond_ore", "ore_quartz": "nether_quartz_ore", "ore_nethergold": "nether_gold_ore", "ore_deepcoal": "deepslate_coal_ore", **{"ore_" + n: n + "_ore" for n in "coal iron gold copper redstone diamond lapis emerald".split()}}
+        "ore_deepdia": "deepslate_diamond_ore", "ore_quartz": "nether_quartz_ore", "ore_nethergold": "nether_gold_ore", "ore_deepcoal": "deepslate_coal_ore", **{"ore_" + n: n + "_ore" for n in "coal iron gold copper redstone diamond lapis emerald".split()},
+        "iron": "iron_block", "gold": "gold_block", "netherite": "netherite_block", "diamond": "diamond_block", "emerald": "emerald_block", "amethyst": "amethyst_block", "cluster": "amethyst_cluster", "bud_s": "small_amethyst_bud", "bud_m": "medium_amethyst_bud", "bud_l": "large_amethyst_bud", "sponge": "sponge", "wet_sponge": "wet_sponge",
+        "lava": "lava_still", "lava_flow": "lava_flow", "camp_off": "campfire_log", "copper": "copper_block", **{n: n[len(n.rsplit("_", 1)[0]) + 1:] + "_copper" for n in ("copper_exposed", "copper_weathered", "copper_oxidized")}, "cut_copper": "cut_copper", "cut_copper_oxidized": "oxidized_cut_copper", "chiseled_copper": "chiseled_copper", "chiseled_copper_oxidized": "oxidized_chiseled_copper", "grass_top": "grass_block_top", "sand": "sand", "granite": "granite", "diorite": "diorite", "tuff": "tuff"}
 def atlas(pack=None):
     a = draw_atlas()
     if pack:
@@ -143,11 +146,25 @@ def draw_atlas():
         o = np.zeros((16, 16, 4)); t = noisy(c, .12)
         for r0 in range(last): hw = (w0 + (w1 - w0) * (last - 1 - r0) / (last - 1)) / 2; a0, b0 = int(round(8 - hw)), int(round(8 + hw)); o[r0, a0:max(b0, a0 + 1)] = t[r0, a0:max(b0, a0 + 1)]
         put(n, o)
+    for m, c, wd in (("dr", (.51, .41, .35), ((8, 7, 6, 6, 6, 4, 4, 4, 3, 3, 2), (12, 12, 12, 12, 12, 11, 11, 11, 10, 10, 10, 9, 9, 9, 8, 8), (12, 12, 12, 12, 11, 11, 11, 12, 12, 12, 12, 11, 11, 11, 12, 12), (16, 16, 16, 16, 15, 14, 14, 14, 14, 14, 14, 14, 14, 14, 13, 12))),
+            ("su", (.73, .68, .38), ((8, 9, 10, 9, 7, 5, 6, 5, 4, 4, 4, 2), (12, 12, 13, 12, 11, 9, 9, 9, 9, 9, 8, 8, 8, 8, 8, 8), (12, 12, 11, 11, 11, 11, 11, 11, 13, 14, 13, 11, 11, 12, 12, 12), (16, 16, 16, 14, 13, 12, 12, 14, 14, 14, 14, 12, 10, 11, 12, 12))),
+            ("ic", (.62, .74, .97), ((6, 6, 5, 5, 4, 4, 4, 4, 3, 3, 2, 1, 1), (6, 6, 6, 6, 7, 7, 7, 7, 6, 6, 5, 5, 5, 6, 6, 6), (6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 6, 6), (14, 14, 13, 12, 12, 10, 9, 9, 9, 9, 9, 9, 8, 8, 7, 7)))):
+        for p, ww in zip(("tip", "frustum", "middle", "base"), wd):          # as wide as the sprites of the game, row by row
+            o = np.zeros((16, 16, 4)); t = noisy(c, .12)
+            for r0, x in enumerate(ww): o[r0, 8 - x // 2:8 - x // 2 + x] = t[r0, 8 - x // 2:8 - x // 2 + x]
+            put(f"{m}_{p}", o)
     o = np.zeros((16, 16, 4)); t = noisy((.65, .77, .98), .15)
     for k, hh in enumerate((2, 4, 5, 8, 7, 11, 13, 15, 14, 11, 12, 8, 6, 7, 4, 2)): o[16-hh:, k] = t[16-hh:, k]
     put("frost", o)
     o = noisy((.62, .78, .97), .04); o[..., 3] = np.where(np.isin(np.arange(256).reshape(16, 16), [(int(8 + a * k + np.sin(k * 1.7 + a * 9)) % 16) * 16 + int(8 + b * k) % 16 for a, b in ((1, .3), (-.4, 1), (-.8, -.7), (.5, -1)) for k in range(9)]), 1, .745); put("brittle", o)
     ob = noisy((.06, .04, .10), .4); ob[rng.random((16, 16)) > .82] = (.24, .14, .36, 1); put("obsidian", ob)
+    cu = ((.75, .42, .31), (.63, .49, .41), (.42, .60, .43), (.32, .64, .52))
+    for n, c in zip(("copper_exposed", "copper_weathered", "copper_oxidized"), cu[1:]): put(n, noisy(c, .07))
+    for n, c in (("", cu[0]), ("_oxidized", cu[3])):
+        o = noisy(c, .04); o[[7, 15], :, :3] *= .75; o[:, [7, 15], :3] *= .75; o[[0, 8], :, :3] *= 1.12; put("cut_copper" + n, np.clip(o, 0, 1)); o = noisy(c, .04); o[(r == 7) | (r == 4), :3] *= .72; o[(r == 6) | (abs(xx - yy) < 2) & (r < 4), :3] *= 1.15; put("chiseled_copper" + n, np.clip(o, 0, 1))
+    o = noisy((.25, .20, .15), .3); o[4:7, 5:] = 0; put("camp_off", o)
+    for n, hh in (("bud_s", 4), ("bud_m", 6), ("bud_l", 9)): o = np.zeros((16, 16, 4)); o[16-hh:, 4:12] = noisy((.60, .45, .80), .2)[16-hh:, 4:12]; put(n, o)
+    put("lava_flow", noisy((.92, .40, .08), .25, 6)); put("wet_sponge", noisy((.67, .71, .27), .16))
     return (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
 
 # block: (shader id, top, side, bottom, kind, light)   kind: 0 cube 1 cutout cube 2 cross 3 torch 4 translucent
@@ -179,12 +196,15 @@ BL = [None,
 BL += [("sulfur", 63, "sulfur", "sulfur", 0, 0), ("cinnabar", 61, "cinnabar", "cinnabar", 0, 0), ("cut_cinnabar", 154, "cut_cinnabar", "cut_cinnabar", 0, 0), ("ice_bricks", 153, "ice_bricks", "ice_bricks", 0, 0), ("snow_bricks", 88, "snow_bricks", "snow_bricks", 0, 0),
   ("red_leaves", 50, "red_leaves", "red_leaves", 1, 0), ("icicle_tip", 185, "icicle_tip", "icicle_tip", 2, 0), ("icicle_base", 185, "icicle_base", "icicle_base", 2, 0), ("icicle_tip_up", 185, "icicle_tip", "icicle_tip", 2, 0), ("icicle_base_up", 185, "icicle_base", "icicle_base", 2, 0),
   ("brittle", 37, "brittle", "brittle", 4, 0), ("frost", 128, "frost", "frost", 2, 4), ("spike", 173, "spike_tip", "spike_tip", 2, 0), ("concrete_stairs", 181, "concrete", "concrete", 6, 0), ("calcite_stairs", 182, "calcite", "calcite", 6, 0), ("sulfur_slab", 183, "sulfur", "sulfur", 5, 0), ("ice_stairs", 184, "ice_bricks", "ice_bricks", 6, 0), ("cinnabar_stairs", 64, "cinnabar", "cinnabar", 6, 0)]
+BL += [(n, i, t, t, 0, 0) for n, i, t in (("copper_exposed", 82, "copper_exposed"), ("copper_weathered", 82, "copper_weathered"), ("copper_oxidized", 82, "copper_oxidized"), ("cut_copper", 72, "cut_copper"), ("cut_copper_oxidized", 72, "cut_copper_oxidized"), ("chiseled_copper", 72, "chiseled_copper"), ("chiseled_copper_oxidized", 72, "chiseled_copper_oxidized"), ("wet_sponge", 156, "wet_sponge"))]
+BL += [*[(f"lava_{n}", 105, "lava" if n == 8 else "lava_flow", "lava_flow", 11, 15) for n in (8, 6, 4, 2)], ("lava_fall", 105, "lava_flow", "lava_flow", 0, 15), ("camp_off", 186, "camp_off", "camp_off", 12, 0), *[(n, 116, n, n, 10, 3) for n in ("bud_s", "bud_m", "bud_l")], *[("cluster_" + n, 116, "cluster", "cluster", 10, 5) for n in ("up", "down", "north", "south", "west", "east")]]
+BL += [(f"{m}_{p}{u}", i, f"{m}_{p}", f"{m}_{p}", 2, 0) for m, i in (("dr", 173), ("su", 173), ("ic", 185)) for p in ("tip", "frustum", "middle", "base") for u in ("", "_up")]
 N = {b[0]: k for k, b in enumerate(BL) if b}
 kind = np.array([9] + [b[4] for b in BL[1:]]); kind[N["smooth_slab"]] = 5; kind[N["pane"]] = kind[N["cpane"]] = 8; kind[N["falls"]] = 4; opaque = kind == 0
 
 # what the game draws in its cut-out batch. Sodium moves faces whose sprite has no holes to the solid one: the grass block and the logs of a campfire
-OPAQUE = [43, 175, 176]
-CUTOUT = [43, 50, 51, 52, 53, 54, 87, 100, 101, 107, 112, 115, 116, 118, 119, 121, 128, 152, 168, 173, 175, 176, 185]
+OPAQUE = [43, 175, 176, 186]
+CUTOUT = [43, 50, 51, 52, 53, 54, 87, 100, 101, 107, 112, 115, 116, 118, 119, 121, 128, 152, 168, 173, 175, 176, 185, 186]
 def fractal(n, f0, octv, seed):
     rng = np.random.default_rng(seed); out = np.zeros((n, n)); x = np.arange(n) / n
     for o in range(octv):
@@ -350,6 +370,35 @@ def end():
         w[cx, 72 + k * 2, cz] = N["pearl"]
     return w
 
+def yard():
+    """Campfires, amethyst, lava, copper, sponge and a wall of rock beds"""
+    w = np.zeros((64, 48, 64), np.uint8); w[:, :10] = N["stone"]
+    for k, n in enumerate(("campfire", "soulcamp", "camp_off")): w[10+k*3, 10, 12] = N[n]
+    for k, n in enumerate(("bud_s", "bud_m", "bud_l", "cluster_up")): w[24+k*2, 10, 12] = N[n]
+    w[35, 12, 12] = N["amethyst"]
+    for n, o in (("up", (0, 1, 0)), ("down", (0, -1, 0)), ("north", (0, 0, -1)), ("south", (0, 0, 1)), ("west", (-1, 0, 0)), ("east", (1, 0, 0))): w[35+o[0], 12+o[1], 12+o[2]] = N["cluster_" + n]
+    w[42:49, 9, 8:15] = N["lava_8"]; w[42:49, 10:15, 7] = N["stone"]; w[45, 10:15, 7] = N["lava_fall"]; w[45, 9, 8:15] = N["lava_6"]
+    for x in range(-3, 4):          # a spring that spreads over flat ground
+        for z in range(abs(x) - 3, 4 - abs(x)): w[56+x, 10, 12+z] = N[f"lava_{8 - 2 * (abs(x) + abs(z))}"]
+    w[3:6, 10:13, 30] = N["sponge"]; w[3:6, 9, 31:34] = N["sponge"]; w[7:10, 10:13, 30] = N["wet_sponge"]
+    for k, n in enumerate(("copper", "copper_exposed", "copper_weathered", "copper_oxidized", "iron", "gold", "netherite")): w[12+k*3:15+k*3, 10:13, 30] = N[n]
+    for k, n in enumerate(("cut_copper", "chiseled_copper", "cut_copper_oxidized", "chiseled_copper_oxidized")): w[12+k*3:15+k*3, 13:15, 30] = N[n]; w[12+k*3:15+k*3, 9, 31:33] = N[n]
+    for k, n in enumerate(("diamond", "emerald", "amethyst")): w[36+k*4:40+k*4, 10:14, 27:31] = N[n]
+    b = np.full((26, 14), N["stone"], np.uint8); b[:, :5] = N["deepslate"]; b[:, 11:] = N["dirt"]; b[16:18, 9:11] = N["dirt"]; b[18, 10] = N["dirt"]; b[2:7, 7:10] = N["granite"]; b[2:4, 9] = N["stone"]; b[8:13, 6:8] = N["cobble"]; b[19:22, 6:10] = N["gravel"]; b[22:26, 5:7] = N["diorite"]; b[9:16, 4] = N["tuff"]; b[4, 3] = N["ore_deepdia"]; b[12, 9] = N["ore_iron"]
+    w[4:30, 10:24, 50] = b; w[4:30, 24, 50] = N["grass"]; w[4:30, 10:24, 48:50] = N["stone"]; w[4:30, 24, 48:50] = N["grass"]
+    for k, n in enumerate(("sand", "gravel", "dirt", "stone")): w[34+k*5:39+k*5, 9, 44:49] = N[n]; w[34+(k*2+1)%4*5:39+(k*2+1)%4*5, 9, 49:54] = N[n]
+    w[34:54, 9, 54:60] = N["grass"]
+    return w
+
+def spires():
+    """Pointed dripstone, spikes of sulfur, icicles: hanging and standing, one to four blocks long"""
+    w = np.zeros((64, 48, 64), np.uint8); w[:, :10] = N["stone"]
+    for k, (m, c) in enumerate((("dr", "drip"), ("su", "sulfur"), ("ic", "packed"))):
+        w[4+k*14:16+k*14, 18, 6:14] = N[c]; w[4+k*14:16+k*14, 9, 6:14] = N[c]
+        for i in range(4):
+            for j, p in enumerate((["tip"], ["tip", "frustum"], ["tip", "frustum", "base"], ["tip", "frustum", "middle", "base"])[i]): x = 5 + k * 14 + i * 3; w[x, 18 - (i + 1) + j, 8] = N[f"{m}_{p}"]; w[x, 10 + i - j, 11] = N[f"{m}_{p}_up"]
+    return w
+
 def freeze():
     """A hall of the blocks Minecraft 26 brought"""
     w = np.zeros((48, 48, 48), np.uint8); w[:, :10] = N["stone"]
@@ -387,6 +436,13 @@ F = [((1,0,0), [(1,1,1),(1,0,1),(1,0,0),(1,1,0)]), ((-1,0,0), [(0,1,0),(0,0,0),(
 UV = np.array([(0, 0), (0, 1), (1, 1), (1, 0)], np.float32)
 GREEN = np.array((.47, .74, .33), np.float32)
 
+def box(lo, size, tile):
+    """One cube with the same sprite on every side, for what the game lays over a block"""
+    o = []
+    for n, cs in F:
+        q = np.zeros((4, 30), np.float32); ty, tx = divmod(T[tile], 16); q[:, :3] = np.asarray(lo) + np.array(cs, float) * size; q[:, 3:6] = n; q[:, 6:10] = 1
+        q[:, 10] = (tx + UV[:, 0]) / 16; q[:, 11] = (ty + UV[:, 1]) / 16; q[:, 13] = 240; q[:, 14] = -1; o.append(q)
+    return np.array(o, np.float32)
 def gear(k, x, y, z):
     """Armour on a stand and the sword of the same material: {shader id: quads}, see ID_GEAR"""
     def quad(c, n, tile, r, t):
@@ -459,7 +515,7 @@ def mesh(w, has_sky=True):
     for a, e in (((.05, .05), (.95, .95)), ((.95, .95), (.05, .05)), ((.05, .95), (.95, .05)), ((.95, .05), (.05, .95))):
         cs = [(a[0], .95, a[1]), (a[0], 0, a[1]), (e[0], 0, e[1]), (e[0], .95, e[1])]
         dx, dz = e[0]-a[0], e[1]-a[1]; nn = np.array((-dz, 0, dx)) / np.hypot(dx, dz)
-        up = np.isin(b, [N["icicle_tip_up"], N["icicle_base_up"]]); emit("solid", idx[~up], cs, nn, tile[b[~up], 0], idx[~up], tint=tint[~up])
+        up = np.isin(b, [v for k, v in N.items() if k.endswith("_up") and BL[v][1] in (173, 185)]); emit("solid", idx[~up], cs, nn, tile[b[~up], 0], idx[~up], tint=tint[~up])
         emit("solid", idx[up], [(x, .95 - y, z) for x, y, z in (cs[3], cs[2], cs[1], cs[0])], nn, tile[b[up], 0], idx[up])          # the same model on its head
     idx = np.argwhere(k == 3); b = w[tuple(idx.T)]
     lo, hi, ht = 7/16, 9/16, 10/16
@@ -489,7 +545,21 @@ def mesh(w, has_sky=True):
     idx = np.argwhere(k == 7)        # campfires: four logs and two crossed flames
     for a0, e0 in (((.0, .0), (1., 1.)), ((1., 1.), (.0, .0)), ((.0, 1.), (1., .0)), ((1., .0), (.0, 1.))):
         dx, dz = e0[0]-a0[0], e0[1]-a0[1]; emit("solid", idx, [(a0[0], 1.06, a0[1]), (a0[0], .06, a0[1]), (e0[0], .06, e0[1]), (e0[0], 1.06, e0[1])], np.array((-dz, 0, dx)) / np.hypot(dx, dz), np.full(len(idx), T["campfire"]), idx)
-    for kd, boxes in ((7, [((.06, 0, 0), (.31, .25, 1)), ((.69, 0, 0), (.94, .25, 1)), ((0, .19, .06), (1, .44, .31)), ((0, .19, .69), (1, .44, .94))]), (5, [((0, 0, 0), (1, .5, 1))]), (6, [((0, 0, 0), (1, .5, 1)), ((0, .5, 0), (1, 1, .5))])):        # slabs and stairs: faces show part of the sprite
+    idx = np.argwhere(k == 10); b = w[tuple(idx.T)]        # buds and clusters, growing in any direction: the crossed pictures, turned
+    for n, m in (("up", np.eye(3)), ("down", np.diag((1, -1, -1))), ("south", ((1, 0, 0), (0, 0, -1), (0, 1, 0))), ("north", ((1, 0, 0), (0, 0, 1), (0, -1, 0))), ("east", ((0, 1, 0), (-1, 0, 0), (0, 0, 1))), ("west", ((0, -1, 0), (1, 0, 0), (0, 0, 1)))):
+        at = b == N["cluster_" + n] if n != "up" else np.isin(b, [N[x] for x in ("cluster_up", "bud_s", "bud_m", "bud_l")]); m = np.array(m, float)
+        for a, e in (((.05, .05), (.95, .95)), ((.95, .95), (.05, .05)), ((.05, .95), (.95, .05)), ((.95, .05), (.05, .95))):
+            dx, dz = e[0]-a[0], e[1]-a[1]; emit("solid", idx[at], (np.array([(a[0], 1., a[1]), (a[0], 0, a[1]), (e[0], 0, e[1]), (e[0], 1., e[1])]) - .5) @ m.T + .5, m @ (np.array((-dz, 0, dx)) / np.hypot(dx, dz)), tile[b[at], 0], idx[at])
+    high = np.zeros(w.shape) - (kind[w] == 0)           # how high lava stands: 0 air, -1 stone. The corners are the mean of the four blocks around them, those that are full count ten times
+    for n in (8, 6, 4, 2): high[w == N[f"lava_{n}"]] = n / 9
+    for x, y, z in np.argwhere(k == 11):
+        h = {}
+        for a in (0, 1):
+            for c in (0, 1): v = [high[x+p, y, z+q] for p in ((0, a * 2 - 1)) for q in ((0, c * 2 - 1))]; g = [(10 if e >= .8 else 1, e) for e in v if e >= 0]; h[a, c] = sum(p * e for p, e in g) / sum(p for p, e in g)
+        at = np.array([(x, y, z)]); tl = np.array([tile[w[x, y, z], 0]]); emit("solid", at, [(0, h[0, 0], 0), (0, h[0, 1], 1), (1, h[1, 1], 1), (1, h[1, 0], 0)], (0, 1, 0), tl, at + (0, 1, 0))
+        for n, (a, c), (d, e) in (((-1, 0, 0), (0, 0), (0, 1)), ((1, 0, 0), (1, 1), (1, 0)), ((0, 0, -1), (1, 0), (0, 0)), ((0, 0, 1), (0, 1), (1, 1))):
+            if high[x+n[0], y, z+n[2]] == 0: emit("solid", at, [(a, h[a, c], c), (a, 0, c), (d, 0, e), (d, h[d, e], e)], n, tl, at + n)
+    for kd, boxes in ((12, [((.06, 0, 0), (.31, .25, 1)), ((.69, 0, 0), (.94, .25, 1)), ((0, .19, .06), (1, .44, .31)), ((0, .19, .69), (1, .44, .94)), ((.31, 0, 0), (.69, .0625, 1))]), (7, [((.06, 0, 0), (.31, .25, 1)), ((.69, 0, 0), (.94, .25, 1)), ((0, .19, .06), (1, .44, .31)), ((0, .19, .69), (1, .44, .94))]), (5, [((0, 0, 0), (1, .5, 1))]), (6, [((0, 0, 0), (1, .5, 1)), ((0, .5, 0), (1, 1, .5))])):        # slabs and stairs: faces show part of the sprite
         idx = np.argwhere(k == kd); b = w[tuple(idx.T)]
         for lo, hi in boxes:
             for n, cs in F:
@@ -503,7 +573,7 @@ def lods(w):
     S, c = w.shape[0], 4; n = (2 * LOD_R + S) // c; o = -LOD_R
     if w.shape[1] == 40:
         q = np.zeros((1, 4, 30), np.float32); a, b = -LOD_R, S + LOD_R; q[0, :, :3] = [(a, 5.98, a), (a, 5.98, b), (b, 5.98, b), (b, 5.98, a)]; q[..., 4] = 1; q[..., 6:10] = (.30, .46, .21, 1); q[..., 13] = 240; q[..., 14] = 13
-        return {"lod": q, "lodwater": q * 0}
+        return {"lod": q, "lodwater": q * 0, "lodbox": q * 0}
     solid = (w > 0) & (w != N["water"]) & (w != N["tallgrass"]) & (w != N["flower"]); top = w.shape[1] - 1 - solid[:, ::-1].argmax(1)
     f = fractal(n, 9, 7, 21); m = fractal(n, 5, 6, 22); h = 38 + f * 52 + np.clip(m - .5, 0, 1) ** 1.4 * 420; x = (np.arange(n) + .5) * c + o; near = np.maximum(abs(x - S / 2)[:, None], abs(x - S / 2)[None]) - S / 2
     t = np.clip(near / 160, 0, 1); h = h * t + 63 * (1 - t); i = np.clip(x.astype(int), 0, S - 1); ins = near < 0; h = np.where(ins, top[np.ix_(i, i)] + 1, h).astype(int)
@@ -523,4 +593,8 @@ def lods(w):
         if (sg == 1) == (ax == 0): v = v[:, ::-1]
         sm = np.where(mat == 13, 5, mat); cc = col.copy(); cc[5] = (.52, .37, .26); out.append(quads(s, v, (sg, 0, 0) if ax == 0 else (0, 0, sg), cc[sm[s]], sm[s]))
     s = h <= 62; wq = quads(s, P(s, (X, 62.888, Z), (X, 62.888, Z + c), (X + c, 62.888, Z + c), (X + c, 62.888, Z)), (0, 1, 0), np.tile(np.float32((.25, .46, .89)), (int(s.sum()), 1)), np.full(int(s.sum()), 12)); wq[..., 9] = .7
-    return {"lod": np.concatenate(out), "lodwater": wq}
+    box = np.zeros((12, 4, 30), np.float32); box[..., 9] = 1; box[..., 12:14] = 240; box[..., 14] = 15                 # the beams of three far beacons
+    for k, (x, z, r, tint) in enumerate(((44, 300, 1, (.98, .98, .98)), (68, 367, 1.5, (.70, .18, .15)), (26, 235, .5, (.09, .61, .61)))):
+        for j, (a, b) in enumerate((((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1)))):
+            q = box[4 * k + j]; q[:, 0] = x + r * np.float32([a[0], b[0], b[0], a[0]]); q[:, 2] = z + r * np.float32([a[1], b[1], b[1], a[1]]); q[:, 1] = 64, 64, 420, 420; q[:, 3:6] = ((0, 0, -1), (1, 0, 0), (0, 0, 1), (-1, 0, 0))[j]; q[:, 6:9] = tint
+    return {"lod": np.concatenate(out), "lodwater": wq, "lodbox": box}
