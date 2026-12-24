@@ -55,7 +55,7 @@ void main() {
     float phase = mix(phaseHG(mu, 0.6), 0.08, 0.5);
     vec3 amb = skyData(4) / PI * 0.8;
 #else
-    vec3 amb = toLinear(fogColor);
+    vec3 amb = toLinear(fogColor); amb = mix(vec3(luma(amb)), amb, 0.75) * 0.9 + vec3(0.0085, 0.0068, 0.0062);      // smoke in the colour of the biome
 #endif
     // on the shadow map and in the voxel grid the ray is a straight line too
     vec3 sc0 = shadowClip(o), scd = mat3(shadowProjection) * (mat3(shadowModelView) * rd);
@@ -82,10 +82,9 @@ void main() {
         vec3 sig, S;
 #if defined DIM_NETHER
         float n = textureLod(cloudNoise, (wp + vec3(0.0, -frameTimeCounter * 0.8, frameTimeCounter * 0.3)) / 90.0, 0.0).r;
-        float dens = (0.0022 + 0.016 * smoothstep(0.35, 0.80, n)) * FOG_DENSITY;
-        dens *= 1.0 + 1.5 * smoothstep(60.0, 30.0, wp.y);
+        float low = exp(-max(wp.y - 32.0, 0.0) / 11.0), dens = (0.0014 + 0.0085 * smoothstep(0.38, 0.80, n)) * (1.0 + 1.2 * low) * FOG_DENSITY;
         sig = vec3(dens);
-        S = (amb * 1.0 + vec3(0.9, 0.22, 0.05) * 0.20 * smoothstep(64.0, 28.0, wp.y)) * dens;
+        S = (amb + vec3(0.150, 0.036, 0.007) * low * (0.35 + 1.1 * n)) * dens;          // lit from below, close over the lava sea
 #elif defined DIM_END
         float n = textureLod(cloudNoise, (wp + vec3(frameTimeCounter * 0.9, 0.0, 0.0)) / 130.0, 0.0).r;
         float dens = 0.011 * smoothstep(0.35, 0.8, n) * exp(-sq((wp.y - 52.0) / 26.0)) * FOG_DENSITY + 0.0004;

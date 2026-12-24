@@ -56,11 +56,11 @@ bool isCrafted(int id) { return id == ID_LOG || id == ID_WOOD || id == ID_MASONR
 // Detail averages out by itself this way and can stay until it really is too small to see: surfaces look the same from near and far
 uniform sampler2D noiseLod;        // sizes 128 to 4, see tools/generate.py
 float gPx = 0.001;
-vec4 nz(vec2 p, float s) {
-    if (gPx * s < 0.0064) return textureLod(noisetex, p, 0.0);
-    int k = int(min(log2(gPx * s * 256.0) + 0.3, 6.0)); float n = float(256 >> k); vec2 o = k == 1 ? vec2(1.0) : vec2(131.0, 129.0 - 2.0 * n + 2.0 * float(k - 2));
+vec4 nzHalved(vec2 p, int k) {     // the noise halved k times, 1 to 6
+    float n = float(256 >> k); vec2 o = k == 1 ? vec2(1.0) : vec2(131.0, 129.0 - 2.0 * n + 2.0 * float(k - 2));
     return textureLod(noiseLod, (fract(p) * n + o) / vec2(196.0, 134.0), 0.0);
 }
+vec4 nz(vec2 p, float s) { return gPx * s < 0.0064 ? textureLod(noisetex, p, 0.0) : nzHalved(p, int(min(log2(gPx * s * 256.0) + 0.3, 6.0))); }
 float cellVis(float s) { return 1.0 - smoothstep(0.22, 0.70, gPx * s); }        // cells, s of them per block
 #ifdef WORN_METAL
 #define MZ(p, s) nz(p, s)
@@ -95,6 +95,35 @@ vec3 stones(vec2 p, float period) {
         if (l < d1) { d2 = d1; d1 = l; id = w; } else d2 = min(d2, l);
     }
     return vec3(d2 - d1, hash12(id + 17.3), d1);
+}
+// Random bits for the cell i and the ones to its right, above, and both, all at once. n: cells before it all comes back
+uvec4 corners(vec2 i, vec2 n) {
+    uvec2 a = uvec2(cellOf(i, n) + 0.5), b = uvec2(cellOf(i + 1.0, n) + 0.5); uvec4 h = uvec4(a.x, b.x, a.x, b.x) * 1597334677u ^ uvec4(a.yy, b.yy) * 3812015801u ^ uint(n.x * 8.0 + n.y * 1024.0);
+    h = (h ^ (h >> 15)) * 2246822519u; h = (h ^ (h >> 13)) * 3266489917u; return h ^ (h >> 16);
+}
+// Soft noise in two layers, s cells per block. Pictures of noise come back after a block or two, and along a border the eye sees that at once. This one does not before WRAP
+vec2 wild(vec2 q, vec2 s) {
+    vec2 p = q * s, i = floor(p), f = p - i, w = WRAP * s; f = f * f * (3.0 - 2.0 * f);
+    uvec4 h = corners(i, w);
+    vec4 m = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+    return vec2(dot(vec4(h & 65535u), m), dot(vec4(h >> 16), m)) / 65535.0;
+}
+// Broken rock: plates with straight edges, each tilted its own way. x: distance to the crack, y: random value of the plate, z: height of its face, 0..1
+vec3 plates(vec2 p, vec2 n) {
+    vec2 c = floor(p - 0.5), f = p - c; uvec4 h = corners(c, n);        // the middle of a plate stays near the middle of its cell, so four cells are enough
+    vec4 x = vec4(0.22, 1.22, 0.22, 1.22) - f.x + vec4(h & 255u) * (0.56 / 255.0), y = vec4(0.22, 0.22, 1.22, 1.22) - f.y + vec4((h >> 8) & 255u) * (0.56 / 255.0), d = x * x + y * y;
+    vec2 lo = min(d.xz, d.yw), hi = max(d.xz, d.yw); float d1 = min(lo.x, lo.y), d2 = min(max(lo.x, lo.y), min(hi.x, hi.y));
+    vec4 a = vec4(equal(d, vec4(d1))), b = vec4(equal(d, vec4(d2))); vec2 r = vec2(dot(x, a), dot(y, a));      // the nearest and the next
+    float v = dot(vec4(h >> 24), a) / 255.0; vec2 tilt = vec2(dot(vec4((h >> 16) & 15u), a), dot(vec4((h >> 20) & 15u), a)) / 15.0 - 0.5;
+    return vec3((d2 - d1) * 0.5 / max(length(vec2(dot(x, b), dot(y, b)) - r), 1e-3), v, sat(0.5 + (v - 0.5) * 0.60 - dot(r, tilt) * 1.5));
+}
+// Netherrack: a cracked crust, on the walls in beds that rise and fall. M: broad noise. x: crack 0..1, y: random value of the plate, z: height of its face. Cracks gape in some places and are closed in others
+vec2 crustBend = vec2(0.0);        // the same for all points of a pixel, set once from where it meets the face
+vec2 bendAt(vec2 q) { return nzHalved(q * K(1.0 / 13.0), 5).ra - 0.5; }
+vec3 crust(vec2 q, bool top, vec4 M) {
+    vec2 W = crustBend, s = top ? vec2(K(0.82), K(0.92)) : vec2(K(0.55), K(0.80));
+    vec3 a = plates(q * s + (M.ra - 0.5) * 0.19 + W * (top ? vec2(2.2) : vec2(2.0, 3.6)), s * WRAP); float wide = smoothstep(-0.16, 0.20, W.y - W.x * 0.6 + (a.y - 0.5) * 0.6);
+    return vec3(mix(1.0, smoothstep(0.006, 0.035 + 0.060 * wide, a.x), 0.16 + 0.84 * wide), a.yz);
 }
 // Sponge: round holes of two sizes in a flat skin, steep at the rim. 1: outside, 0: at the bottom of the largest. M: broad noise
 float spongePores(vec2 q, vec2 M) {
@@ -139,11 +168,12 @@ void terrainMaterial(int id, vec3 tex, vec3 mean, vec2 q, bool top, float px, in
         alb = mean * mix(vec3(1.0), rel, 0.35) * (0.74 + 0.50 * body) * (1.0 - 0.46 * big) * (1.0 - 0.36 * small) * (0.92 + 0.16 * L.r) * (1.0 + grain * 0.14);
         h = body * 0.022 - big * 0.040 - small * 0.007;
         smoothness = 0.14 + 0.10 * F.r;
-    } else if (id == ID_NETHER || (id == ID_NYLIUM && !top)) {      // netherrack: knotted, fleshy lumps with dark hollows
-        float lump = M.g, knot = F.g, thr = smoothstep(0.06, 0.0, abs(M.r - 0.5 + (F.r - 0.5) * 0.35)) * mid;
-        alb = mean * mix(vec3(1.0), rel, 0.35) * (0.30 + 1.05 * (lump * 0.6 + knot * 0.4)) * (0.88 + 0.24 * L.r) * (1.0 + grain * 0.14);
-        alb = mix(alb, mean * vec3(1.9, 1.5, 1.4), thr * 0.30);
-        h = lump * 0.060 + knot * 0.014 + thr * 0.004; smoothness = 0.14 + 0.16 * knot;
+    } else if (id == ID_NETHER || (id == ID_NYLIUM && !top)) {      // netherrack: a dry crust of dark volcanic rock, broken into angular plates, dusted with ash
+        float v = mid * cellVis(1.3), v2 = fine * cellVis(K(3.1)); vec3 a = v > 0.0 ? crust(q, top, M) : vec3(0.5), b = v2 > 0.0 ? plates(q * K(3.1) + (F.ra - 0.5) * 0.24, vec2(K(3.1) * WRAP)) : vec3(0.5);
+        float gap = mix(1.0, a.x, v), chip = mix(1.0, smoothstep(0.0, 0.05, b.x), v2 * smoothstep(0.42, 0.62, L.g)), ash = smoothstep(0.46, 0.66, L.r * 0.55 + M.a * 0.45) * (top ? 0.60 : 0.25);
+        alb = mix(mean, luma(mean) * vec3(1.36, 0.92, 0.70), 0.62) * mix(vec3(1.0), rel, 0.22) * (0.80 + 0.40 * mix(0.5, a.y, v)) * (0.86 + 0.28 * mix(0.5, b.y, v2)) * (0.72 + 0.56 * (M.r * 0.5 + F.r * 0.5)) * (1.0 + grain * 0.26);
+        alb = mix(alb, luma(mean) * vec3(0.66, 0.60, 0.52) * (0.70 + 0.60 * F.r), ash) * mix(0.28, 1.0, gap) * mix(0.66, 1.0, chip);
+        h = mix(0.5, a.z, v) * 0.040 + gap * 0.020 + b.z * v2 * 0.007 + chip * 0.003 + F.r * 0.006 + grain * 0.0015; smoothness = 0.10 + 0.06 * F.a;
     } else if (id == ID_SOULSAND) {                 // loose sand sinking into hollows; the faces of the sprite stay visible
         float pit = smoothstep(0.30, 0.62, M.r * 0.7 + F.r * 0.3), rim = smoothstep(0.10, 0.0, abs(M.r * 0.7 + F.r * 0.3 - 0.46)) * mid, flow = mix(0.5, 0.5 + 0.5 * sin((M.r * 9.0 + L.r * 14.0) * TAU * 0.5), mid);
         alb = mean * mix(vec3(1.0), rel, 0.75) * (0.55 + 0.50 * pit + 0.12 * flow) * (1.0 + 0.22 * rim) * (1.0 + grain * 0.40);
@@ -453,7 +483,12 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, boo
             float e = 0.5 - max(c.x, c.x * 0.5 + c.y * 0.8660254), v = 1.0 - smoothstep(0.018, 0.050, px), wall = mix(0.4, 1.0 - smoothstep(0.05, 0.13, e), v), full = step(0.55, hash12(id2 + 3.0));
             alb = mix(mean, tex, 0.60) * mix(mix(0.46, 0.92, full), 1.22, wall) * mix(vec3(1.0), vec3(1.10, 0.86, 0.55), full * (1.0 - wall) * v) * (0.86 + 0.28 * F.r);
             h = wall * 0.030 + full * (1.0 - wall) * 0.016 + F.r * 0.002; smoothness = mix(0.36, 0.82, full * (1.0 - wall) * v);
-        } else if (id == ID_WART || id == 108) {        // swollen nodules grown together
+        } else if (id == ID_WART) {         // canopy of the great fungi: dry tufts, dark between them
+            vec3 a = (mid = min(mid, cellVis(K(2.9)))) > 0.0 ? stones(q * K(2.9) + (M.rg - 0.5) * 0.9, K(2.9) * WRAP) : vec3(0.5, 0.5, 0.4);
+            float dome = mix(0.6, 1.0 - sq(min(a.z * 1.15, 1.0)), mid), leaf = F.g * 0.6 + F.r * 0.4; vec3 c = mix(mean, tex, 0.30);
+            alb = mix(vec3(luma(c)), c, 0.70) * (0.24 + 0.46 * dome + 0.60 * leaf) * (0.86 + 0.28 * a.y);
+            h = dome * 0.050 + leaf * 0.016; smoothness = 0.10 + 0.08 * leaf;
+        } else if (id == 108) {             // shroomlight: swollen nodules grown together
             vec3 a = (mid = min(mid, cellVis(K(6.0)))) > 0.0 ? stones(q * K(6.0) + (M.rg - 0.5) * 0.8, K(6.0) * WRAP) : vec3(0.5, 0.5, 0.4);
             float dome = mix(0.6, 1.0 - sq(min(a.z * 1.25, 1.0)), mid);
             alb = tex * (0.46 + 0.66 * dome) * (0.82 + 0.36 * a.y) * (0.84 + 0.32 * F.r);
@@ -480,11 +515,11 @@ void craftedMaterial(int id, vec3 tex, vec3 mean, vec4 rect, vec2 q, vec2 f, boo
         } else if (id == 104) {             // sea lantern: ground glass between ridges
             float seam = spriteSeam(rect, f, 0.15 + px * n) * vis;
             alb = tex * (0.88 + 0.16 * M.r + 0.08 * F.r) * mix(1.0, 0.70, seam); h = lv * 0.024 - seam * 0.006 + F.r * 0.001; smoothness = 0.74 - 0.3 * seam;
-        } else if (id == 106) {             // magma: crusts drift on the melt
-            vec3 a = (mid = min(mid, cellVis(K(3.3)))) > 0.0 ? stones(q * K(3.3) + (M.rg - 0.5) * 0.7, K(3.3) * WRAP) : vec3(0.5);
-            float crk = (1.0 - smoothstep(0.02, 0.12, a.x)) * mid, hot = smoothstep(0.62, 0.95, lv);
-            alb = mix(tex * (0.50 + 0.60 * F.r) * (0.75 + 0.5 * a.y), mix(tex, vec3(1.0, 0.24, 0.03), 0.75), max(crk * 0.85, hot * 0.5));
-            h = (1.0 - max(crk, hot)) * 0.040 + F.r * 0.010; smoothness = 0.22 + 0.16 * F.r;
+        } else if (id == 106) {             // magma: cooled plates, the melt shines through the cracks
+            mid = min(mid, cellVis(K(1.9))); vec3 a = mid > 0.0 ? plates(q * K(1.9) + (M.rg - 0.5) * 0.45, vec2(K(1.9) * WRAP)) : vec3(0.3, 0.5, 0.5);
+            float w = 0.025 + 0.085 * M.b, hot = mix(0.22, smoothstep(w, w * 0.25, a.x), mid), warm = smoothstep(w * 3.5, w, a.x) * mid;
+            alb = mix(luma(mean) * vec3(0.52, 0.36, 0.31) * (0.70 + 0.60 * F.r) * (0.75 + 0.5 * a.y) + vec3(0.10, 0.012, 0.0) * warm, vec3(1.0, 0.30, 0.045) * (0.65 + 0.35 * lv + 0.25 * F.g), hot);
+            h = (1.0 - hot) * (0.028 + 0.016 * a.z) + F.r * 0.006; smoothness = 0.16 + 0.12 * F.r;
         } else if (id == ID_SCULK) {        // soft, creased tissue
             float fold = smoothstep(0.0, 0.16, abs(M.r - 0.5 + (F.r - 0.5) * 0.18));
             alb = tex * (0.60 + 0.50 * mix(0.7, fold, mid)) * (0.84 + 0.32 * F.g); h = fold * 0.024 * mid + F.g * 0.006 + lv * 0.010; smoothness = 0.46 + 0.14 * fold;
@@ -533,12 +568,13 @@ float drawnHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec3 mean) {
         vec2 p = q * K(7.0), s = vec2(1.0, 896.0 / 517.0), a = mod(p, s) - s * 0.5, b = mod(p - s * 0.5, s) - s * 0.5, d = dot(a, a) < dot(b, b) ? a : b, c = abs(d), id2 = cellOf(floor(p - d + 0.25), vec2(K(7.0) * WRAP));
         return mix(0.62, max(1.0 - smoothstep(0.05, 0.13, 0.5 - max(c.x, c.x * 0.5 + c.y * 0.8660254)), step(0.55, hash12(id2 + 3.0)) * 0.55), 1.0 - smoothstep(0.018, 0.050, gPx));
     }
-    bool sponge = id == ID_SPONGE, wart = id == ID_WART || id == 108, glow = id == ID_GLOWSTONE, magma = id == 106;
-    float lv = sponge || wart || glow ? 0.0 : spriteLevel(rect, fq, mean);
-    if (!(sponge || wart || glow || magma)) return lv;
-    vec3 M = nz(q * K(1.0 / 1.9), 0.53).rgb; if (sponge) return spongePores(q, M.rg); vec2 k = wart ? vec2(K(6.0), 0.8) : glow ? vec2(K(4.6), 0.5) : vec2(K(3.3), 0.7);       // as in craftedMaterial
+    bool sponge = id == ID_SPONGE, wart = id == ID_WART, bulb = id == 108, glow = id == ID_GLOWSTONE, magma = id == 106;
+    if (!(sponge || wart || bulb || glow || magma)) return spriteLevel(rect, fq, mean);
+    vec3 M = nz(q * K(1.0 / 1.9), 0.53).rgb; if (sponge) return spongePores(q, M.rg);
+    if (magma) { vec3 a = plates(q * K(1.9) + (M.rg - 0.5) * 0.45, vec2(K(1.9) * WRAP)); float w = 0.025 + 0.085 * M.b; return smoothstep(w * 0.25, w, a.x) * (0.65 + 0.35 * a.z); }
+    vec2 k = wart ? vec2(K(2.9), 0.9) : bulb ? vec2(K(6.0), 0.8) : vec2(K(4.6), 0.5);       // as in craftedMaterial
     vec3 a = stones(q * k.x + (M.rg - 0.5) * k.y, k.x * WRAP);
-    return wart ? 1.0 - sq(min(a.z * 1.25, 1.0)) : glow ? (0.4 + 0.6 * a.y) * smoothstep(0.0, 0.09, a.x) : min(smoothstep(0.02, 0.12, a.x), 1.0 - smoothstep(0.62, 0.95, lv));
+    return wart ? 1.0 - sq(min(a.z * 1.15, 1.0)) : bulb ? 1.0 - sq(min(a.z * 1.25, 1.0)) : (0.4 + 0.6 * a.y) * smoothstep(0.0, 0.09, a.x);
 }
 float reliefHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec4 host) {
     vec3 mean = host.rgb;
@@ -570,7 +606,7 @@ float reliefHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec4 host) {
     }
     if (id == ID_DRIP) return smoothstep(0.25, 0.75, nz(vec2((q.x + (nz(vec2(q.x * K(0.30), q.y * K(0.08)), 0.30).r - 0.5) * 0.5) * K(0.85), q.y * K(0.06)), 0.85).r);
     if (id == ID_TUFF) { vec3 s = stones(q * K(5.2) + (nz(q * K(1.9), 1.90).ra - 0.5) * 0.35, K(5.2) * WRAP); return 0.5 * M.r + 0.5 * smoothstep(0.62, 0.66, s.y) * smoothstep(0.10, 0.20, s.x); }
-    if (id == ID_NETHER || id == ID_NYLIUM) return smoothstep(0.15, 0.75, M.g);
+    if (id == ID_NETHER || id == ID_NYLIUM) { vec3 a = crust(q, ends, M); return (0.60 + 0.40 * a.z) * (0.18 + 0.82 * a.x); }
     if (id == ID_PORE) return 1.0 - smoothstep(0.52, 0.66, M.g);
     vec4 F = nz(q * K(1.9), 1.90);
     return smoothstep(0.25, 0.75, id == ID_SOULSAND ? M.r * 0.7 + F.r * 0.3 : id == ID_DIRT || id == ID_GRASS || id == ID_LITTER ? M.g * 0.5 + F.r * 0.3 + M.r * 0.2 : M.r * 0.55 + M.a * 0.20 + F.r * 0.25);
@@ -605,14 +641,6 @@ int groundAt(ivec3 p, ivec3 n) {
     int id = int(texelFetch(voxelSampler, p, 0).r); id = id == VX_SAND ? ID_SAND : id == VX_SNOW ? ID_SNOW : id;
     if (!isGround(id)) return 0;
     int above = int(texelFetch(voxelSampler, p + n, 0).r); return above == 0 || above == ID_PARTIAL || above == ID_WATER ? id : 0;
-}
-// Soft noise in two layers, s cells per block. Pictures of noise come back after a block or two, and along a border the eye sees that at once. This one does not before WRAP
-vec2 wild(vec2 q, vec2 s) {
-    vec2 p = q * s, i = floor(p), f = p - i, w = WRAP * s; f = f * f * (3.0 - 2.0 * f);
-    uvec2 a = uvec2(cellOf(i, w) + 0.5), b = uvec2(cellOf(i + 1.0, w) + 0.5); uvec4 h = uvec4(a.x, b.x, a.x, b.x) * 1597334677u ^ uvec4(a.yy, b.yy) * 3812015801u ^ uint(s.x * 1024.0 + s.y * 131072.0);         // the four corners at once
-    h = (h ^ (h >> 15)) * 2246822519u; h = (h ^ (h >> 13)) * 3266489917u; h ^= h >> 16;
-    vec4 m = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
-    return vec2(dot(vec4(h & 65535u), m), dot(vec4(h >> 16), m)) / 65535.0;
 }
 // Which block shows at this point. Beds of rock reach into each other sideways and hardly up or down. Loose ground spreads over the rock next to it and
 // runs down the rock below it, up to two blocks, but no rock gets into loose ground. Both sides of a border evaluate the same field, so the seam matches

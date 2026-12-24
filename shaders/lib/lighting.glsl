@@ -29,7 +29,7 @@ float blockCurve(float l) { float d = 15.0 * (1.0 - l); return (1.0 / (1.0 + 0.2
 
 vec3 minAmbient() {
 #if defined DIM_NETHER
-    vec3 c = toLinear(fogColor) * 0.9 + vec3(0.30, 0.19, 0.16);
+    vec3 c = toLinear(fogColor) * 0.6 + vec3(0.420, 0.330, 0.295);
     return c * (0.6 + 0.4 * MIN_LIGHT);
 #elif defined DIM_END
     return vec3(0.13, 0.10, 0.19) * (0.6 + 0.4 * MIN_LIGHT);

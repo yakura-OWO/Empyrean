@@ -927,6 +927,7 @@ void main() {
             }
         }
 #endif
+        if (ore || isNatural(id)) crustBend = bendAt(q);
         vec2 wr = (textureLod(noisetex, q * K(0.9), 0.0).ra - 0.5) * (crafted ? (id == ID_LOG || isMineral(id) ? 1.6 : 0.35) : 2.4);      // bends the pixel grid
         vec2 fq = (uv - sprite.xy) / sprite.zw;
         if (id == ID_SMOOTH) wr = vec2(0.0);
@@ -1011,7 +1012,7 @@ void main() {
             emission *= 1.0 - rim;
 #endif
         }
-        if (isGlowing(id)) { float a0 = 0.0, b0 = 0.0, c0 = 0.0; emission = 0.0; builtinMaterial(bid, toSrgb(mix(tx, m, 0.5)), a0, b0, emission, c0); }       // follows the new surface
+        if (isGlowing(id)) { float a0 = 0.0, b0 = 0.0, c0 = 0.0; emission = 0.0; builtinMaterial(bid, toSrgb(mix(tx, m, id == 106 ? 1.0 : 0.5)), a0, b0, emission, c0); }       // follows the new surface
         float white = 0.0;
         if (soft && isGround(id) && lm.y > 0.80) {          // snow settles on natural ground under the open sky, in patches at first
             float sn = snowAmount() * smoothstep(0.80, 0.95, lm.y);
