@@ -88,13 +88,13 @@ vec4 detail(vec2 p, float w, float s) { return w > 0.0 ? mix(vec4(0.5), nz(p, s)
 vec2 grassUV(vec2 q, float a, vec2 s) { float c = cos(a), n = sin(a); return vec2(dot(q, vec2(K(c * s.x), K(-n * s.x))), dot(q, vec2(K(n * s.y), K(c * s.y)))); }
 // cells of pebbles / cobbles. x: distance to the gap, y: random value of the stone
 vec3 stones(vec2 p, float period) {
-    vec2 c = floor(p), id = c, o = vec2(0.0); float d1 = 9.0, d2 = 9.0;
+    vec2 c = floor(p), id = c; float d1 = 81.0, d2 = 81.0;         // compared as squares: two roots instead of nine
     for (int i = 0; i < 9; i++) {
         vec2 k = c + vec2(i % 3 - 1, i / 3 - 1), w = cellOf(k, vec2(period)), r = k + 0.12 + 0.76 * vec2(hash12(w + 3.7), hash12(w + 41.3)) - p;
-        float l = length(r);
+        float l = dot(r, r);
         if (l < d1) { d2 = d1; d1 = l; id = w; } else d2 = min(d2, l);
     }
-    return vec3(d2 - d1, hash12(id + 17.3), d1);
+    d1 = sqrt(d1); return vec3(sqrt(d2) - d1, hash12(id + 17.3), d1);
 }
 // Random bits for the cell i and the ones to its right, above, and both, all at once. n: cells before it all comes back
 uvec4 corners(vec2 i, vec2 n) {
@@ -577,82 +577,95 @@ float spriteRelief(vec4 rect, vec2 fq, vec3 mean) {
     vec4 h = smoothstep(0.64, 0.90, r / max(mean.r, 0.02)) * (1.0 - smoothstep(1.22, 1.50, b / max(r, 0.02) * mean.r / max(mean.b, 0.02)));
     return mix(mix(h.w, h.z, f.x), mix(h.x, h.y, f.x), f.y);
 }
-// The same for wool and everything that keeps its drawing. One branch: this runs many times per pixel, ordinary rock must not pay for it
-float drawnHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec3 mean) {
-    if (id == ID_WOOL) return knit(q).x;
-    if (id == ID_HAY) {
-        if (ends) return 1.0;
-        float c = fract(q.x * K(20.0) + (nz(vec2(q.x * K(0.9), q.y * K(0.33)), 0.90).r - 0.5) * 3.2); return sqrt(sat(4.0 * c * (1.0 - c)));
-    }
-    if (id == ID_COMB) {
-        vec2 p = q * K(7.0), s = vec2(1.0, 896.0 / 517.0), a = mod(p, s) - s * 0.5, b = mod(p - s * 0.5, s) - s * 0.5, d = dot(a, a) < dot(b, b) ? a : b, c = abs(d), id2 = cellOf(floor(p - d + 0.25), vec2(K(7.0) * WRAP));
-        return mix(0.62, max(1.0 - smoothstep(0.05, 0.13, 0.5 - max(c.x, c.x * 0.5 + c.y * 0.8660254)), step(0.55, hash12(id2 + 3.0)) * 0.55), 1.0 - smoothstep(0.018, 0.050, gPx));
-    }
-    bool sponge = id == ID_SPONGE, wart = id == ID_WART, bulb = id == 108, glow = id == ID_GLOWSTONE, magma = id == 106;
-    if (!(sponge || wart || bulb || glow || magma)) return spriteLevel(rect, fq, mean);
-    vec3 M = nz(q * K(1.0 / 1.9), 0.53).rgb; if (sponge) return spongePores(q, M.rg);
-    if (magma) { vec3 a = plates(q * K(1.9) + (M.rg - 0.5) * 0.45, vec2(K(1.9) * WRAP)); float w = 0.025 + 0.085 * M.b; return smoothstep(w * 0.25, w, a.x) * (0.65 + 0.35 * a.z); }
-    vec2 k = wart ? vec2(K(2.9), 0.9) : bulb ? vec2(K(6.0), 0.8) : vec2(K(4.6), 0.5);       // as in craftedMaterial
-    vec3 a = stones(q * k.x + (M.rg - 0.5) * k.y, k.x * WRAP);
-    return wart ? 1.0 - sq(min(a.z * 1.15, 1.0)) : bulb ? 1.0 - sq(min(a.z * 1.25, 1.0)) : (0.4 + 0.6 * a.y) * smoothstep(0.0, 0.09, a.x);
-}
+// Height of the surface, 0..1. This runs many times per pixel. Most kinds are cells of some sort: they only pick a size and a shape here and share one call of stones(),
+// as every copy of that loop makes the program longer and all of it slower
 float reliefHeight(int id, bool ends, vec2 q, vec2 fq, vec4 rect, vec4 host) {
-    vec3 mean = host.rgb;
-    if (isOre(id)) {
-        float rim = 0.0;
-        if (host.w > 0.5) { vec2 d = 0.5 - abs(fq - 0.5); rim = 1.0 - smoothstep(RIM, RIM + 0.022, min(d.x, d.y)); if (rim >= 1.0) return 1.0; fq = clamp(fq, 1.5 * RIM, 1.0 - 1.5 * RIM); }
-        vec3 c; float m = oreMask(rect, fq, host, c), rock = nz(q * K(1.0 / 1.9), 0.53).r;
-        return max(max(rock * 0.50, rim), m > 0.2 ? oreBulge(m, stones(q * K(6.0), K(6.0) * WRAP)) : 0.0);
-    }
+    vec3 mean = host.rgb; bool ore = isOre(id);
     if (id == ID_MASONRY || id == ID_WOOD) return spriteRelief(rect, fq, mean);
-    if (id == ID_WOOL || isDrawn(id)) return drawnHeight(id, ends, q, fq, rect, mean);
-    vec4 M = nz(q * K(1.0 / 1.9), 0.53);
-    if (id == ID_COBBLE) return sqrt(smoothstep(0.02, 0.16, stones(q * K(2.7) + (M.rg - 0.5) * 0.35, K(2.7) * WRAP).x));
-    if (id == ID_GRAVEL) return sqrt(smoothstep(0.02, 0.22, stones(q * K(7.5) + (M.rg - 0.5) * 0.2, K(7.5) * WRAP).x));
-    if (id == ID_LOG) return ends ? 1.0 : smoothstep(0.02, 0.22, abs(nz(vec2(q.x * K(1.10) + (M.r - 0.5) * 0.16, q.y * K(0.16)), 1.10).r - 0.5));
-    if (id == ID_MINERAL && luma(toLinear(mean)) > 0.05) return 1.0 - sq(min(stones(q * K(4.5) + (M.rg - 0.5) * 0.7, K(4.5) * WRAP).z * 1.25, 1.0));
-    if (id == ID_MINERAL || id == 102 || id == 138) return smoothstep(0.0, 0.10, stones(q * K(3.6) + (M.rg - 0.5) * 0.5, K(3.6) * WRAP).x);
+    if (id == ID_WOOL) return knit(q).x;
+    vec4 M = nz(q * K(1.0 / 1.9), 0.53); vec2 w = M.rg - 0.5;
+    // s: cells per block, bent: how much the noise bends them. Either flat stones with gaps from lo to hi wide, uneven by tilt, or round ones: the wider, the lower round is
+    float s = 0.0, bent = 0.0, lo = 0.0, hi = 0.1, tilt = 0.0, ball = 0.0, m = 0.0, rim = 0.0;
+    if (ore) {
+        if (host.w > 0.5) { vec2 d = 0.5 - abs(fq - 0.5); rim = 1.0 - smoothstep(RIM, RIM + 0.022, min(d.x, d.y)); if (rim >= 1.0) return 1.0; fq = clamp(fq, 1.5 * RIM, 1.0 - 1.5 * RIM); }
+        vec3 c; m = oreMask(rect, fq, host, c); rim = max(M.r * 0.50, rim); if (m <= 0.2) return rim;
+        s = K(6.0);
+    }
+    else if (id == ID_NETHER || id == ID_NYLIUM) { vec3 a = crust(q, ends, M); return (0.60 + 0.40 * a.z) * (0.18 + 0.82 * a.x); }
+    else if (id == ID_END_STONE) return moonRock(q, ends, M);
+    else if (id == ID_COBBLE) { s = K(2.7); bent = 0.35; lo = 0.02; hi = 0.16; }
+    else if (id == ID_GRAVEL) { s = K(7.5); bent = 0.20; lo = 0.02; hi = 0.22; }
+    else if (id == ID_MINERAL && luma(toLinear(mean)) > 0.05) { s = K(4.5); bent = 0.7; ball = 1.25; }
+    else if (id == ID_MINERAL || id == 102 || id == 138) { s = K(3.6); bent = 0.5; }
+    else if (id == ID_SOULSOIL) { s = K(2.3); bent = 0.30; lo = 0.015; hi = 0.085; }
+    else if (id == ID_BLACKSTONE) { s = K(1.9); bent = 0.55; hi = 0.035; tilt = 0.65; w = M.ra - 0.5; }
+    else if (id == ID_BEDROCK) { s = K(1.5); bent = 0.9; lo = 0.01; hi = 0.12; tilt = 0.55; }
+    else if (id == ID_MOSS) { s = K(2.9); bent = 0.9; ball = 1.15; }
+    else if (id == ID_TUFF) { s = K(5.2); bent = 0.35; w = nz(q * K(1.9), 1.90).ra - 0.5; }
+    else if (id == ID_BASALT) {
+        if (!ends) { float c = fract(q.x * K(3.5) + (nz(vec2(q.x * K(0.25), q.y * K(0.12)), 0.25).r - 0.5) * 0.5); return sqrt(sat(4.0 * c * (1.0 - c))); }
+        s = K(3.5); lo = 0.02; hi = 0.14;
+    }
+    else if (isDrawn(id)) {
+        if (id == ID_WART) { s = K(2.9); bent = 0.9; ball = 1.15; } else if (id == 108) { s = K(6.0); bent = 0.8; ball = 1.25; } else if (id == ID_GLOWSTONE) { s = K(4.6); bent = 0.5; hi = 0.09; tilt = 0.6; }       // as in craftedMaterial
+        else if (id == ID_SPONGE) return spongePores(q, M.rg);
+        else if (id == 106) { vec3 a = plates(q * K(1.9) + w * 0.45, vec2(K(1.9) * WRAP)); float g = 0.025 + 0.085 * M.b; return smoothstep(g * 0.25, g, a.x) * (0.65 + 0.35 * a.z); }
+        else if (id == ID_HAY) {
+            if (ends) return 1.0;
+            float c = fract(q.x * K(20.0) + (nz(vec2(q.x * K(0.9), q.y * K(0.33)), 0.90).r - 0.5) * 3.2); return sqrt(sat(4.0 * c * (1.0 - c)));
+        }
+        else if (id == ID_COMB) {
+            vec2 p = q * K(7.0), n = vec2(1.0, 896.0 / 517.0), a = mod(p, n) - n * 0.5, b = mod(p - n * 0.5, n) - n * 0.5, d = dot(a, a) < dot(b, b) ? a : b, c = abs(d), id2 = cellOf(floor(p - d + 0.25), vec2(K(7.0) * WRAP));
+            return mix(0.62, max(1.0 - smoothstep(0.05, 0.13, 0.5 - max(c.x, c.x * 0.5 + c.y * 0.8660254)), step(0.55, hash12(id2 + 3.0)) * 0.55), 1.0 - smoothstep(0.018, 0.050, gPx));
+        }
+        else return spriteLevel(rect, fq, mean);
+    }
+    if (s > 0.0) {
+        vec3 a = stones(q * s + w * bent, s * WRAP);
+        if (ore) return max(rim, oreBulge(m, a));
+        if (id == ID_TUFF) return 0.5 * M.r + 0.5 * smoothstep(0.62, 0.66, a.y) * smoothstep(0.10, 0.20, a.x);
+        if (ball > 0.0) return 1.0 - sq(min(a.z * ball, 1.0));
+        float h = smoothstep(lo, hi, a.x) * (1.0 - tilt + tilt * a.y); return id == ID_COBBLE || id == ID_GRAVEL ? sqrt(h) : h;
+    }
+    if (id == ID_LOG) return ends ? 1.0 : smoothstep(0.02, 0.22, abs(nz(vec2(q.x * K(1.10) + w.x * 0.16, q.y * K(0.16)), 1.10).r - 0.5));
     if (id == ID_SLATE && !ends) {
-        float L = nz(q * K(1.0 / 13.0), 0.08).r, y = q.y + ((L - 0.5) * 1.5 + (M.r - 0.5) * 0.20) * 0.35, a = nz(vec2(q.x * K(0.11) + y * 0.1875, y * 0.75), 0.75).r;
+        float L = nz(q * K(1.0 / 13.0), 0.08).r, y = q.y + ((L - 0.5) * 1.5 + w.x * 0.20) * 0.35, a = nz(vec2(q.x * K(0.11) + y * 0.1875, y * 0.75), 0.75).r;
         return smoothstep(0.40, 0.47, a) * 0.5 + smoothstep(0.54, 0.61, a) * 0.5;
     }
-    if (id == ID_SOULSOIL) return smoothstep(0.015, 0.085, stones(q * K(2.3) + (M.rg - 0.5) * 0.30, K(2.3) * WRAP).x);
-    if (id == ID_BLACKSTONE) { vec3 s = stones(q * K(1.9) + (M.ra - 0.5) * 0.55, K(1.9) * WRAP); return (0.35 + 0.65 * s.y) * smoothstep(0.0, 0.035, s.x); }
-    if (id == ID_BEDROCK) { vec3 s = stones(q * K(1.5) + (M.rg - 0.5) * 0.9, K(1.5) * WRAP); return (0.45 + 0.55 * s.y) * smoothstep(0.01, 0.12, s.x); }
-    if (id == ID_MOSS) return 1.0 - sq(min(stones(q * K(2.9) + (M.rg - 0.5) * 0.9, K(2.9) * WRAP).z * 1.15, 1.0));
-    if (id == ID_BASALT) {
-        if (ends) return smoothstep(0.02, 0.14, stones(q * K(3.5), K(3.5) * WRAP).x);
-        float c = fract(q.x * K(3.5) + (nz(vec2(q.x * K(0.25), q.y * K(0.12)), 0.25).r - 0.5) * 0.5); return sqrt(sat(4.0 * c * (1.0 - c)));
-    }
     if (id == ID_DRIP) return smoothstep(0.25, 0.75, nz(vec2((q.x + (nz(vec2(q.x * K(0.30), q.y * K(0.08)), 0.30).r - 0.5) * 0.5) * K(0.85), q.y * K(0.06)), 0.85).r);
-    if (id == ID_TUFF) { vec3 s = stones(q * K(5.2) + (nz(q * K(1.9), 1.90).ra - 0.5) * 0.35, K(5.2) * WRAP); return 0.5 * M.r + 0.5 * smoothstep(0.62, 0.66, s.y) * smoothstep(0.10, 0.20, s.x); }
-    if (id == ID_END_STONE) return moonRock(q, ends, M);
-    if (id == ID_NETHER || id == ID_NYLIUM) { vec3 a = crust(q, ends, M); return (0.60 + 0.40 * a.z) * (0.18 + 0.82 * a.x); }
     if (id == ID_PORE) return 1.0 - smoothstep(0.52, 0.66, M.g);
     vec4 F = nz(q * K(1.9), 1.90);
     return smoothstep(0.25, 0.75, id == ID_SOULSAND ? M.r * 0.7 + F.r * 0.3 : id == ID_DIRT || id == ID_GRASS || id == ID_LITTER ? M.g * 0.5 + F.r * 0.3 + M.r * 0.2 : M.r * 0.55 + M.a * 0.20 + F.r * 0.25);
 }
 // V, L: directions in the frame of the face, z along its normal. scale: from blocks to fq. Returns the shift in blocks.
+// close: 1 near by, where the shift is seen, 0 where only the shading is left: one look at the height, one towards the sun. seen: 0 once the pattern is too small as well
 // height: 0..1 at the visible point, shade: share of the sun that reaches it
-vec2 reliefShift(int id, bool ends, vec2 q, vec2 fq, vec2 scale, vec4 rect, vec4 mean, vec3 V, vec3 L, float depth, float dither, out float height, out float shade) {
-    vec2 ray = -V.xy / max(V.z, 0.22) * depth;
-    float steps = mix(14.0, 7.0, sat(V.z)) * (id == ID_SPONGE ? 2.0 : 1.0), dt = 1.0 / steps, t = 0.0, h = reliefHeight(id, ends, q, fq, rect, mean), t0 = 0.0, h0 = h;
-    for (int i = 0; i < 28 && 1.0 - t > h; i++) {         // no whole number of steps: it would jump while the view turns
-        t0 = t; h0 = h; t = min(t + dt, 1.0);
-        vec2 o = ray * t; h = reliefHeight(id, ends, q + o, fq + o * scale, rect, mean);
-    }
-    float a = (1.0 - t0) - h0, b = h - (1.0 - t);          // crossing between the last two samples
-    t = mix(t0, t, a + b > 1e-4 ? sat(a / (a + b)) : 0.0);
-    vec2 o = ray * t; height = 1.0 - t; shade = 1.0;
-    if (L.z > 0.05 && height < 0.95) {
-        vec2 s = L.xy / max(L.z, 0.25) * depth; float block = 0.0;
-        for (int i = 0; i < 4; i++) {
-            float k = (float(i) + 0.4 + 0.6 * dither) * 0.25 * (1.0 - height); vec2 p = o + s * k;
-            block = max(block, (reliefHeight(id, ends, q + p, fq + p * scale, rect, mean) - height - k) * 4.0);
+// All looks at the height share one loop: the code of reliefHeight is long, and every further copy of it slows down all of them
+vec2 reliefShift(int id, bool ends, vec2 q, vec2 fq, vec2 scale, vec4 rect, vec4 mean, vec3 V, vec3 L, float full, float close, float seen, float dither, float px, out float height, out float shade) {
+    float depth = full * close, hN = 1.0, sN = 1.0, hF = 1.0, sF = 1.0; vec2 ray = -V.xy / max(V.z, 0.22) * depth, sun = L.xy / max(L.z, 0.25), o = vec2(0.0), at = o;
+    if (close > 0.0 || seen > 0.0) {
+        // as many steps as the way along the surface needs, not one for less than two pixels: seen from the front a third of what a flat angle takes. No whole number, it would jump while the view turns
+        float dt = 1.0 / (min(1.5 + length(ray) / max(0.020, px * 2.0), mix(14.0, 7.0, sat(V.z))) * (id == ID_SPONGE ? 2.0 : 1.0)), t = 0.0, t0 = 0.0, h0 = 1.0, k = 0.0, n = 0.0, m = 0.0; int stage = close > 0.0 ? 0 : 2;
+        gPx = stage == 0 ? 0.0 : px;         // many steps: straight from the full noise
+        for (int i = 0; i < 40; i++) {
+            float h = reliefHeight(id, ends, q + at, fq + at * scale, rect, mean);
+            if (stage == 0) {           // down along the line of sight
+                if (1.0 - t > h) { t0 = t; h0 = h; t = min(t + dt, 1.0); at = ray * t; continue; }
+                float a = (1.0 - t0) - h0, b = h - (1.0 - t); t = mix(t0, t, a + b > 1e-4 ? sat(a / (a + b)) : 0.0); o = ray * t; hN = 1.0 - t;          // crossing between the last two looks
+                if (L.z > 0.05 && hN < 0.95) { n = floor(clamp(length(sun) * depth * t / max(0.030, px * 2.0) + 1.5, 2.0, 4.0)); k = (0.4 + 0.6 * dither) / n * t; at = o + sun * depth * k; stage = 1; continue; }
+            } else if (stage == 1) {            // from there towards the sun
+                sN = min(sN, 1.0 - sat((h - hN - k) * 4.0)); m += 1.0;
+                if (m < n) { k = (m + 0.4 + 0.6 * dither) / n * (1.0 - hN); at = o + sun * depth * k; continue; }
+            } else if (stage == 2) {
+                hF = h; if (L.z <= 0.05 || h >= 0.95) break;
+                at = sun * full * 0.45 * (1.0 - h); stage = 3; continue;
+            } else { sF = 1.0 - sat((h - hF - 0.45 * (1.0 - hF)) * 4.0); break; }
+            if (close >= 1.0 || seen <= 0.0) break;
+            stage = 2; gPx = px; at = vec2(0.0);
         }
-        shade = 1.0 - sat(block);
+        gPx = px;
     }
-    return o;
+    height = mix(mix(0.80, hF, seen * 0.85), hN, close); shade = mix(mix(0.92, sF, seen), sN, close); return o;
 }
 #ifdef EDGE_BLEND
 // soil, sand, snow: what water carries. The rest is rock

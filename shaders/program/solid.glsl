@@ -939,21 +939,12 @@ void main() {
         vec3 host = oreHost.rgb, e = normalize(eyeOffset() - scenePos);
         bool rimmed = ore && oreHost.w > 0.5;
 #ifdef PARALLAX
-        float full = reliefDepth(id) * (1.0 - TROD), close = 1.0 - smoothstep(10.0, 18.0, length(scenePos)), depth = full * close;
+        float full = reliefDepth(id) * (1.0 - TROD), close = 1.0 - smoothstep(10.0, 18.0, length(scenePos));
         if (solidGround && full > 0.001 && px < 0.30 && !(id == ID_GRASS && top)) {
             vec2 qx = dFdx(q), qy = dFdy(q), fx = dFdx(fq), fy = dFdy(fq), sc = crafted || ore ? (qx * fx + qy * fy) / max(qx * qx + qy * qy, vec2(1e-12)) : vec2(1.0);
             vec3 L = lightDirW; mat3 F = mat3(mT, mB, gN);
             vec2 fw = fq + (crafted ? wr * 0.5 / max(sh * 2.0 * vec2(textureSize(gtexture, 0)), vec2(1.0)) : vec2(0.0)); vec4 rect = vec4(sm, sh), mh = ore ? oreHost : vec4(textureLod(gtexture, sm, spriteLod(sh)).rgb, 0.0); vec3 Lf = L * F;
-            if (close > 0.0) {          // many steps: straight from the full noise
-                gPx = 0.0;
-                vec2 o = reliefShift(id, crafted ? ends : top, q, fw, sc, rect, mh, e * F, Lf, depth, ditherT(gl_FragCoord.xy), cav, sunIn);
-                q += o; fq += o * sc; gPx = px;
-            }
-            if (close < 1.0) {          // too far to see the shift, not to see the shading: one look at the height, one towards the sun
-                float s0 = 1.0, seen = 1.0 - smoothstep(0.06, 0.16, px), h0 = seen > 0.0 ? reliefHeight(id, crafted ? ends : top, q, fw, rect, mh) : 1.0;
-                if (Lf.z > 0.05 && h0 < 0.95) { vec2 tw = Lf.xy / max(Lf.z, 0.25) * full * 0.45 * (1.0 - h0); s0 = 1.0 - sat((reliefHeight(id, crafted ? ends : top, q + tw, fw + tw * sc, rect, mh) - h0 - 0.45 * (1.0 - h0)) * 4.0); }
-                cav = mix(mix(0.80, h0, seen * 0.85), cav, close); sunIn = mix(mix(0.92, s0, seen), sunIn, close);
-            }
+            vec2 o = reliefShift(id, crafted ? ends : top, q, fw, sc, rect, mh, e * F, Lf, full, close, 1.0 - smoothstep(0.06, 0.16, px), ditherT(gl_FragCoord.xy), px, cav, sunIn); q += o; fq += o * sc;
             cav = mix(1.0, cav, sat(full / 0.03));
         }
 #endif
