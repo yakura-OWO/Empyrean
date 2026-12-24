@@ -11,11 +11,13 @@ DIMS = {"world0": "DIM_OW", "world-1": "DIM_NETHER", "world1": "DIM_END"}
 P = {
     "shadow": ("shadow", []), "shadow_water": ("shadow", ["SH_WATER"]), "shadowcomp": ("shadowcomp", []), "shadowcomp1": ("shadowcomp1", []), "shadowcomp2": ("shadowcomp2", []), **{f"shadowcomp{3 + k}": ("shadowcomp3", [f"AXIS {k}"]) for k in range(3)}, "prepare": ("prepare", []),
     # the game draws full blocks and cut-out ones (grass, leaves, plants, campfires) apart; neither has to carry the code of the other
-    "gbuffers_terrain": ("solid", ["GB_TERRAIN"]), "gbuffers_terrain_solid": ("solid", ["GB_TERRAIN", "SOLID_PASS"]), "gbuffers_terrain_cutout": ("solid", ["GB_TERRAIN", "CUTOUT_PASS"]), "gbuffers_damagedblock": ("solid", ["GB_PARTICLE"]),
+    "gbuffers_terrain": ("solid", ["GB_TERRAIN"]), "gbuffers_terrain_solid": ("solid", ["GB_TERRAIN", "SOLID_PASS"]), "gbuffers_terrain_cutout": ("solid", ["GB_TERRAIN", "CUTOUT_PASS"]), "gbuffers_damagedblock": ("solid", ["GB_PARTICLE", "GB_CRACK", "LATE"]),
     "gbuffers_block": ("solid", ["GB_BLOCK"]), "gbuffers_entities": ("solid", ["GB_ENTITY"]),
     "gbuffers_hand": ("solid", ["GB_HAND"]), "gbuffers_textured": ("solid", ["GB_PARTICLE", "GB_SHEET"]),
     "gbuffers_textured_lit": ("solid", ["GB_PARTICLE", "GB_SHEET"]), "gbuffers_basic": ("solid", ["GB_BASIC"]),
     "gbuffers_line": ("solid", ["GB_LINE"]),
+    # see-through things, which new versions of the game draw after the deferred passes
+    "gbuffers_particles_translucent": ("solid", ["GB_PARTICLE", "GB_SHEET", "LATE"]), "gbuffers_entities_translucent": ("solid", ["GB_ENTITY", "LATE"]), "gbuffers_block_translucent": ("solid", ["GB_BLOCK", "LATE"]),
     "gbuffers_water": ("water", ["GB_WATER"]), "gbuffers_hand_water": ("water", ["GB_HANDWATER"]),
     "gbuffers_weather": ("water", ["GB_WEATHER"]),
     "dh_terrain": ("dh_terrain", []), "dh_water": ("water", ["GB_DH"]),
@@ -49,7 +51,7 @@ def stubs():
             if name in BEFORE: (d / f"{name}.csh").write_text(f'#version 430 compatibility\n#define {dim}\n#define CSH\n#include "/program/{BEFORE[name]}.glsl"\n', newline="\n")
             if name.startswith("gbuffers_terrain"):      # plants the grass
                 (d / f"{name}.gsh").write_text(f'#version 430 compatibility\n#define {dim}\n' + "".join(f"#define {x}\n" for x in defs if x.endswith("PASS")) + f'#include "/program/terrain_gs.glsl"\n', newline="\n")
-            if name in ("gbuffers_textured", "gbuffers_textured_lit"): (d / f"{name}.gsh").write_text(f'#version 430 compatibility\n#define {dim}\n#include "/program/particle_gs.glsl"\n', newline="\n")
+            if "GB_SHEET" in defs: (d / f"{name}.gsh").write_text(f'#version 430 compatibility\n#define {dim}\n#include "/program/particle_gs.glsl"\n', newline="\n")
 
 def fade(t): return t * t * t * (t * (t * 6 - 15) + 10)
 

@@ -16,6 +16,7 @@ uniform sampler2D colortex0, colortex1, colortex2, colortex7, colortex8, colorte
 #include "/lib/shadow.glsl"
 #include "/lib/voxel.glsl"
 #include "/lib/lighting.glsl"
+#include "/lib/sun.glsl"
 #ifdef DIM_END
 #include "/lib/endsky.glsl"
 #endif
@@ -109,28 +110,7 @@ void main() {
         float relief = clamp(1.0 + 1.5 * dot(s.N - gN, from), 0.35, 1.7);
         ao *= relief; gi *= relief;
     }
-    vec3 sh = vec3(0.0); float thick = 100.0;
-#ifndef DIM_NETHER
-    vec3 L = lightDirW;
-    float ndl = dot(s.N, L), gndl = dot(gN, L);
-    float fade = shadowFade(scene);
-    vec2 nz = vec2(ditherT(gl_FragCoord.xy), ditherT(gl_FragCoord.yx + 71.0));     // evenly spread noise settles faster under TAA than white noise
-    if ((ndl > 0.0 && gndl > -0.01) || s.sss > 0.0) {
-        bool plant = s.sss > 0.9;       // crossed quads: push towards the light, not along the fake normal
-        sh = vec3(1.0);
-        if (fade < 1.0) sh = shadowSoft(plant ? scene + L * 0.28 : scene, plant ? L : gN, gndl, nz, thick);
-        if (gndl <= 0.0) sh = vec3(0.0);
-#ifdef DIM_OW
-        float lmS = smoothstep(0.80, 0.96, s.lm.y);
-#else
-        float lmS = 1.0;
-#endif
-        sh = mix(sh, vec3(lmS), fade);
-        thick = mix(thick, 2.0 * (1.0 - lmS) + 0.4, fade);
-        float cs = cloudShadow(scene + cameraPosition, L);
-        sh *= cs; thick += (1.0 - cs) * 1.6;
-    }
-#endif
+    float thick; vec3 sh = sunShadow(scene, s.N, gN, s.sss, s.lm.y, thick);
     vec3 col = shadeDiffuse(s, scene, -rd, sh, thick, gi, ao);
     col += max(texelFetch(colortex0, ivec2(gl_FragCoord.xy), 0).rgb, 0.0);
 #if defined VOXEL_REFLECTIONS && defined COLORED_LIGHT

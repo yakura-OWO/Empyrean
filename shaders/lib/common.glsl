@@ -7,6 +7,7 @@ uniform mat4 gbufferProjection, gbufferProjectionInverse, gbufferPreviousProject
 uniform mat4 shadowModelView, shadowModelViewInverse, shadowProjection, shadowProjectionInverse;
 uniform vec3 cameraPosition, previousCameraPosition, relativeEyePosition;       // the last one: from the eyes of the player to the camera
 #define BURSTS 64           // table of the fireworks in the air, one column per colour of a burst. See particle_gs.glsl
+#define LIT_NOTE ivec2(8, 4)  // its texel that says in which frame deferred4 ran last. See late.glsl
 #define BURSTS_NEW 40       // the first ones hold sparks at full strength, the others those that fade
 uniform vec3 sunPosition, moonPosition, shadowLightPosition;
 uniform vec3 fogColor, skyColor;

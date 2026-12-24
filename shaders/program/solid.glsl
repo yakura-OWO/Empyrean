@@ -189,7 +189,11 @@ in vec3 corner;
 uniform sampler2D gtexture;
 uniform sampler2D normals;
 uniform sampler2D specular;
+#ifdef LATE
+#include "/lib/late.glsl"
+#else
 uniform sampler2D noisetex;
+#endif
 #if defined GB_TERRAIN || defined GB_PARTICLE
 #include "/lib/season.glsl"
 #endif
@@ -217,7 +221,13 @@ float footprint(vec2 q) { return max(length(dFdx(q)), length(dFdy(q))) * RENDER_
 #include "/lib/connected.glsl"
 #endif
 
+#if defined LATE && defined GB_SHEET
+/* RENDERTARGETS: 0,1,2,3,12 */
+layout(location = 3) out vec4 outWater;     // wipes the marks of water and glass: these come after both, and always stand in front of them
+layout(location = 4) out vec4 outGlass;
+#else
 /* RENDERTARGETS: 0,1,2 */
+#endif
 layout(location = 0) out vec4 outEmit;
 layout(location = 1) out vec4 outA;
 layout(location = 2) out vec4 outB;
@@ -401,6 +411,12 @@ void writeSurface(vec3 alb, vec3 N, vec3 gN, float smoothness, float f0, float e
     float dth = (ign(gl_FragCoord.xy) - 0.5) / 255.0;
     outA = vec4(pack8(enc.rg + dth), pack8(vec2(enc.b + dth, emission)), pack8(lm + dth * 0.5), pack8(vec2(flagMat, ao)));
     outB = vec4(octEncode(N), pack8(vec2(smoothness, f0)), pack8(octEncode(gN)));
+#ifdef LATE
+#ifdef GB_SHEET
+    outWater = outGlass = vec4(0.0);
+#endif
+    if (isLate()) outEmit.rgb += lightNow(alb, N, gN, smoothness, f0, emission, sss, ao);
+#endif
 }
 #ifdef BLADES
 void bladeSurface() {
@@ -775,6 +791,9 @@ void main() {
 #if defined GB_PARTICLE || defined GB_BASIC || defined GB_LINE
     gN = vec3(0.0, 1.0, 0.0);
 #endif
+#ifdef GB_CRACK
+    gN = normalize(cross(dFdx(scenePos), dFdy(scenePos))); if (dot(gN, eyeOffset() - scenePos) < 0.0) gN = -gN;
+#endif
     vec3 N = gN;
     vec3 alb = toLinear(c.rgb);
     float smoothness = 0.10, f0 = 0.028, emission = 0.0, sss = 0.0, ao = 1.0;
@@ -798,6 +817,9 @@ void main() {
 #endif
 #ifdef GB_PARTICLE
     emission = lm.x > 0.95 ? smoothstep(0.35, 0.9, luma(c.rgb)) * 0.6 : 0.0; sss = drop ? 0.9 : 0.6;
+#endif
+#ifdef GB_CRACK
+    emission = sss = 0.0;
 #endif
 
 #ifdef LABPBR

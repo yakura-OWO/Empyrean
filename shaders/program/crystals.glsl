@@ -7,6 +7,7 @@ layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender = vec2(1.0, 1.0);
 uniform sampler2D colortex1, colortex2;
 layout(rgba16f) writeonly uniform image2D traceImg;
+layout(rgba32f) writeonly uniform image2D burstMidImg;
 #define DEFERRED_STAGE
 #include "/lib/depth.glsl"
 #include "/lib/clouds.glsl"
@@ -21,6 +22,7 @@ layout(rgba16f) writeonly uniform image2D traceImg;
 #include "/lib/voxeltrace.glsl"
 #endif
 void main() {
+    if (gl_GlobalInvocationID.xy == uvec2(0u)) imageStore(burstMidImg, LIT_NOTE, vec4(float(frameCounter)));           // for late.glsl
 #ifdef TRACE_VOXELS
     ivec2 px = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(px, ivec2(viewSize)))) return;
     vec4 B = texelFetch(colortex2, px, 0); vec2 b0 = unpack8(B.z);
