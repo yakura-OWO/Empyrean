@@ -14,6 +14,25 @@ vec3 skyReflect(vec3 d) {
     return skyCloudy(d);
 #endif
 }
+#ifdef SHOW_MIRROR
+#include "/lib/show.glsl"
+uniform sampler2D tileSampler;
+// Fireworks in a mirror at p, looking along d: where the ray meets the picture that tiles.glsl has made of them. wide: how far apart the rays of a rough surface go
+vec3 showMirror(vec3 p, vec3 d, float wide) {
+    int n = showCount().x; vec3 c = vec3(0.0);
+    for (int i = 0; i < n; i++) {
+        vec4 x = showTexel(ivec2(i, SHELL_ROW + 3)); if (x.z > 0.5 || x.w < 3.5) continue; Shell s = shellAt(i);
+        Tile t = tileOf(s); float dn = dot(d, t.z); if (dn > -0.05) continue; float far1 = dot(t.c - p, t.z) / dn; if (far1 < 1.0) continue;
+        vec3 q = p + d * far1 - t.c; vec2 u = vec2(dot(q, t.x), dot(q, t.y)) / t.size; if (max(abs(u.x), abs(u.y)) > 0.97) continue;
+        float l = clamp(log2(max(wide * far1 / (2.0 * t.size / float(TILE_N)), 0.5)), 0.0, 2.0); vec2 at = vec2(s.tile & 3, s.tile >> 2) + u * 0.5 + 0.5; vec3 a = vec3(0.0);
+        if (l < 1.0) a += textureLod(tileSampler, at * 128.0 / vec2(768.0, 512.0), 0.0).rgb * (1.0 - l);
+        if (l > 0.0) a += textureLod(tileSampler, (at * 64.0 + vec2(512.0, 0.0)) / vec2(768.0, 512.0), 0.0).rgb * (1.0 - abs(l - 1.0));
+        if (l > 1.0) a += textureLod(tileSampler, (at * 32.0 + vec2(512.0, 256.0)) / vec2(768.0, 512.0), 0.0).rgb * (l - 1.0);
+        c += a;
+    }
+    return c;
+}
+#endif
 // share of the light a water surface mirrors, from above or (all of it at a flat angle) from below
 float waterFresnel(float nv, bool under) {
     if (!under) return 0.02 + 0.98 * pow5(1.0 - nv);

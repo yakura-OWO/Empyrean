@@ -11,6 +11,7 @@ in vec2 texcoord;
 #include "/lib/water.glsl"
 #include "/lib/shadow.glsl"
 #include "/lib/voxel.glsl"
+#include "/lib/smoke.glsl"
 #ifdef DISTANT_HORIZONS
 #define FOG_TAIL 1
 #else
@@ -124,6 +125,7 @@ void main() {
         L += T * S * (1.0 - st) / max(sig, vec3(1e-7));
         T *= st;
     }
+    if (!water) showSmoke(o, rd, d >= SKY_D ? 1e6 : distance(scene, o), dither, skyData(4) / PI * 0.9 + lc * 0.06, L, T);
     outFog = vec4(sanitize(L), dot(T, vec3(1.0 / 3.0)));
 #endif
 }

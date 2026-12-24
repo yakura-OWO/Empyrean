@@ -1,7 +1,7 @@
 // Particles: finds the middle of each sprite, so that smoke can be soft around it, and turns the sparks of fireworks into streaks.
 // A spark only knows its own place. All sparks add up their places in a small table, one column per burst and colour; shadowcomp2 turns
-// the sums into the middle of the burst, and in the next frame every spark draws its way from there. It also tells the kinds of fireworks
-// apart. Each becomes one of the shells of a real display, about two and a half times as large as the game's:
+// the sums into the middle of the burst and tells the kinds of fireworks apart. From then on fireworks.glsl draws the burst from that table
+// (show.glsl, stars.glsl) and the sparks of the game are hidden here; what stays unknown is still drawn from the sparks. Each kind becomes one of the shells of a real display, about two and a half times as large as the game's:
 //   small ball: chrysanthemum with a core of another colour. large ball: brocade crown, golden tails that hang down like a willow. star: a star in a star.
 //   creeper: the face, with a golden waterfall below it. burst: crossette, every spark breaks into four. trail: long glittering tails. twinkle: strobes
 #include "/lib/common.glsl"
@@ -26,7 +26,7 @@ out vec4 tangent;
 out vec3 corner;            // z 0: position on the sprite, right and up, -1..1. z 1: glowing point. z 2: streak, x across, y 0 at its tail, 1 at the spark. z 3: streak of glittering gold
 uniform sampler2D gtexture;
 layout(r32i) uniform iimage2D burstImg;
-uniform sampler2D burstSampler;
+#include "/lib/show.glsl"
 // Every vertex needs all of its values: EmitVertex() leaves the outputs undefined, and only OpenGL drivers happen to keep them
 vec4 dye, data;             // tint and sprite of what is sent out next
 void put(vec3 p, vec3 k) {
@@ -39,6 +39,16 @@ void streak(vec3 a, vec3 b, float wide, float kind) {
 void dot1(vec3 p, float r) {
     vec3 x = gbufferModelViewInverse[0].xyz * clamp(r, length(p) * 0.010, length(p) * 0.020), y = gbufferModelViewInverse[1].xyz * clamp(r, length(p) * 0.010, length(p) * 0.020);
     for (int i = 0; i < 4; i++) { vec2 e = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0); put(p + x * e.x + y * e.y, vec3(e, 1.0)); } EndPrimitive();
+}
+// True for what belongs to a shell or a rocket that the shader flies itself. wide: how far around the burst
+bool taken(vec3 w, float wide, float until, bool way) {
+    ivec4 n = showCount();
+    for (int i = 0; i < n.x; i++) { vec3 c = showTexel(ivec2(i, SHELL_ROW + 5)).xyz; if (frameTimeCounter - showTexel(ivec2(i, SHELL_ROW)).w < until && distance(showNear(c, w), w) < wide) return true; }
+    if (way) for (int i = 0; i < n.y; i++) {
+        vec4 a = showTexel(ivec2(i, FLIGHT_ROW)), b = showTexel(ivec2(i, FLIGHT_ROW + 1)); if (showTexel(ivec2(i, FLIGHT_ROW + 2)).w > 0.5) continue;
+        vec3 p = showNear(a.xyz, w), q = showNear(b.xyz, w); if (w.y > q.y - 4.0 && w.y < p.y + 2.5 && distance(w.xz, mix(q.xz, p.xz, sat((w.y - q.y) / max(p.y - q.y, 0.1)))) < 2.6) return true;
+    }
+    return false;
 }
 void main() {
     // half of a rectangle: its longest side runs through the middle
@@ -58,6 +68,7 @@ void main() {
     bool plain = min(col.r, min(col.g, col.b)) > 0.985;            // the tail of a rising rocket, or a burst of pure white
     dye = col; data = vec4(float(gl_PrimitiveIDIn / 2), 0.0, 0.0, 0.0);
     if (!spark) {
+        if (v_bid[0] == 4 && taken(showWorld(mid), 4.0, 1.0, true)) return;            // the white flash of a burst
         for (int i = 0; i < 3; i++) { vec3 d = v_scenePos[i] - mid; uv = v_uv[i]; lm = v_lm[i]; tint = v_tint[i]; nrm = v_nrm[i]; bid = v_bid[0]; sprite = data; tangent = v_tangent[0]; corner = vec3(vec2(dot(d, right), dot(d, up)) / max(h, 1e-4), 0.0); scenePos = v_scenePos[i]; gl_Position = toPart(gl_in[i].gl_Position); EmitVertex(); }
         EndPrimitive(); return;
     }
@@ -80,6 +91,7 @@ void main() {
         for (int i = 0; i < 3; i++) { imageAtomicAdd(burstImg, ivec2(slot, i), s[i]); imageAtomicAdd(burstImg, ivec2(slot, i + 4), k[i]); }
         imageAtomicAdd(burstImg, ivec2(slot, 3), 1);
     }
+    if (taken(w, 13.0, 4.0, plain) || (!tail && slot >= 0 && (what < 1 || what > 5) && age < 1.3)) return;         // new ones: wait until it is known what they are
     if (tail) {            // of a rising rocket: small golden sparks that sink
         dye = vec4(1.0, 0.62, 0.24, col.a * 0.6); for (int i = 0; i < 4; i++) { vec2 e = vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0); put(mid + (right * e.x + up * e.y) * min(h, 0.10) * 1.5, vec3(e, 1.0)); }
         EndPrimitive(); return;

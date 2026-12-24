@@ -47,6 +47,16 @@ uniform int renderStage;
 #if defined GB_HAND || defined GB_ENTITY
 uniform int currentRenderedItemId;        // block.properties id of block items
 #endif
+#ifdef GB_ENTITY
+uniform int entityId;           // see entity.properties
+layout(r32i) uniform iimage2D burstImg;
+#include "/lib/show.glsl"
+// A rocket adds up its corners in the cell it is in, for shadowcomp2, and is drawn as high as its tail
+void rocketFlies(inout vec3 scene) {
+    vec3 w = showWorld(scene); ivec3 c = ivec3(floor(w * 0.5)); int k = c.x + c.z * 11 + c.y * 37 & 255; ivec2 p = ivec2(k & 63, 8 + (k >> 6) * 4); ivec3 s = ivec3(w * 64.0);
+    for (int i = 0; i < 3; i++) imageAtomicAdd(burstImg, p + ivec2(0, i), s[i]); imageAtomicAdd(burstImg, p + ivec2(0, 3), 1); scene += flightLift(scene);
+}
+#endif
 #include "/lib/waving.glsl"
 #ifdef GB_TERRAIN
 flat out vec4 oreHost;
@@ -142,6 +152,9 @@ void main() {
 #endif
 #ifdef STIR
     stir(scenePos);
+#endif
+#ifdef GB_ENTITY
+    if (entityId == 1) rocketFlies(scenePos);
 #endif
     gl_Position = gl_ProjectionMatrix * vec4(sceneToView(scenePos), 1.0);
 #ifdef GB_LINE

@@ -16,6 +16,7 @@ uniform sampler2D colortex0, colortex1, colortex2, colortex7, colortex8, colorte
 #include "/lib/shadow.glsl"
 #include "/lib/voxel.glsl"
 #include "/lib/lighting.glsl"
+#include "/lib/show.glsl"
 #include "/lib/sun.glsl"
 #ifdef DIM_END
 #include "/lib/endsky.glsl"
@@ -112,6 +113,7 @@ void main() {
     }
     float thick; vec3 sh = sunShadow(scene, s.N, gN, s.sss, s.lm.y, thick);
     vec3 col = shadeDiffuse(s, scene, -rd, sh, thick, gi, ao);
+    if (showCount().x > 0) col += s.albedo * (1.0 - 0.7 * s.metal) / PI * showLight(scene, s.sss > 0.9 ? gN : s.N) * ao * smoothstep(0.30, 0.95, s.lm.y);          // fireworks
     col += max(texelFetch(colortex0, ivec2(gl_FragCoord.xy), 0).rgb, 0.0);
 #if defined VOXEL_REFLECTIONS && defined COLORED_LIGHT
     if (d < 1.0 && crystalKind(b0.y, a3.x / 0.94) >= 0) { vec4 c = texelFetch(traceSampler, ivec2(gl_FragCoord.xy), 0); col = col * c.a + c.rgb; }          // what shines through, see crystals.glsl

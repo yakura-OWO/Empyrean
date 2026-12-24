@@ -32,6 +32,7 @@ const float shadowDistance = 128.0; // [64.0 96.0 128.0 160.0 192.0 256.0 320.0]
 #define CLOUD_SHADOWS
 #define CIRRUS
 #define AURORA 1 // [0 1 2]
+#define FIREWORK_HEIGHT 1.6 // [1.0 1.2 1.4 1.6 1.8 2.0 2.5]
 #define MILKY_WAY
 #define RAINBOW 2 // [0 1 2]
 

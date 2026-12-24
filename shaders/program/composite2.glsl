@@ -8,6 +8,8 @@
 in vec2 texcoord;
 uniform sampler2D colortex0, colortex5;
 #include "/lib/depth.glsl"
+#include "/lib/show.glsl"
+layout(r32ui) uniform uimage2D fireImg;
 /* RENDERTARGETS: 0,5 */
 layout(location = 0) out vec4 outCol;
 layout(location = 1) out vec4 outHist;
@@ -29,6 +31,18 @@ vec3 historyCR(vec2 uv) {
            + textureLod(colortex5, vec2(t12.x, t3.y), 0.0).rgb * w12.x * w3.y;
     float w = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
     return max(r / w, 0.0);
+}
+// Fireworks come on top of the finished picture and never enter the history. Every pixel empties its place for the next frame
+vec3 fireworks() {
+    ivec4 n = showCount(); if (n.x + n.y == 0) return vec3(0.0);
+    vec3 c; ivec2 p = ivec2(gl_FragCoord.xy); for (int k = 0; k < 3; k++) { ivec2 q = ivec2(p.x, p.y + k * int(outSize.y)); uint v = imageLoad(fireImg, q).r; c[k] = float(v) / 1024.0; if (v != 0u) imageStore(fireImg, q, uvec4(0u)); }
+    if (isEyeInWater == 0) for (int i = 0; i < n.x; i++) {          // the flash of the burst
+        vec4 a = showTexel(ivec2(i, SHELL_ROW)); float age = frameTimeCounter - a.w; if (age > 0.45) continue;
+        vec3 v = sceneToView(showScene(a.xyz)); if (v.z > -1.0) continue;
+        Shell s = shellAt(i); vec2 d = (texcoord * 2.0 - 1.0 - projDiv(gbufferProjection, v).xy) * v.z / vec2(gbufferProjection[0][0], gbufferProjection[1][1]); float r = length(d) / (0.55 + 5.0 * age);
+        if (linDepth(depth1(texcoord)) > -v.z * 0.98 || depth1(texcoord) >= SKY_D) c += mix(s.hue, vec3(1.0, 0.90, 0.76), 0.75) / float(s.n) * (exp(-age * 16.0) * (22.0 * exp(-r * r * 2.0) + 0.9 / (1.0 + r * r * r)));
+    }
+    return c;
 }
 void main() {
 #ifdef TAA
@@ -77,7 +91,7 @@ void main() {
 #else
     vec3 cur = textureLod(colortex0, inPart(texcoord), 0.0).rgb;
 #endif
-    outCol = vec4(cur, 1.0);
+    outCol = vec4(cur + fireworks(), 1.0);
     outHist = vec4(cur, 1.0);
 }
 #endif

@@ -18,6 +18,7 @@ layout(rgba16f) writeonly uniform image2D traceImg;
 #include "/lib/shadow.glsl"
 #include "/lib/voxel.glsl"
 #include "/lib/lighting.glsl"
+#define SHOW_MIRROR
 #include "/lib/mirror.glsl"
 #if defined REFLECTIONS && defined VOXEL_REFLECTIONS && defined COLORED_LIGHT
 #define TRACE_VOXELS
@@ -132,7 +133,13 @@ vec3 reflection(vec3 view, vec3 scene, vec3 gN, vec3 dir, vec2 lm, float dither,
 #ifdef DIM_OW
     skyVis = smoothstep(0.35, 0.92, lm.y);
 #endif
-    vec3 fb = (soft ? skySoft(dir, dither, -view.z) : skySharp(dir, rough)) * skyVis;
+    vec3 fb = soft ? skySoft(dir, dither, -view.z) : skySharp(dir, rough);
+    if (showCount().w > 0 && isEyeInWater == 0) {           // the waves are smaller than what a pixel sees of the water: they pull the picture apart, mostly up and down
+        vec3 side = normalize(cross(dir, vec3(0.0, 1.0, 0.0)) + 1e-4), up = cross(side, dir); float wide = soft ? mix(0.0025, 0.020, smoothstep(4.0, 90.0, -view.z)) : rough * 0.6; int n = soft ? 6 : wide > 0.004 ? 4 : 1; vec3 c = vec3(0.0);
+        for (int i = 0; i < n; i++) { float a = (float(i) + dither) / float(n) - 0.5, b = fract(float(i) * 0.618 + dither * 7.0) - 0.5; c += showMirror(scene, n > 1 ? normalize(dir + up * a * wide * 9.0 + side * b * wide * 1.4) : dir, wide * 0.8); }
+        fb += c / float(n);
+    }
+    fb *= skyVis;
     if (skyVis < 1.0) fb += (minAmbient() + blockLightHue(scene, gN) * blockCurve(lm.x) * 0.5) * 0.35 * (1.0 - skyVis);
 #ifdef TRACE_VOXELS
     vec3 vh, vn; vec4 va; int id;
