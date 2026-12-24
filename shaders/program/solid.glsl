@@ -226,7 +226,7 @@ uniform float alphaTestRef;
 #include "/lib/voxel.glsl"
 #include "/lib/terrain.glsl"
 #else
-float footprint(vec2 q) { return max(length(dFdx(q)), length(dFdy(q))) * RENDER_SCALE; }
+float footprint(vec2 q) { return max(length(dFdx(q)), length(dFdy(q))) * drawScale; }
 #endif
 #if defined GB_TERRAIN && defined CONNECTED_BLOCKS && defined COLORED_LIGHT
 #define SEAMLESS
@@ -693,11 +693,11 @@ void main() {
     }
 #endif
 #ifdef SEAMLESS
-    vec2 gx = dFdx(uv) * RENDER_SCALE, gy = dFdy(uv) * RENDER_SCALE;
+    vec2 gx = dFdx(uv) * drawScale, gy = dFdy(uv) * drawScale;
     if (isFramed(bid)) tuv = connectedUV(uv, scenePos, normalize(nrm), bid, false, sprite.xy);
     c = textureGrad(gtexture, tuv, gx, gy);
 #else
-    c = textureGrad(gtexture, tuv, dFdx(uv) * RENDER_SCALE, dFdy(uv) * RENDER_SCALE);
+    c = textureGrad(gtexture, tuv, dFdx(uv) * drawScale, dFdy(uv) * drawScale);
 #endif
 #ifdef GB_PARTICLE
     // vanilla draws water in flat blue

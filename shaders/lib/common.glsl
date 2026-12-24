@@ -33,11 +33,28 @@ uniform int dhRenderDistance;
 
 #define PI 3.14159265359
 #define TAU 6.28318530718
-// With RENDER_SCALE below 1 everything up to composite1 only covers the lower left part of the screen, renderSize pixels large. composite2 puts
+// With drawScale below 1 everything up to composite1 only covers the lower left part of the screen, renderSize pixels large. composite2 puts
 // several of these frames together to one picture of outSize. viewSize: whichever the pass works on. Positions on the screen stay 0..1 over the
 // whole view everywhere; only where a texture is read with them, inPart() has to lead the way
 #define outSize vec2(viewWidth, viewHeight)
-#define renderSize (RENDER_SCALE < 1.0 ? floor(outSize * (RENDER_SCALE * 0.5) + 0.01) * 2.0 : outSize)
+// The mod Super Resolution (DLSS, FSR, XeSS) does this instead of composite2 when it is in use, see superresolution.v3.json. It then says how large
+// the frames are and by which part of a pixel each of them is moved
+#ifdef SR_ENABLE
+#if SR_ENABLE == 1 && SR_SHOULD_APPLY_SCALE == 1
+#define UPSCALER
+#endif
+#endif
+#ifdef UPSCALER
+uniform vec2 SRScaledViewportSize, SRJitterOffset;
+#define drawScale SR_RENDER_SCALE_FACTOR
+#define renderSize SRScaledViewportSize
+#else
+#define drawScale RENDER_SCALE
+#define renderSize (drawScale < 1.0 ? floor(outSize * (drawScale * 0.5) + 0.01) * 2.0 : outSize)
+#endif
+#if defined TAA || defined UPSCALER
+#define MANY_FRAMES         // what is seen is made of several frames: noise may change from one to the next
+#endif
 #ifdef FULL_SIZE
 #define viewSize outSize
 #else
@@ -63,7 +80,7 @@ mat2 rot(float a) { float s = sin(a), c = cos(a); return mat2(c, s, -s, c); }
 // ---- Noise ----
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 float ditherT(vec2 p) {
-#ifdef TAA
+#ifdef MANY_FRAMES
     p += 5.588238 * float(frameCounter & 63);
 #endif
     return ign(p);
@@ -91,7 +108,7 @@ uint pcg(inout uint s) {
 }
 float rnd(inout uint s) { return float(pcg(s)) * (1.0 / 4294967296.0); }
 uint seed(uvec2 p) {
-#ifdef TAA
+#ifdef MANY_FRAMES
     return p.x * 1973u + p.y * 9277u + uint(frameCounter & 1023) * 26699u + 1u;
 #else
     return p.x * 1973u + p.y * 9277u + 1u;
@@ -127,11 +144,13 @@ vec2 unpack8(float p) {
 
 // ---- Spaces ----  scene = player-relative world axes
 vec3 projDiv(mat4 m, vec3 p) { vec4 h = m * vec4(p, 1.0); return h.xyz / h.w; }
-vec2 inPart(vec2 uv, float lod) { return RENDER_SCALE < 1.0 ? min(uv, 1.0 - 0.5 * exp2(lod) / renderSize) * renderSize / outSize : uv; }
+vec2 inPart(vec2 uv, float lod) { return drawScale < 1.0 ? min(uv, 1.0 - 0.5 * exp2(lod) / renderSize) * renderSize / outSize : uv; }
 vec2 inPart(vec2 uv) { return inPart(uv, 0.0); }
 vec2 taaJitter(int f) {
-#ifdef TAA
-    if (RENDER_SCALE < 1.0) return (fract(vec2(f & 31) * vec2(0.7548777, 0.5698403) + 0.5) - 0.5) / renderSize;       // more places: every pixel of the picture wants its own
+#if defined UPSCALER
+    return SRJitterOffset / renderSize;
+#elif defined TAA
+    if (drawScale < 1.0) return (fract(vec2(f & 31) * vec2(0.7548777, 0.5698403) + 0.5) - 0.5) / renderSize;       // more places: every pixel of the picture wants its own
     const vec2 h[8] = vec2[8](
         vec2(0.5, 0.3333), vec2(0.25, 0.6667), vec2(0.75, 0.1111), vec2(0.125, 0.4444),
         vec2(0.625, 0.7778), vec2(0.375, 0.2222), vec2(0.875, 0.5556), vec2(0.0625, 0.8889));
@@ -141,9 +160,9 @@ vec2 taaJitter(int f) {
 #endif
 }
 // Where a vertex goes: moved a little every frame for TAA, then into the part of the screen in use
-vec4 toPart(vec4 c) { if (RENDER_SCALE < 1.0) { vec2 s = renderSize / outSize; c.xy = c.xy * s + (s - 1.0) * c.w; } return c; }
+vec4 toPart(vec4 c) { if (drawScale < 1.0) { vec2 s = renderSize / outSize; c.xy = c.xy * s + (s - 1.0) * c.w; } return c; }
 vec4 jittered(vec4 c) { c.xy += taaJitter(frameCounter) * 2.0 * c.w; return c; }
-#define CUT_OUTSIDE if (RENDER_SCALE < 1.0 && any(greaterThan(gl_FragCoord.xy, renderSize))) discard;
+#define CUT_OUTSIDE if (drawScale < 1.0 && any(greaterThan(gl_FragCoord.xy, renderSize))) discard;
 vec3 screenToView(vec3 s) {
     if (s.z < 0.56) s.z = (s.z - 0.5) / MC_HAND_DEPTH + 0.5;
     s.xy -= taaJitter(frameCounter);
@@ -173,6 +192,12 @@ vec3 reproject(vec3 scenePos, bool isSky) {
     vec4 v = isSky ? vec4(mat3(gbufferPreviousModelView) * p, 1.0) : gbufferPreviousModelView * vec4(p, 1.0);
     vec4 c = gbufferPreviousProjection * v;
     return c.w <= 0.0 ? vec3(-1.0) : c.xyz / c.w * 0.5 + 0.5;
+}
+// How far what is seen at uv, with the depth d, has moved over the screen since the last frame, by the movement of the camera
+vec2 moved(vec2 uv, float d) {
+    if (d < 0.56) return vec2(0.0);         // the hand comes along
+    vec3 view = screenToView(vec3(uv, d)), p = reproject(d >= SKY_D ? viewDirToScene(view) : viewToScene(view), d >= SKY_D);
+    return p.x > -0.9 ? uv - taaJitter(frameCounter) - p.xy : vec2(0.0);
 }
 
 #define sunDirW   normalize(mat3(gbufferModelViewInverse) * sunPosition)

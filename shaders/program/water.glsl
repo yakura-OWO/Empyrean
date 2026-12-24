@@ -190,7 +190,7 @@ void main() {
     vec4 c = tint;
 #else
 #ifdef SEAMLESS
-    vec2 tuv = uv, gx = dFdx(uv) * RENDER_SCALE, gy = dFdy(uv) * RENDER_SCALE;
+    vec2 tuv = uv, gx = dFdx(uv) * drawScale, gy = dFdy(uv) * drawScale;
     bool rim = false;
     if (bid >= ID_STAINED && bid <= ID_GLASS) {
         vec2 qs = quadSize(uv, scenePos, sprite.zw);
@@ -214,7 +214,7 @@ void main() {
     vec4 c = textureGrad(gtexture, tuv, gx, gy) * tint;
     if (rim) c = bid == ID_GLASS ? vec4(0.72, 0.86, 0.88, 0.10) : vec4(c.rgb, 0.38);       // as faint as the pane itself: its own sprite is a nearly opaque bar
 #else
-    vec4 c = texture(gtexture, uv, log2(RENDER_SCALE)) * tint;
+    vec4 c = texture(gtexture, uv, log2(drawScale)) * tint;
 #endif
 #endif
     if (c.a < 0.02 && bid != ID_GLASS) discard;     // clear panes still reflect

@@ -21,7 +21,7 @@ void main() {
 #ifdef GLOW_UNTEXTURED
     vec4 c = tint;
 #else
-    vec4 c = texture(gtexture, uv, log2(RENDER_SCALE)) * tint;
+    vec4 c = texture(gtexture, uv, log2(drawScale)) * tint;
 #endif
     if (c.a < 0.02) discard;
     outCol = vec4(toLinear(c.rgb) * GLOW_GAIN, c.a);

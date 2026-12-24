@@ -86,6 +86,10 @@ The settings menu is available in English and Traditional Chinese, with six pres
 
 GPU time measured in the offline previewer on an RTX 4070 at 1440p: about 7.8 ms for a normal day, 8.4 ms at a lake at sunset, 9.7 ms in front of trees and 9.5 ms on a meadow. This covers the shaders only and is not the same as in-game FPS.
 
+### DLSS, FSR and XeSS
+
+The pack works with the mod [Super Resolution](https://modrinth.com/mod/superresolution), which brings DLSS, FSR and XeSS. Choose one of them in the settings of the mod. It then takes the place of TAA and Internal Resolution of this pack, and the scale is set in the mod. FSR 1, SGSR and Anime4K are switched off: they only enlarge a single frame and would make this pack noisy.
+
 ## Development
 
 ```

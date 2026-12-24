@@ -13,10 +13,34 @@ import scene
 
 ROOT = Path(__file__).resolve().parents[2]; SH = ROOT / "shaders"; OUT = ROOT / "build" / "preview"
 FMT = {"RGBA16F": (0x881A, 0x1908, 0x1406), "RGBA16": (0x805B, 0x1908, 0x1406), "RGBA8": (0x8058, 0x1908, 0x1406), "RG32F": (0x8230, 0x8227, 0x1406),
-       "R32F": (0x822E, 0x1903, 0x1406), "RGBA": (0x8058, 0x1908, 0x1406)}
+       "R32F": (0x822E, 0x1903, 0x1406), "RG16F": (0x822F, 0x8227, 0x1406), "RGBA": (0x8058, 0x1908, 0x1406)}
 STAGES = "NONE SKY SUNSET CUSTOM_SKY SUN MOON STARS VOID TERRAIN_SOLID TERRAIN_CUTOUT_MIPPED TERRAIN_CUTOUT ENTITIES BLOCK_ENTITIES DESTROY OUTLINE DEBUG HAND_SOLID TERRAIN_TRANSLUCENT TRIPWIRE PARTICLES CLOUDS RAIN_SNOW WORLD_BORDER HAND_TRANSLUCENT".split()
 # what Iris 1.12.5 announces on Minecraft 26.4.1. -D OLD_IRIS=1 leaves out what older versions do not have. -D VULKAN=1 draws by the rules of that backend, see source()
 # -D DH_LOST_DEPTH=1: Iris 1.12.5 gives the framebuffers of Distant Horizons the depth of the game whenever that is made anew, and only takes it back if the size changed too
+# -D SR=1.7: the mod Super Resolution is in use at that ratio. STAND_IN takes the place of DLSS. It is given nothing but what superresolution.v3.json names, by the rules
+# of the mod: the frame lies at the lower left, its content is moved by SRJitterOffset pixels, and the motion is the place on the screen one frame ago less the one now
+def sr_macros(r): return ["SR_INSTALLED 1", "SR_ENABLE 1", "SR_DISABLE 0", "SR_SHOULD_APPLY_SCALE 1", "SR_SHOULD_APPLY_JITTER 1", "SR_ALGO_SUPPORTS_JITTER 1", f"SR_UPSCALE_RATIO {r}", f"SR_RENDER_SCALE_FACTOR {1 / r:.7f}"]
+STAND_IN = """#version 430
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(rgba16f, binding = 0) uniform image2D target; layout(rgba16f, binding = 1) uniform image2D keep;
+uniform sampler2D color, depth, motion, old; uniform vec2 size, jitter; uniform int first;
+vec3 tm(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); }
+void main() {
+    vec2 full = vec2(imageSize(target)), uv = (vec2(gl_GlobalInvocationID.xy) + 0.5) / full, at = uv * size + jitter; if (any(greaterThan(uv, vec2(1.0)))) return;
+    ivec2 c = clamp(ivec2(at), ivec2(0), ivec2(size) - 1), n = c; vec4 s = vec4(0.0), w = vec4(0.0); vec3 lo = vec3(9.0), hi = vec3(0.0); float d = 9.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        ivec2 q = clamp(c + ivec2(x, y), ivec2(0), ivec2(size) - 1); vec3 v = tm(texelFetch(color, q, 0).rgb); vec2 o = vec2(q) + 0.5 - at; float e = texelFetch(depth, q, 0).r;
+        s += vec4(v, 1.0) * exp(-dot(o, o) * 2.3 * pow(full.x / size.x, 2.0)); w += vec4(v, 1.0) * exp(-dot(o, o) * 2.3); lo = min(lo, v); hi = max(hi, v); if (e < d) { d = e; n = q; }
+    }
+    vec2 p = uv + texelFetch(motion, n, 0).rg; vec4 h = textureLod(old, p, 0.0);
+    if (first == 1 || any(lessThan(p, vec2(0.0))) || any(greaterThan(p, vec2(1.0)))) h = vec4(w.rgb / w.a, 0.5);
+    h.rgb = clamp(h.rgb, lo, hi); float k = min(s.a, 1.0), a = min(h.a + k, 14.0); vec3 r = mix(h.rgb, s.rgb / max(s.a, 1e-5), k / max(a, 1e-3));
+    imageStore(keep, ivec2(gl_GlobalInvocationID.xy), vec4(r, a)); imageStore(target, ivec2(gl_GlobalInvocationID.xy), vec4(r / max(1.0 - max(r.r, max(r.g, r.b)), 1e-4), 1.0));
+}"""
+def halton(i, b):
+    f, r = 1, 0
+    while i: f /= b; r += f * (i % b); i //= b
+    return r
 MACROS = ["MC_VERSION 260401", "IRIS_VERSION 11205", "MC_GL_VERSION 460", "MC_GLSL_VERSION 460", "IS_IRIS", "MC_HAND_DEPTH 0.125", "IRIS_FEATURE_REVERSED_CULLING", "IRIS_FEATURE_BLOCK_EMISSION_ATTRIBUTE"] \
     + [f"MC_RENDER_STAGE_{s} {k}" for k, s in enumerate(STAGES)] \
     + [f"DH_BLOCK_{s} {k}" for k, s in enumerate("UNKNOWN LEAVES STONE WOOD METAL DIRT LAVA DEEPSLATE SNOW SAND TERRACOTTA NETHER_STONE WATER GRASS AIR ILLUMINATED".split())]
@@ -46,7 +70,7 @@ def source(path, opts, strict=True):
     if dh and new and path.suffix == ".vsh": L = [l.replace("void main() {", "out vec3 iris_vBlockPos; void main() { iris_vBlockPos = gl_Vertex.xyz;") for l in L]
     if opts.get("VULKAN") and path.suffix == ".gsh":          # what is not written again before the next vertex is lost there. OpenGL drivers tend to keep it
         T = "\n".join(L); outs = re.findall(r"^\s*(?:flat )?out (\w+) (\w+);", T, re.M); L = T.replace("EmitVertex();", "{ EmitVertex(); " + " ".join(f"{n} = {t}(77);" for t, n in outs) + " }").split("\n")
-    return "\n".join([head] + (["#pragma optionNV(strict on)"] if strict else []) + [f"#define {m}" for m in MACROS + new + (["DISTANT_HORIZONS"] if opts.get("DISTANT_HORIZONS") else [])]
+    return "\n".join([head] + (["#pragma optionNV(strict on)"] if strict else []) + [f"#define {m}" for m in MACROS + new + (["DISTANT_HORIZONS"] if opts.get("DISTANT_HORIZONS") else []) + (sr_macros(float(opts["SR"])) if opts.get("SR") else [])]
         + (["in vec4 mc_Entity;", "int dhMaterialId = int(mc_Entity.x + 0.5);"] if dh and path.suffix == ".vsh" else []) + (DH_SPRITE if dh and new and path.suffix == ".fsh" else []) + ["#line 2 0"] + L[1:]) + "\n", files
 
 def programs(dim, opts):
@@ -83,7 +107,7 @@ class Program:
             b = C.create_string_buffer(128); sz, ty = C.c_int(), C.c_uint(); gl.GetActiveUniform(s.id, k, 128, None, C.byref(sz), C.byref(ty), b)
             if not b.value.startswith(b"gl_"): s.uni[b.value.decode()] = (gl.GetUniformLocation(s.id, b.value), ty.value)
         if "csh" in s.src: s.groups = work_groups(s.src["csh"])
-        f = s.src.get("fsh", ""); m = re.search(r"RENDERTARGETS:\s*([\d,]+)", f); s.targets = [int(x) for x in m[1].split(",")] if m else [0]
+        f = s.src.get("fsh", ""); m = re.findall(r"RENDERTARGETS:\s*([\d,]+)", f); s.targets = [int(x) for x in m[-1 if name == "composite1" and opts.get("SR") else 0].split(",")] if m else [0]
         s.mips = re.findall(r"const bool (colortex\d+)MipmapEnabled = true", "".join(s.src.values())) if name in ("composite", "composite4") else []
 
 def rotx(a): c, s = math.cos(a), math.sin(a); return np.array([[1,0,0,0],[0,c,-s,0],[0,s,c,0],[0,0,0,1]], float)
@@ -101,9 +125,9 @@ class Renderer:
         s.sizes = {}; props = (SH / "shaders.properties").read_text()
         for n, a, b in re.findall(r"size\.buffer\.colortex(\d+)\s*=\s*(\S+) (\S+)", props):
             s.sizes[int(n)] = (int(a), int(b)) if "." not in a else (int(w * float(a)), int(h * float(b)))
-        s.fmt = {k: g(f"colortex{k}Format", "RGBA") for k in range(15)}
-        s.clear = {k: not re.search(rf"const bool colortex{k}Clear\s*=\s*false", consts) for k in range(15)}
-        s.ct = {k: [s.tex2d(*s.sizes.get(k, (w, h)), *FMT[s.fmt[k]]) for _ in (0, 1)] for k in range(15)}; s.cur = {k: 0 for k in range(15)}
+        s.fmt = {k: g(f"colortex{k}Format", "RGBA") for k in range(16)}
+        s.clear = {k: not re.search(rf"const bool colortex{k}Clear\s*=\s*false", consts) for k in range(16)}
+        s.ct = {k: [s.tex2d(*s.sizes.get(k, (w, h)), *FMT[s.fmt[k]]) for _ in (0, 1)] for k in range(16)}; s.cur = {k: 0 for k in range(16)}
         s.depth = [s.tex2d(w, h, 0x8CAC, 0x1902, 0x1406, near=True) for _ in range(2)]
         s.dhdepth = [s.tex2d(w, h, 0x8CAC, 0x1902, 0x1406, near=True) for _ in range(2)]
         s.sdepth = [s.tex2d(s.smres, s.smres, 0x8CAC, 0x1902, 0x1406, near=True) for _ in range(2)]
@@ -121,6 +145,10 @@ class Renderer:
         for t in s.fl + s.sprites: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
         s.trace = s.tex2d(w, h, 0x881A, 0x1908, 0x1406)
         s.nrm = s.tex2d(1, 1, 0x8058, 0x1908, 0x1401, np.array([[[128, 128, 255, 255]]], np.uint8)); s.spec = s.tex2d(1, 1, 0x8058, 0x1908, 0x1401, np.zeros((1, 1, 4), np.uint8))
+        s.ratio = float(opts.get("SR") or 0)
+        if s.ratio:
+            s.keep = [s.tex2d(w, h, 0x881A, 0x1908, 0x1406) for _ in (0, 1)]; s.up = s.tex2d(w, h, 0x881A, 0x1908, 0x1406); s.mod = gl.CreateProgram(); sh = gl.CreateShader(0x91B9); b = C.c_char_p(STAND_IN.encode()); gl.ShaderSource(sh, 1, C.byref(b), None); gl.CompileShader(sh); gl.AttachShader(s.mod, sh); gl.LinkProgram(s.mod)
+            ok = C.c_int(); gl.GetProgramiv(s.mod, 0x8B82, C.byref(ok)); log = C.create_string_buffer(2000); gl.GetShaderInfoLog(sh, 2000, None, log); assert ok.value, log.value.decode()
         s.fbo = gen(gl.GenFramebuffers); s.zero()
         q = np.array([[0,0,0, 0,0],[1,0,0, 1,0],[1,1,0, 1,1],[0,1,0, 0,1]], np.float32); s.quad = s.vbo(q); s.frame = 0; s.only = 0; s.times = {}; check("init")
     def zero(s):
@@ -331,6 +359,12 @@ class Renderer:
                     for x in (p, p, e, e): q = np.zeros(30, np.float32); q[:3] = np.array(b) + x * 1.004 - .002; q[3+ax] = 1; q[9] = .4; v.append(q)
         q = np.array(v, np.float32).reshape(-1, 4, 30); n = len(q); i = (np.arange(n, dtype=np.uint32)[:, None] * 4 + np.array([0, 1, 2, 3, 2, 1], np.uint32)).ravel()
         s.mesh["outline"] = [q, s.vbo(q), s.vbo(i, 0x8893), n * 6]; s.use(s.p["gbuffers_line"]); gl.Disable(0xB44); s.geom("outline", pr, mv, 0); gl.Enable(0xB44)
+    def stand_in(s):
+        gl.UseProgram(s.mod); u = lambda n: gl.GetUniformLocation(s.mod, n); q = s.begin("stand-in")
+        for k, (n, t) in enumerate(((b"color", s.ct[0][s.cur[0]]), (b"depth", s.depth[0]), (b"motion", s.ct[15][s.cur[15]]), (b"old", s.keep[s.frame & 1]))): gl.ActiveTexture(0x84C0 + k); gl.BindTexture(0xDE1, t); gl.Uniform1i(u(n), k)
+        gl.BindImageTexture(0, s.up, 0, 0, 0, 0x88B9, 0x881A); gl.BindImageTexture(1, s.keep[~s.frame & 1], 0, 0, 0, 0x88B9, 0x881A)
+        gl.Uniform2f(u(b"size"), *s.u["SRScaledViewportSize"]); gl.Uniform2f(u(b"jitter"), *s.u["SRJitterOffset"]); gl.Uniform1i(u(b"first"), int(s.frame == 0))
+        gl.DispatchCompute(math.ceil(s.w / 8), math.ceil(s.h / 8), 1); gl.MemoryBarrier(0xFFFFFFFF); s.end(q); gl.CopyImageSubData(s.up, 0xDE1, 0, 0, 0, 0, s.ct[0][s.cur[0]], 0xDE1, 0, 0, 0, 0, s.w, s.h, 1); gl.ActiveTexture(0x84C0); check("stand-in")
     def begin(s, n): 
         if s.frame != s.only if s.only else (s.frame < 24 or s.frame % 2): return None
         q = gen(gl.GenQueries); gl.BeginQuery(0x88BF, q); return (n, q)
@@ -369,6 +403,7 @@ class Renderer:
             centerDepthSmooth=.99, relativeEyePosition=cfg["trail"] if "trail" in cfg else tuple(cam - np.array(cfg["walker"](s.frame * dt) if "walker" in cfg else cam - (0, 60, 0))), dhProjectionInverse=np.linalg.inv(dpr), dhRenderDistance=scene.LOD_R)
         s.u["previousCameraPosition"] = prev["cameraPosition"] if prev else s.u["cameraPosition"]
         s.u["gbufferPreviousModelView"] = prev["gbufferModelView"] if prev else mv; s.u["gbufferPreviousProjection"] = prev["gbufferProjection"] if prev else pr
+        if s.ratio: n = math.ceil(8 * s.ratio ** 2); s.u.update(SRScaledViewportSize=(int(s.w / s.ratio), int(s.h / s.ratio)), SRJitterOffset=(halton(s.frame % n + 1, 2) - .5, .5 - halton(s.frame % n + 1, 3)))
         # shadow + voxels
         for t in s.sprites: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
         gl.ClearTexImage(s.glass, 0, 0x8D94, 0x1405, None)
@@ -415,6 +450,7 @@ class Renderer:
         gl.Disable(0xBE2)
         for n in ("composite", "composite1", "composite2", "composite3", "composite4", "composite5", "composite6", "final"):
             if n == "composite3" and not (s.opts.get("DOF") or s.opts.get("MOTION_BLUR")): continue
+            if n == "composite2" and s.ratio: s.stand_in()
             s.full(n)
         s.frame += 1
     def copy(s, d, w, h): gl.CopyImageSubData(d[0], 0xDE1, 0, 0, 0, 0, d[1], 0xDE1, 0, 0, 0, 0, w, h, 1)

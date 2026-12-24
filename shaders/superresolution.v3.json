@@ -1,0 +1,25 @@
+{
+  "schema_version": 3,
+  "profiles": {
+    "*": {
+      "jitter": { "enabled": true, "source": "mod" },
+      "upscale": {
+        "enabled": true,
+        "trigger": { "type": "BEFORE", "pass": "composite2" },
+        "internal_format": "rgba16f",
+        "hdr": true,
+        "auto_exposure": true,
+        "motion_jittered": false,
+        "inputs": {
+          "color": { "enabled": true, "src": "autotex0", "region": [0, 0, -1, -1] },
+          "depth": { "enabled": true, "src": "depthtex", "region": [0, 0, -1, -1] },
+          "motion_vectors": { "enabled": true, "src": "autotex15", "region": [0, 0, -1, -1] }
+        },
+        "outputs": {
+          "upscaled_color": { "enabled": true, "target": ["autotex0"], "region": [0, 0, -2, -2] }
+        },
+        "disabled_algorithms": ["none", "fsr1", "fsr2", "sgsr1", "sgsr2", "anime4k", "nss", "dlssrr"]
+      }
+    }
+  }
+}

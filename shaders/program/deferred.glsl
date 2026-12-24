@@ -31,7 +31,7 @@ void main() {
     float hd;
     int steps = CLOUD_STEPS;
     float dither = ditherT(gl_FragCoord.xy);
-#ifdef TAA
+#ifdef MANY_FRAMES
     // freshly revealed pixels have no history to hide the dither: march them finer
     vec3 pe = reproject(rd * 2000.0, true);
     if (any(lessThan(pe.xy, vec2(0.0))) || any(greaterThan(pe.xy, vec2(1.0))) || textureLod(colortex8, inPart(pe.xy, 1.0), 0.0).r < SKY_LD) {
@@ -50,7 +50,7 @@ void main() {
         c.rgb = mix(skyClear(rd) * (1.0 - c.a), c.rgb, f);
     }
     c.rgb = sanitize(c.rgb);
-#ifdef TAA
+#ifdef MANY_FRAMES
     vec3 pp = reproject(rd * min(hd, 20000.0), hd > 9e5);
     pp.xy += taaJitter(frameCounter);
     if (pp.x > 0.0 && pp.y > 0.0 && pp.x < 1.0 && pp.y < 1.0) {

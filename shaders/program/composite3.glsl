@@ -21,7 +21,7 @@ void main() {
 #ifdef DOF
     if (d > 0.56) {
         // the smoothed depth is taken from the middle of the whole texture, where a smaller picture does not have its own
-        float focus = max(linDepth(min(RENDER_SCALE < 1.0 ? depth0(vec2(0.5)) : centerDepthSmooth, 0.99999)), 0.4);
+        float focus = max(linDepth(min(drawScale < 1.0 ? depth0(vec2(0.5)) : centerDepthSmooth, 0.99999)), 0.4);
         float c0 = coc(d, focus), z0 = linDepth(d), w = 1.0;
         float a0 = 0.7;
         vec3 acc = col;

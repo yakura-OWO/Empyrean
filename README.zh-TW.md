@@ -86,6 +86,10 @@
 
 離線預覽器在 RTX 4070、1440p 量到的 GPU 時間約為：一般白天 7.8 ms、夕陽湖面 8.4 ms、樹前 9.7 ms、站在草原上 9.5 ms。這只算光影本身，不等於遊戲 FPS。
 
+### DLSS、FSR 與 XeSS
+
+本光影支援 [Super Resolution](https://modrinth.com/mod/superresolution) 模組提供的 DLSS、FSR 與 XeSS。在該模組的設定裡選其中一種，它就會取代本光影的 TAA 與「內部解析度」，縮放比例也改在模組裡設定。FSR 1、SGSR 與 Anime4K 已停用：它們只放大單張畫面，會讓本光影出現雜點。
+
 ## 開發
 
 ```

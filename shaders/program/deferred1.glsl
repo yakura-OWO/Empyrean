@@ -34,7 +34,7 @@ void main() {
     uint rs = seed(uvec2(fp));
     // temporal accumulation with depth-validated bilinear history
     float hist = 0.0; vec4 old = vec4(0.0);
-#ifdef TAA
+#ifdef MANY_FRAMES
     vec3 pp = reproject(scene, false);
     pp.xy += taaJitter(frameCounter);
     if (all(greaterThan(pp.xy, vec2(0.0))) && all(lessThan(pp.xy, vec2(1.0))) && frameCounter > 1) {

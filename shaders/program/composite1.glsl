@@ -19,7 +19,12 @@ uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex10, colort
 #define TRACE_VOXELS
 #include "/lib/voxeltrace.glsl"
 #endif
+#ifndef UPSCALER
 /* RENDERTARGETS: 0 */
+#else
+/* RENDERTARGETS: 0,15 */
+layout(location = 1) out vec4 outMove;          // where it was one frame ago, seen from where it is now
+#endif
 layout(location = 0) out vec4 outCol;
 
 vec4 upsampleFog(float ld) {
@@ -75,6 +80,9 @@ float waterRun(vec3 p, vec3 d) {
 void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);
     float d0 = depth0(px), d1 = depth1(px);
+#ifdef UPSCALER
+    outMove = vec4(-moved(texcoord, d0), 0.0, 1.0);
+#endif
     vec3 v0 = screenToView(vec3(texcoord, d0));
     vec3 s0 = viewToScene(v0), rd = normalize(viewDirToScene(v0)), V = -rd;
     vec3 col = texelFetch(colortex0, px, 0).rgb;
@@ -253,7 +261,7 @@ void main() {
             vec3 n = mat3(gbufferModelView) * octDecode(G.xy);
             float far1 = d1 >= SKY_D ? 8.0 : distance(viewToScene(screenToView(vec3(texcoord, d1))), sG), th = min(far1, 1.0);
             vec2 q = texcoord - n.xy * vec2(1.0 / aspectRatio, 1.0) * 0.06 * th / max(-vG.z * 0.5, 0.6);
-            if (!isWater && depth1(q) > d0) col = mix(col, textureLod(colortex0, inPart(clamp(q, 0.002, 0.998), 3.0), clamp(log2(40.0 * RENDER_SCALE * th / max(-vG.z, 0.5)), 0.0, 4.0)).rgb, 0.85);
+            if (!isWater && depth1(q) > d0) col = mix(col, textureLod(colortex0, inPart(clamp(q, 0.002, 0.998), 3.0), clamp(log2(40.0 * drawScale * th / max(-vG.z, 0.5)), 0.0, 4.0)).rgb, 0.85);
             T = exp(-(gd.y < 0.55 ? vec3(1.9, 0.30, 1.8) : vec3(0.30, 1.05, 3.4)) * (0.25 + th)) * (1.0 - tintL.a * 0.5);
             rqWeight *= 0.35;
         }
