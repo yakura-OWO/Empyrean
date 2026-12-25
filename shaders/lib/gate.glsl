@@ -32,9 +32,10 @@ void gateColumn(vec2 w, int place, vec2 seed) {
     float r = length(w); gTop = -1e3; gLow = gHigh = 1e3; gKind = gKind2 = GK_ROCK; vec2 s = w + seed;
 #ifdef GATE_NETHER
     if (place == PLACE_NETHER) {
-        vec4 a = GN(s * 0.85); float h = mix(-22.0, (a.g - 0.4) * 9.0 + smoothstep(15.0, 60.0, r) * 8.0, smoothstep(0.56, 0.72, a.r));
+        vec4 a = GN(s * 0.85), e = GN(s * 3.7 + 40.0); float cap = 1.0 + max(r - 20.0, 0.0) * 0.22, h = mix(-22.0, (a.g - 0.4) * 9.0 + smoothstep(15.0, 60.0, r) * 8.0, smoothstep(0.56, 0.72, a.r));
         float open = smoothstep(0.60, 0.88, abs(w.y) / r); h = mix(h, min(h, (a.a - 0.5) * 24.0 - 13.5), open);          // straight ahead lies the sea of lava, the rock keeps to the sides
-        h = mix(min(h, 1.0 + max(r - 20.0, 0.0) * 0.22), 0.0, smoothstep(9.0, 5.5, r + (a.g - 0.5) * 7.0));
+        h = mix(0.0, min(h, cap), smoothstep(3.0, 19.0, r + (a.g - 0.5) * 17.0 + (a.r - 0.5) * 9.0 + (e.g - 0.5) * 17.0));          // down to the sea over ledges, with notches every few blocks: slow noise alone draws straight edges
+        h = min(h + (e.r - 0.47) * 5.0 * smoothstep(3.0, 8.0, r), cap);
         h = mix(h, 70.0, smoothstep(0.86, 0.94, a.r) * smoothstep(15.0, 20.0, r) * (1.0 - open));          // pillars that carry the roof
         gTop = floor(h + 0.5); if (r < 3.5) gTop = 0.0;
         float roof = 31.0 + (a.g - 0.5) * 12.0 - 21.0 * smoothstep(0.74, 0.96, a.a) * smoothstep(8.0, 20.0, r);
@@ -70,12 +71,15 @@ void gateColumn(vec2 w, int place, vec2 seed) {
 #endif
 }
 
+// Round the whole sphere without a seam: a sky made of the faces of a cube shows their edges as straight lines
+float gateMist(vec3 d, vec3 w, float k, float o, vec4 ch) { return w.x * dot(GN(d.yz * k + o), ch) + w.y * dot(GN(d.zx * k + o + 83.0), ch) + w.z * dot(GN(d.xy * k + o + 167.0), ch); }
 vec3 gateStars(vec3 d) {
-    vec3 a = abs(d), col = vec3(0.010, 0.004, 0.020); vec2 u = a.y > max(a.x, a.z) ? d.xz / a.y : a.x > a.z ? d.yz / a.x + 3.0 : d.xy / a.z + 7.0; float n = GN(u * 34.0).r * GN(u * 71.0 + 50.0).a;
-    col += mix(vec3(0.10, 0.02, 0.20), vec3(0.03, 0.16, 0.20), GN(u * 23.0 + 120.0).g) * smoothstep(0.10, 0.65, n) * 0.55;
+    vec3 w = d * d, col = vec3(0.010, 0.004, 0.020); w *= w; w /= w.x + w.y + w.z; float n = gateMist(d, w, 40.0, 0.0, vec4(1.0, 0.0, 0.0, 0.0)) * gateMist(d, w, 83.0, 50.0, vec4(0.0, 0.0, 0.0, 1.0));
+    col += mix(vec3(0.10, 0.02, 0.20), vec3(0.03, 0.16, 0.20), gateMist(d, w, 27.0, 120.0, vec4(0.0, 1.0, 0.0, 0.0))) * smoothstep(0.10, 0.65, n) * 0.55;
     for (int i = 0; i < 3; i++) {
-        vec2 p = u * (13.0 + 11.0 * float(i)) + float(i) * 5.3, c = floor(p); float h = hash12(c + 1.7); if (h < 0.72) continue;
-        vec2 q = p - c - 0.25 - 0.5 * vec2(hash12(c + 9.1), hash12(c + 23.9)); float w = clamp((fwidth(p.x) + fwidth(p.y)) * 0.8, 0.03, 0.3); col += mix(vec3(0.45, 0.95, 0.90), vec3(0.85, 0.50, 1.0), fract(h * 37.0)) * exp(-dot(q, q) / (w * w)) * sq((h - 0.72) / 0.28) * min(0.07 / w, 1.6);
+        float k = 15.0 + 12.0 * float(i), r = clamp(k * 2.4 / viewHeight, 0.03, 0.3); vec3 c = floor(d * k), h = hash33(c + 1.7 + float(i) * 5.0); if (h.x < 0.42) continue;
+        vec3 s = normalize(c + 0.2 + 0.6 * hash33(c + 23.9)) * k, f = abs(s - c - 0.5); if (max(f.x, max(f.y, f.z)) > 0.5 - 1.5 * r) continue;          // it would be cut off at the edge of its cell
+        s -= d * k; col += mix(vec3(0.45, 0.95, 0.90), vec3(0.85, 0.50, 1.0), h.y) * exp(-dot(s, s) / (r * r)) * sq((h.x - 0.42) / 0.58) * min(0.07 / r, 1.6);
     }
     return col;
 }
@@ -87,7 +91,7 @@ vec3 gateSky(vec3 o, vec3 d, vec3 sun) {
 
 // What the ray from o along d meets, in the brightness it has on the screen. o: on the portal, y above its lower edge
 vec3 gateView(vec3 o, vec3 d, int place, vec2 seed) {
-    const vec3 sun = normalize(vec3(0.62, 0.66, 0.42)); float high = place == PLACE_NETHER ? 1e4 : place == PLACE_OVERWORLD ? 40.0 : 44.0, reach = place == PLACE_NETHER ? 95.0 : 190.0, fine1 = place == PLACE_NETHER ? 30.0 : place == PLACE_OVERWORLD ? 34.0 : 110.0;
+    const vec3 sun = normalize(vec3(0.62, 0.66, 0.42)); float high = place == PLACE_NETHER ? 1e4 : place == PLACE_OVERWORLD ? 40.0 : 44.0, reach = place == PLACE_NETHER ? 95.0 : 190.0, fine1 = place == PLACE_NETHER ? 30.0 : place == PLACE_OVERWORLD ? 34.0 : place == PLACE_ISLETS ? 60.0 : 110.0;
     d += vec3(lessThan(abs(d), vec3(1e-4))) * 1e-4; vec3 from = o, dir = d, n = vec3(0.0), hitN = n; float t = 0.0, size = 1.0, T = 1e4, lit = 1.0, ao = 1.0, floor1 = -1e3, foot = 0.0; int kind = 0, stage = 0, left = 0;
     if (o.y > high) t = d.y < 0.0 ? (o.y - high) / -d.y : 1e4;
     else if (place <= PLACE_OVERWORLD && o.y > 1.0) {          // nothing but air around the portal: no need to walk there
@@ -126,6 +130,7 @@ vec3 gateView(vec3 o, vec3 d, int place, vec2 seed) {
         if (x) { next.x += inv.x * size; c.x += go.x; n = vec3(-go.x, 0.0, 0.0); } else { next.y += inv.y * size; c.y += go.y; n = vec3(0.0, 0.0, -go.y); }
         if (stage == 0 && size < (place == PLACE_NETHER ? 2.0 : 4.0) && t > fine1 * size && mod(x ? c.x - min(go.x, 0.0) : c.y - min(go.y, 0.0), 2.0) == 0.0) { size *= 2.0; vec2 q = from.xz + dir.xz * t - n.xz * 0.01; c = floor(q / size); next = t + ((c + max(go, 0.0)) * size - q) * go * inv; }         // far away in larger steps, from an edge that both grids share
     }
+    if (place == PLACE_NETHER && kind == 0 && d.y < 0.0) { T = (o.y - GATE_LAVA) / -d.y; kind = GK_LAVA; hitN = vec3(0.0, 1.0, 0.0); }          // the sea has no end
     p = o + d * T; vec3 N = hitN, col = vec3(0.0); vec2 q = abs(N.y) > 0.5 ? p.xz : abs(N.x) > 0.5 ? p.zy : p.xy; vec3 cell = floor(p - N * 0.01); float px = T * 1.4 / viewHeight, near1 = 1.0 - smoothstep(0.02, 0.10, px), close = 1.0 - smoothstep(0.004, 0.020, px);
     vec4 a = GN(q * 9.0 + cell.y * 3.0), b = GN(q * 31.0); float own = hash12(cell.xz + cell.y * 17.0 + 5.0), tone = 0.84 + 0.32 * own * 0.5 + (a.g - 0.5) * 0.55 + (b.a - 0.5) * 0.45 * near1; tone *= 1.0 + (GN(q * 150.0 + cell.y * 5.0).g - 0.5) * 1.1 * close;
     if (N.y == 0.0 && kind != 0) ao *= mix(0.45, 1.0, sat((p.y - foot) / 0.9));
@@ -133,13 +138,13 @@ vec3 gateView(vec3 o, vec3 d, int place, vec2 seed) {
     if (place == PLACE_NETHER) {
         float y = p.y - GATE_LAVA; vec3 haze = mix(vec3(0.085, 0.026, 0.022), vec3(0.42, 0.135, 0.040), exp(-max(o.y + d.y * min(T, 55.0) - GATE_LAVA, 0.0) / 9.0));
         if (kind == GK_LAVA) {
-            bool fall = N.y < 0.5; vec2 u = fall ? vec2(q.x * 26.0, q.y * 5.0 + frameTimeCounter * 9.0) : p.xz * 5.0 + frameTimeCounter * vec2(0.5, 0.3); float f = GN(u).g * 0.65 + GN(u * 2.7 + 19.0).a * 0.35; col = mix(vec3(1.60, 0.62, 0.10), vec3(0.42, 0.055, 0.010), smoothstep(0.42, 0.66, f) * (fall ? 0.6 : 1.0));
+            bool fall = N.y < 0.5; vec2 u = fall ? vec2(q.x * 26.0, q.y * 5.0 + frameTimeCounter * 9.0) : p.xz * 5.0 + frameTimeCounter * vec2(0.5, 0.3); float f = mix(GN(u).g * 0.65 + GN(u * 2.7 + 19.0).a * 0.35, 0.47, smoothstep(30.0, 110.0, T)); col = mix(vec3(1.60, 0.62, 0.10), vec3(0.42, 0.055, 0.010), smoothstep(0.42, 0.66, f) * (fall ? 0.6 : 1.0));
         } else if (kind == GK_GLOW) col = vec3(1.70, 0.92, 0.27) * (0.35 + 1.0 * a.g) * (0.55 + 0.9 * b.a);
         else if (kind != 0) {
             float crack = smoothstep(0.055, 0.0, abs(a.a - 0.5)) * near1; col = mix(vec3(0.250, 0.095, 0.078), vec3(0.160, 0.108, 0.100), a.r) * tone * (1.0 - 0.60 * crack);
             col *= (vec3(0.70, 0.50, 0.45) * (0.72 + 0.28 * N.y + 0.12 * N.x) + vec3(2.9, 1.15, 0.36) * exp(-max(y, 0.0) / 9.0) * (0.70 - 0.40 * N.y)) * ao;
         }
-        return mix(haze, col, kind == 0 ? 0.0 : exp(-T / (kind == GK_LAVA || kind == GK_GLOW ? 80.0 : 52.0)));
+        return mix(haze, col, kind == 0 ? 0.0 : kind == GK_LAVA || kind == GK_GLOW ? exp(-T / 62.0) : exp(-T / 52.0) * (1.0 - smoothstep(58.0, 92.0, T)));
     }
 #endif
 #ifdef GATE_OVERWORLD
@@ -157,10 +162,10 @@ vec3 gateView(vec3 o, vec3 d, int place, vec2 seed) {
     }
 #endif
 #ifdef GATE_END
-    col = gateStars(d);
+    vec3 sky = kind == 0 || place == PLACE_ISLETS ? gateStars(d) : vec3(0.0); col = sky;
     if (kind != 0) {
         vec3 al = kind == GK_OBSIDIAN ? vec3(0.030, 0.020, 0.050) * (0.6 + 0.8 * a.g) : kind == GK_BEDROCK ? vec3(0.09) * (0.4 + 1.2 * a.g) : vec3(0.66, 0.67, 0.40); float rim = pow4(1.0 - sat(-dot(d, N)));
-        vec3 e = al * tone * (vec3(0.66, 0.62, 0.68) * (0.56 + 0.44 * N.y + 0.10 * N.x) + vec3(0.30, 0.10, 0.42) * sat(-N.y)) * ao + vec3(0.10, 0.05, 0.16) * rim * (kind == GK_OBSIDIAN ? 1.0 : 0.35); col = mix(vec3(0.055, 0.026, 0.085), e, exp(-T / 120.0));
+        vec3 e = al * tone * (vec3(0.66, 0.62, 0.68) * (0.56 + 0.44 * N.y + 0.10 * N.x) + vec3(0.30, 0.10, 0.42) * sat(-N.y)) * ao + vec3(0.10, 0.05, 0.16) * rim * (kind == GK_OBSIDIAN ? 1.0 : 0.35); col = mix(vec3(0.055, 0.026, 0.085), e, exp(-T / 120.0)); if (place == PLACE_ISLETS) col = mix(sky, col, 1.0 - smoothstep(95.0, 180.0, T));
     }
     if (place == PLACE_ISLAND) for (int k = 0; k < 10; k++) {          // crystals on the towers
         vec4 w = gateTower(float(k)); vec3 v = vec3(w.x, w.z + 1.8 + 0.3 * sin(frameTimeCounter * 1.7 + float(k)), w.y) - o; float s = dot(v, d); if (s < 0.0 || s > T + 1.5) continue;
