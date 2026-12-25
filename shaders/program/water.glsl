@@ -88,7 +88,7 @@ vec2 bodyRipples(vec3 scene) {
 bool joins(ivec3 p) { int id = int(texelFetch(voxelSampler, p, 0).r); return id != 0 && id != ID_PARTIAL && id != ID_WATER; }
 #endif
 
-#if defined PORTAL_VIEW && defined GB_WATER && defined COLORED_LIGHT
+#if NETHER_PORTAL_STYLE == 1 && defined GB_WATER && defined COLORED_LIGHT
 #define GATE
 #ifdef DIM_NETHER
 #define GATE_OVERWORLD

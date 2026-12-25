@@ -190,7 +190,7 @@ const vec3 goldF0 = vec3(1.0, 0.62, 0.135);
 bool isSlab(int id) { return id == ID_FRAMED || id == ID_MARBLE || id == ID_CRYSTALLINE || id == ID_SMOOTH; }        // polished stone
 bool isFramed(int id) { return (isSlab(id) && id != ID_SMOOTH) || id == 102 || id == ID_LAPIS || id == ID_MINERAL; }
 // kind: what the glass layer notes about a pixel, see water.glsl. A window into another world mirrors nothing
-#if defined PORTAL_VIEW && defined COLORED_LIGHT
+#if NETHER_PORTAL_STYLE == 1 && defined COLORED_LIGHT
 bool isGate(float kind) { return kind > 0.7; }
 #else
 bool isGate(float kind) { return false; }

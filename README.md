@@ -66,7 +66,7 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 - Atmospheric scattering, volumetric clouds and cirrus, moon phases, Milky Way, aurora, rainbows
 - **Fireworks**: more than twice as large, and every kind becomes a shell of a real display: chrysanthemum with a coloured core (small ball), golden willow (large ball), double star, creeper with a golden waterfall, crossette (burst), long glittering tails (trail) and strobes (twinkle)
 - Volumetric fog and pulsing lava in the Nether; a black hole with gravitational lensing and nebulae in the End
-- **See-through portals**: Nether portals, End portals and End gateways show an imagined view of the world behind them, with real depth. It is not your actual terrain
+- **See-through portals**: Nether portals, End portals and End gateways show an imagined view of the world behind them, with real depth. It is not your actual terrain. The swirl and the stars are still there: each portal has its own style option
 
 ![Sunset, aurora, rainbow, moonlight, the Nether and the black hole in the End](docs/sky.jpg)
 

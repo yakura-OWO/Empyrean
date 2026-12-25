@@ -248,7 +248,7 @@ layout(location = 2) out vec4 outB;
 #ifdef GB_TERRAIN
 float texelHeight(vec2 p, vec2 as) { return luma(textureLod(gtexture, clamp(p, sprite.xy - sprite.zw + 0.5 / as, sprite.xy + sprite.zw - 0.5 / as), 0.0).rgb); }
 #endif
-#if defined GB_BLOCK && defined PORTAL_VIEW && defined COLORED_LIGHT
+#if defined GB_BLOCK && END_PORTAL_STYLE == 1 && defined COLORED_LIGHT
 #define GATE
 #define GATE_END
 #ifdef DIM_END
