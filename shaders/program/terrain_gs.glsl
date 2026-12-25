@@ -44,6 +44,7 @@ uniform sampler2D gtexture;
 uniform sampler2D noisetex;
 #ifdef PLANTED
 uniform usampler3D voxelSampler;
+#include "/lib/voxel.glsl"
 #include "/lib/interact.glsl"
 #endif
 // ---- the card to send out next
@@ -170,7 +171,7 @@ bool leafItem(int j) {
 int extra, what; float snow; vec2 wrap, gc; vec3 centre, seed3;
 int grassSetup() {
     wrap = fract(cameraPosition.xz) + mod(floor(cameraPosition.xz), 128.0); gc = mod(floor(centre.xz + wrap), 128.0); half1 = mid.x - centre.x + (mid.z - centre.z) * 0.37 > 0.0 ? 1.0 : 0.0;
-    float f1 = smoothstep(0.25, 0.85, dist / GRASS_DISTANCE); int n = int(mix(float(CARDS), max(float(CARDS) * 0.34, 3.0), f1) + 0.5); extra = 0; what = 0; snow = snowAmount() * smoothstep(0.80, 0.95, v_lm[0].y); seed3 = hash33(vec3(gc, half1 * 3.0 + 9.0));
+    float f1 = smoothstep(0.25, 0.85, dist / GRASS_DISTANCE); int n = int(mix(float(CARDS), max(float(CARDS) * 0.34, 3.0), f1) + 0.5); extra = 0; what = 0; snow = snowAmount() * smoothstep(0.80, 0.95, v_lm[0].y); if (snow > 0.0) snow *= openSky(underRoof(centre, N0)); seed3 = hash33(vec3(gc, half1 * 3.0 + 9.0));
 #ifdef SPRIGS
     vec4 w = seasonWeights() * seasonal;
     if (dist < 26.0) {

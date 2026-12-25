@@ -160,7 +160,7 @@ void main() {
             sl = sl * 1.35 + bodyRipples(sp);
             wN.xz -= sl * 1.25 / (1.0 + 1.9 * length(sl));
 #endif
-            wN.xz += rainRipple(wp.xz).xz * rainStrength * 0.12 * smoothstep(40.0, 6.0, length(scenePos)) * lm.y;
+            wN.xz += rainRipple(wp.xz).xz * rainStrength * 0.12 * smoothstep(40.0, 6.0, length(scenePos)) * lm.y * (rainStrength > 0.01 ? openSky(underRoof(scenePos, N)) : 1.0);
             wN = normalize(wN);
             if (N.y < 0.0) wN = -wN;
         } else {    // falling water: scrolling ripples on the side faces

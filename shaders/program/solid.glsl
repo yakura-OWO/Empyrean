@@ -246,6 +246,10 @@ layout(location = 1) out vec4 outA;
 layout(location = 2) out vec4 outB;
 
 #ifdef GB_TERRAIN
+#ifdef COLORED_LIGHT
+#include "/lib/voxel.glsl"
+#endif
+float outdoors = 1.0;           // how much rain and snow comes down here, see underRoof()
 float texelHeight(vec2 p, vec2 as) { return luma(textureLod(gtexture, clamp(p, sprite.xy - sprite.zw + 0.5 / as, sprite.xy + sprite.zw - 0.5 / as), 0.0).rgb); }
 #endif
 #if defined GB_BLOCK && END_PORTAL_STYLE == 1 && defined COLORED_LIGHT
@@ -494,7 +498,7 @@ void sprigSurface() {
     if (kind == SPRIG_LIMB) {           // bough, thick towards the trunk. oreHost: radius at its end and at its root, * 4. tint: how far it bends, half the width of the card
         float r0 = oreHost.g * 0.25, r1 = oreHost.r * 0.25, R = mix(r0, r1, uv.y), x = (uv.x * tint.g - tint.r * 4.0 * uv.y * (1.0 - uv.y)) / R; if (abs(x) > 1.0) discard;
         float g = textureLod(noisetex, vec2(x * 0.06 + r1 * 37.0, uv.y * 0.22 + r0 * 11.0), 0.0).r, f2 = textureLod(noisetex, vec2(x * 0.22 + r1 * 51.0, uv.y * 0.45), 0.0).a; vec3 N = normalize(nrm * sqrt(max(1.0 - x * x, 0.02)) - cross(nrm, tangent.xyz) * x + (g - 0.5) * 0.35), al = vec3(0.135, 0.088, 0.054) * (0.45 + 0.75 * g + 0.35 * f2);
-        al = mix(al, snowCol, snowAmount() * smoothstep(0.80, 0.95, lm.y) * smoothstep(0.10, 0.55, N.y + (f2 - 0.5) * 0.5) * 0.95); writeSurface(al, N, nrm, 0.10, 0.025, 0.0, 0.0, 0.85); return;
+        al = mix(al, snowCol, snowAmount() * outdoors * smoothstep(0.80, 0.95, lm.y) * smoothstep(0.10, 0.55, N.y + (f2 - 0.5) * 0.5) * 0.95); writeSurface(al, N, nrm, 0.10, 0.025, 0.0, 0.0, 0.85); return;
     }
     if (!sprigShape(uv, kind, floor(oreHost.r * 255.0 + 0.5), slope, tone, rib)) discard;
     if (kind == SPRIG_SPARK) {          // firefly: glows up and fades again
@@ -508,7 +512,7 @@ void sprigSurface() {
     else alb *= (0.66 + 0.60 * tone) * (1.0 + 0.35 * rib * near1);
     alb *= mix(0.30, 1.15, oreHost.g);          // little light reaches the inside of the crown
     vec3 N = normalize(nrm + (T * slope.x + cross(nrm, T) * slope.y) * 0.55 * mix(0.4, 1.0, near1));
-    alb = mix(alb, snowCol, snowAmount() * smoothstep(0.80, 0.95, lm.y) * (tone < 0.0 ? smoothstep(-0.05, 0.45, N.y) : smoothstep(0.25, 0.70, N.y) * smoothstep(0.30, 0.75, oreHost.g)) * 0.92);
+    alb = mix(alb, snowCol, snowAmount() * outdoors * smoothstep(0.80, 0.95, lm.y) * (tone < 0.0 ? smoothstep(-0.05, 0.45, N.y) : smoothstep(0.25, 0.70, N.y) * smoothstep(0.30, 0.75, oreHost.g)) * 0.92);
     writeSurface(alb, N, nrm, 0.10 + 0.08 * max(tone, 0.0), 0.016, 0.0, tone < 0.0 ? 0.0 : 0.80, mix(0.40, 1.0, oreHost.g));
 }
 #endif
@@ -695,6 +699,13 @@ void main() {
     outEmit = vec4(0.0, 0.0, 0.0, 1.0);
 #ifdef GB_TERRAIN
     unpackTerrain();
+#ifdef COLORED_LIGHT
+    // only where it is used further down: blades of grass overlap many times, and get their snow from terrain_gs.glsl
+    if (lm.y > 0.80 && bid != ID_BLADE && (snowAmount() > 0.01 || (wetness > 0.01 && bid != ID_SPRIG && !isPlant(bid) && !isLeaves(bid)))) {
+        float under = underRoof(scenePos, nrm); vec2 q = scenePos.xz + cameraPosition.xz;          // it ends in patches, not along the edge of the roof
+        if (under > 0.0) outdoors = openSky(under + sat(under) * ((textureLod(noisetex, q / 11.0, 0.0).r - 0.5) * 2.6 + (textureLod(noisetex, q / 3.1, 0.0).a - 0.5) * 1.1));
+    }
+#endif
 #ifdef REALISTIC_MATERIALS
 #ifdef SPIKES
     if (bid == ID_SPIKE) { crystalSurface(); DISSOLVE return; }
@@ -952,7 +963,7 @@ void main() {
 #endif
 #ifdef PRINTS
         float trod = 0.0, sunk = 1.0; vec2 tilt = vec2(0.0);
-        if (soft && (isSoft(id) || bid == ID_MUD || (isNatural(id) && lm.y > 0.80 && snowAmount() > 0.6)) && length(scenePos) < 15.5) {           // the track is a real hollow: looked up along the line of sight
+        if (soft && (isSoft(id) || bid == ID_MUD || (isNatural(id) && lm.y > 0.80 && snowAmount() * outdoors > 0.6)) && length(scenePos) < 15.5) {           // the track is a real hollow: looked up along the line of sight
             vec3 e0 = normalize(eyeOffset() - scenePos), at = scenePos + vec3(nz(q * K(0.085), 0.085).r - 0.5, 0.0, nz(q * K(0.27), 0.27).r - 0.5) * 0.10, sh = -vec3(e0.x, 0.0, e0.z) / max(e0.y, 0.22) * TRACK_DEEP;      // sand slides: no edge stays straight
             if (trackAt(at).x + trackAt(at + sh * 0.5).x + trackAt(at + sh).x > 0.01) {
                 float t = 0.0, t0 = 0.0, h = trackHeight(at), h0 = h, away = 1.0 - smoothstep(12.0, 15.5, length(scenePos));
@@ -1043,7 +1054,7 @@ void main() {
         if (isGlowing(id)) { float a0 = 0.0, b0 = 0.0, c0 = 0.0; emission = 0.0; builtinMaterial(bid, toSrgb(mix(tx, m, id == 106 ? 1.0 : 0.5)), a0, b0, emission, c0); }       // follows the new surface
         float white = 0.0;
         if (soft && isGround(id) && lm.y > 0.80) {          // snow settles on natural ground under the open sky, in patches at first
-            float sn = snowAmount() * smoothstep(0.80, 0.95, lm.y);
+            float sn = snowAmount() * outdoors * smoothstep(0.80, 0.95, lm.y);
             if (sn > 0.0) { vec4 M1 = nz(q * K(1.0 / 2.6), 0.385), F1 = nz(q * K(1.4), 1.4); white = smoothstep(0.0, 0.16, sn * 1.35 - M1.r * 0.8 - F1.r * 0.25); m = mix(m, snowCol * (0.92 + 0.10 * M1.a), white); hgt = mix(hgt, M1.r * 0.050 + F1.r * 0.006, white); smoothness = mix(smoothness, 0.30, white); lt = mix(lt, vec3(min(max(lt.r, max(lt.g, lt.b)) / 0.50, 1.0)), white); emission *= 1.0 - white; }
         }
 #ifdef PRINTS
@@ -1054,7 +1065,7 @@ void main() {
         }
         m *= mix(0.42, 1.0, sunk);
 #endif
-        if (fringe) { float sn = snowAmount() * smoothstep(0.80, 0.95, lm.y); m = mix(m, snowCol, sn); lt = mix(lt, vec3(1.0), sn); }
+        if (fringe) { float sn = snowAmount() * outdoors * smoothstep(0.80, 0.95, lm.y); m = mix(m, snowCol, sn); lt = mix(lt, vec3(1.0), sn); }
         if (id == 102) emission = 0.16 * smoothstep(0.10, 0.45, tx.r);       // glow without the pixels of the sprite
         ao *= mix(0.38, 1.0, cav); m *= mix(0.52, 1.0, sunIn);
         alb = m * lt; sss = id == ID_SNOW ? 0.45 : (id == ID_GRASS && top) || id == ID_MOSS || id == ID_WOOL ? 0.18 : 0.0;
@@ -1097,7 +1108,7 @@ void main() {
             N = normalize(gN - (T * g.x + B * g.y) * k);
         }
     }
-    float coat = snowAmount() * smoothstep(0.80, 0.95, lm.y);
+    float coat = snowAmount() * outdoors * smoothstep(0.80, 0.95, lm.y);
     if (isLeaves(bid)) alb = mix(alb, snowCol, coat * (gN.y > 0.5 ? 0.85 : 0.18));
     else if (isPlant(bid) && coat > 0.0 && sprite.w > 0.0) {          // faded by the cold, with a little snow on every edge that faces up
         vec2 as = vec2(textureSize(gtexture, 0)), n = max(floor(sprite.zw * as * 2.0 + 0.5), 1.0), o = (sprite.xy - sprite.zw) * as, t = (uv * as - o) / n * 16.0; float soft = smoothstep(0.5, 0.12, length(fwidth(t)));
@@ -1106,13 +1117,15 @@ void main() {
         alb = mix(alb, luma(alb) * vec3(1.05, 0.98, 0.86), 0.32 * coat) * mix(1.0, 0.86, coat); alb = mix(alb, snowCol, coat * cap * 0.92);
     }
 #ifdef RAIN_PUDDLES          // in all worlds, though it only rains in one: this is by far the largest shader of the pack, and the driver needs seconds for it. As long as every world has the very same text, that happens once and not again behind each portal
-    float wet = wetness * smoothstep(0.86, 0.97, lm.y) * (1.0 - snowyBiome) * (1.0 - snowAmount());
+    float wet = wetness * outdoors * smoothstep(0.86, 0.97, lm.y) * (1.0 - snowyBiome) * (1.0 - snowAmount());
     if (wet > 0.01 && !isLeaves(bid) && !isPlant(bid)) {
         vec3 wp = scenePos + cameraPosition;
         float n = textureLod(noisetex, wp.xz / 46.0, 0.0).r * 0.7 + textureLod(noisetex, wp.xz / 13.0, 0.0).a * 0.3;
-        float pud = smoothstep(0.50, 0.62, n + wet * 0.12 - 0.04) * smoothstep(0.85, 0.99, gN.y) * wet;
+        float pud = smoothstep(0.50, 0.62 + 0.22 * (1.0 - outdoors), n + wet * 0.12 - 0.04 - 0.12 * (1.0 - outdoors)) * smoothstep(0.85, 0.99, gN.y) * wet;
         alb *= mix(1.0, 0.62, wet * 0.8);
-        smoothness = mix(max(smoothness, wet * (0.50 + 0.12 * luma(c.rgb))), 0.97, pud);
+        // reflections begin at 0.42: towards the inside of a roof the shine takes the whole way down to there, and not only its first quarter
+        float shine = wet / max(outdoors, 1e-3) * (0.50 + 0.12 * luma(c.rgb)); shine = min(shine, mix(0.41, shine, outdoors)) * smoothstep(0.0, 0.12, outdoors);
+        smoothness = mix(max(smoothness, shine), 0.97, pud);
         f0 = f0 < 0.9 ? mix(f0, 0.028, pud) : f0;
         vec3 rip = rainRipple(wp.xz) * rainStrength * 0.10 * smoothstep(40.0, 8.0, length(scenePos));
         N = normalize(mix(N, gN, 0.65 * wet * smoothstep(0.5, 0.9, gN.y)));     // water settles in the grooves first

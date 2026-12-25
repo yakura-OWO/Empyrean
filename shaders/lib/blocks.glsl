@@ -202,6 +202,8 @@ bool isGate(float kind) { return false; }
 bool isGem(int id) { return id == ID_GEM || id == ID_EMERALD || id == ID_AMETHYST; }
 // what a reflected ray may hit: panes and torches let it pass
 bool stopsRay(int id) { return id != 0 && id != ID_PARTIAL && (id < ID_STAINED || id > ID_PORTAL || id == ID_ICE || id == ID_SLIME || id == ID_HONEY); }
+// what rain and snow do not get past: glass and panes too, though all of the sky's light does
+bool stopsRain(int id) { return id != 0 && id != ID_WATER && id != ID_LEAVES && id != ID_PORTAL && id != ID_CLUSTER && id != 100 && id != 101 && id != 107 && id != 112 && id != 115 && id != 118 && id != 119 && id != 121; }
 bool isVxGem(int id) { return id == VX_GEM || id == VX_EMERALD || id == VX_AMETHYST; }
 // light lost per block of crystal. k: 0 diamond, 1 emerald, 2 amethyst, 3 dense ice, 4 amethyst cluster
 vec3 crystalExt(int k) { return k == 0 ? vec3(1.50, 0.42, 0.20) : k == 1 ? vec3(2.8, 0.52, 1.9) : k == 2 || k == 4 ? vec3(0.95, 2.2, 0.40) : vec3(0.62, 0.19, 0.09); }
