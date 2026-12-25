@@ -167,7 +167,7 @@ void main() {
     if (any(greaterThanEqual(px, ivec2(viewSize)))) return;
     vec4 G = texelFetch(colortex12, px, 0), W = texelFetch(colortex3, px, 0), B = texelFetch(colortex2, px, 0);
     float d0 = depth0(px), d1 = depth1(px), dws = texelFetch(colortex14, px, 0).r, dw = abs(dws);
-    bool isWater = W.a > 0.5 && dw < d1 + 1e-7, isGlass = G.a > 0.5 && d0 < d1 && !(isWater && dw <= d0 + 1e-6);
+    bool isWater = W.a > 0.5 && dw < d1 + 1e-7, isGlass = G.a > 0.5 && d0 < d1 && !(isWater && dw <= d0 + 1e-6) && !isGate(unpack8(G.z).y);
     frag = vec2(px) + 0.5; vec2 at = frag * texelSize; float dith = ditherT(frag + 31.0);
     // the mirror behind a pane, if any
     vec3 view = vec3(0.0), scene = vec3(0.0), gN = vec3(0.0, 1.0, 0.0), dir = vec3(0.0); vec2 lm = vec2(0.0); float rough = 0.0, weight = 0.0;

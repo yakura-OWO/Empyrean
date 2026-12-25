@@ -94,7 +94,7 @@ void main() {
     float dws = texelFetch(colortex14, px, 0).r, dw = abs(dws);      // negative: clear ice
     bool isWater = W.a > 0.5 && dw < d1 + 1e-7;
     bool waterFirst = isWater && dw <= d0 + 1e-6;       // nothing translucent in front of the water
-    bool isGlass = G.a > 0.5 && d0 < d1 && !waterFirst;
+    bool isGlass = G.a > 0.5 && d0 < d1 && !waterFirst && !isGate(unpack8(G.z).y);
     vec3 vG = v0, sG = s0;
     if (waterFirst) col = col * (1.0 - tintL.a) + tintL.rgb;
 

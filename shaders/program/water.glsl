@@ -88,6 +88,32 @@ vec2 bodyRipples(vec3 scene) {
 bool joins(ivec3 p) { int id = int(texelFetch(voxelSampler, p, 0).r); return id != 0 && id != ID_PARTIAL && id != ID_WATER; }
 #endif
 
+#if defined PORTAL_VIEW && defined GB_WATER && defined COLORED_LIGHT
+#define GATE
+#ifdef DIM_NETHER
+#define GATE_OVERWORLD
+#define GATE_PLACE PLACE_OVERWORLD
+#else
+#define GATE_NETHER
+#define GATE_PLACE PLACE_NETHER
+#endif
+#ifndef SEAMLESS
+uniform usampler3D voxelSampler;
+#endif
+#include "/lib/gate.glsl"
+// how many more blocks of the portal follow in this direction
+int gateRun(ivec3 p, ivec3 s) { int n = 0; for (; n < 22; n++) { p += s; if (any(lessThan(p, ivec3(0))) || any(greaterThanEqual(p, VOXEL_DIM)) || texelFetch(voxelSampler, p, 0).r != uint(ID_PORTAL)) break; } return n; }
+// The place behind a nether portal under a veil of energy, thick at the frame. swirl: two patterns that drift
+vec3 gateWindow(vec3 N, vec3 d, vec2 swirl) {
+    vec3 v = sceneToVoxel(scenePos), S = abs(N.x) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), F = S.zyx; ivec3 b = ivec3(floor(v)), si = ivec3(S);
+    int left = gateRun(b, -si), wide = left + gateRun(b, si) + 1, low = gateRun(b, ivec3(0, -1, 0)), tall = low + gateRun(b, ivec3(0, 1, 0)) + 1; vec3 foot = vec3(b - si * left - ivec3(0, low, 0)), l = v - foot, w = mod(foot - vec3(VOXEL_DIM) * 0.5 + floor(cameraPosition), 1024.0);
+    float x = dot(l, S), e = min(min(x, float(wide) - x), min(l.y, float(tall) - l.y)), rim = smoothstep(0.50, 0.0, e + (swirl.y - 0.5) * 0.40);
+    vec3 o = vec3(x - floor(float(wide) * 0.5), l.y, dot(l, F)); d = normalize(d + (S * (swirl.x - 0.5) + vec3(0.0, swirl.y - 0.5, 0.0)) * mix(0.012, 0.20, rim));
+    vec3 col = gateView(o, vec3(dot(d, S), d.y, dot(d, F)), GATE_PLACE, floor(vec2(hash12(w.xz + w.y * 7.0), hash12(w.zx + w.y * 3.0 + 31.0)) * 64.0) * 4.0);
+    float m = smoothstep(0.45, 0.85, swirl.y); return mix(col, mix(vec3(0.16, 0.02, 0.60), vec3(0.90, 0.22, 1.0), smoothstep(0.35, 0.75, swirl.y)) * (0.35 + 1.0 * m) * mix(0.45, 1.0, rim), min(0.03 + 0.05 * m + (0.40 + 0.50 * m) * rim, 0.90)) * gateGain();
+}
+#endif
+
 // Slime and honey: bubbles suspended at several depths. x: rims, y: inside
 vec2 bubbles(vec2 q, vec2 slope) {
     vec2 o = vec2(0.0);
@@ -255,6 +281,10 @@ void main() {
         float m = textureLod(noisetex, q * 0.23 + n * 0.4 - vec2(0.03, 0.02) * frameTimeCounter, 0.0).a;
         col = mix(vec3(0.16, 0.02, 0.60), vec3(0.90, 0.22, 1.0), smoothstep(0.35, 0.75, m)) * (0.4 + 5.0 * smoothstep(0.45, 0.85, m)) * EMISSION_STRENGTH;
         c.a = 0.80;
+#ifdef GATE
+        vec3 e = abs(sceneToVoxel(scenePos) / vec3(VOXEL_DIM) - 0.5) * 2.0; float seen = 1.0 - smoothstep(0.75, 0.90, max(e.x, max(e.y, e.z)));          // beyond the map of blocks nobody knows where the portal ends
+        if (seen > 0.0) { col = mix(col, gateWindow(N, -V, vec2(n, m)), seen); c.a = mix(0.80, 1.0, seen); }
+#endif
     }
     float alpha = c.a;
     outCol = vec4(col, alpha);

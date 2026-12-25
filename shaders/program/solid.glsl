@@ -248,6 +248,28 @@ layout(location = 2) out vec4 outB;
 #ifdef GB_TERRAIN
 float texelHeight(vec2 p, vec2 as) { return luma(textureLod(gtexture, clamp(p, sprite.xy - sprite.zw + 0.5 / as, sprite.xy + sprite.zw - 0.5 / as), 0.0).rgb); }
 #endif
+#if defined GB_BLOCK && defined PORTAL_VIEW && defined COLORED_LIGHT
+#define GATE
+#define GATE_END
+#ifdef DIM_END
+#define GATE_OVERWORLD
+#endif
+#include "/lib/voxel.glsl"
+uniform usampler3D voxelSampler;
+#include "/lib/gate.glsl"
+int gateRun(ivec3 p, ivec3 s) { int n = 0; for (; n < 3; n++) { p += s; if (texelFetch(voxelSampler, clamp(p, ivec3(0), VOXEL_DIM - 1), 0).r != 0u) break; } return n; }
+// Down through an end portal, or into a gateway: out to the islands around
+vec3 gateWindow(vec3 d) {
+    vec3 v = sceneToVoxel(scenePos), b = floor(v), w = v - vec3(VOXEL_DIM) * 0.5 + floor(cameraPosition); bool pool = abs(nrm.y) > 0.5 && abs(fract(v.y) - 0.5) < 0.4;
+#ifdef DIM_END
+    return gateView(pool ? vec3(w.x, 46.0, w.z) : v - b + vec3(0.0, 9.0, 0.0), d, pool ? PLACE_OVERWORLD : PLACE_ISLETS, pool ? vec2(0.0) : mod(floor(w.xz), 1024.0)) * gateGain();
+#else
+    // the frame around the portal tells where its middle is; without one, a grid does
+    ivec3 p = ivec3(b); int x0 = gateRun(p, ivec3(-1, 0, 0)), x1 = gateRun(p, ivec3(1, 0, 0)), z0 = gateRun(p, ivec3(0, 0, -1)), z1 = gateRun(p, ivec3(0, 0, 1)); vec2 m = x0 + x1 == 2 && z0 + z1 == 2 ? b.xz + 0.5 * vec2(x1 - x0, z1 - z0) + 0.5 : v.xz - mod(w.xz, 16.0) + 8.0;
+    return gateView(vec3(v.x - m.x, 47.0, v.z - m.y), d, PLACE_ISLAND, vec2(0.0)) * gateGain();
+#endif
+}
+#endif
 #ifdef GB_BLOCK
 // End portal / gateway: parallax star tunnel
 vec3 portalStars(vec3 V) {
@@ -1085,8 +1107,12 @@ void main() {
 #endif
 #ifdef GB_BLOCK
     if (bid == ID_END_PORTAL) {
-        outEmit.rgb = portalStars(normalize(scenePos - eyeOffset())) * 6.0;
-        alb = vec3(0.0); emission = 0.0; smoothness = 0.9;
+#ifdef GATE
+        outEmit.rgb = gateWindow(normalize(scenePos - eyeOffset())); smoothness = f0 = 0.0;
+#else
+        outEmit.rgb = portalStars(normalize(scenePos - eyeOffset())) * 6.0; smoothness = 0.9;
+#endif
+        alb = vec3(0.0); emission = 0.0;
     }
 #endif
     // keep shading normals facing the viewer so grazing speculars do not go black

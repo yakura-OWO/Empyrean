@@ -189,6 +189,12 @@ float clearIceMirror(float nv) { float g = 1.0 - nv; return mix(0.34, 0.98, g * 
 const vec3 goldF0 = vec3(1.0, 0.62, 0.135);
 bool isSlab(int id) { return id == ID_FRAMED || id == ID_MARBLE || id == ID_CRYSTALLINE || id == ID_SMOOTH; }        // polished stone
 bool isFramed(int id) { return (isSlab(id) && id != ID_SMOOTH) || id == 102 || id == ID_LAPIS || id == ID_MINERAL; }
+// kind: what the glass layer notes about a pixel, see water.glsl. A window into another world mirrors nothing
+#if defined PORTAL_VIEW && defined COLORED_LIGHT
+bool isGate(float kind) { return kind > 0.7; }
+#else
+bool isGate(float kind) { return false; }
+#endif
 bool isGem(int id) { return id == ID_GEM || id == ID_EMERALD || id == ID_AMETHYST; }
 // what a reflected ray may hit: panes and torches let it pass
 bool stopsRay(int id) { return id != 0 && id != ID_PARTIAL && (id < ID_STAINED || id > ID_PORTAL || id == ID_ICE || id == ID_SLIME || id == ID_HONEY); }
