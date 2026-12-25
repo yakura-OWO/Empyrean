@@ -5,5 +5,5 @@ R = Path(__file__).resolve().parent.parent; out = R / "build" / "Empyrean.zip"; 
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for p in sorted((R / "shaders").rglob("*")):
         if p.is_file(): z.write(p, p.relative_to(R).as_posix())
-    for n in ("README.md", "README.zh-TW.md"): z.write(R / n, n)
+    for n in ("README.md", "README.zh-TW.md", "THIRD_PARTY_LICENSES.md"): z.write(R / n, n)
 print(out, f"{out.stat().st_size / 1e6:.1f} MB")
