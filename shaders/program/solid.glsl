@@ -1090,7 +1090,7 @@ void main() {
         float cap = up < 0.1 ? mix(0.42, smoothstep(0.10, -0.10, fract(t.y) - 0.18 - 0.55 * w), soft) : 0.0;
         alb = mix(alb, luma(alb) * vec3(1.05, 0.98, 0.86), 0.32 * coat) * mix(1.0, 0.86, coat); alb = mix(alb, snowCol, coat * cap * 0.92);
     }
-#if defined RAIN_PUDDLES && defined DIM_OW
+#ifdef RAIN_PUDDLES          // in all worlds, though it only rains in one: this is by far the largest shader of the pack, and the driver needs seconds for it. As long as every world has the very same text, that happens once and not again behind each portal
     float wet = wetness * smoothstep(0.86, 0.97, lm.y) * (1.0 - snowyBiome) * (1.0 - snowAmount());
     if (wet > 0.01 && !isLeaves(bid) && !isPlant(bid)) {
         vec3 wp = scenePos + cameraPosition;
