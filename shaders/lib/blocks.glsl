@@ -112,6 +112,8 @@
 #define ID_PORE_PART 183     // sulfur
 #define ID_GLAZED_PART 184   // bricks of ice
 #define ID_ICICLE 185
+#define ID_EGG 187           // dragon egg
+#define ID_EMBER 188         // the sparks around it, set by the geometry shader
 #define ID_DEADFIRE 186      // campfire that has gone out
 #define ID_FROST 128         // ice crystal
 #define ID_GLOWSTONE 122     // 122..125: light sources that are told apart by their surface
@@ -140,6 +142,7 @@
 #define VX_SAND 8
 #define VX_SNOW 9
 #define VX_CAMPFIRE 126      // 127: soul
+#define VX_EGG 129
 
 const vec3 dyeColor[16] = vec3[16](
     vec3(1.0), vec3(1.0, 0.52, 0.12), vec3(0.85, 0.28, 0.85), vec3(0.35, 0.65, 1.0),
@@ -170,6 +173,7 @@ vec3 emitColor(int id) {        // light emitted into the voxel grid
     if (id == 112) return vec3(0.95, 0.82, 1.0);          // end rod
     if (id == 113) return vec3(0.62, 0.92, 1.0);          // beacon
     if (id == 114 || id == ID_CRYING) return vec3(0.58, 0.16, 1.0) * 0.8;    // nether portal, crying obsidian
+    if (id == VX_EGG) return vec3(0.60, 0.14, 1.0) * 1.2;
     if (id == 115) return vec3(0.48, 1.0, 0.72) * 0.35;   // glow lichen
     if (id == 116) return vec3(0.72, 0.40, 1.0) * 0.4;    // amethyst
     if (id == ID_FROST) return vec3(0.50, 0.78, 1.0) * 0.25;

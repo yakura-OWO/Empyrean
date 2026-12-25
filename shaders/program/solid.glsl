@@ -610,6 +610,19 @@ void lavaSurface() {
 #endif
 
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
+// Dragon egg: black scales that overlap like shingles. What sleeps inside shines through the gaps between them and faintly through the shell, and it has a heartbeat
+void eggSurface() {
+    vec3 gN = normalize(nrm), V = normalize(eyeOffset() - scenePos), p = fract(scenePos + fract(cameraPosition) - gN * 0.004) - vec3(0.5, 0.0, 0.5); float r = length(p.xz), px = length(scenePos) * 1.4 / viewHeight, vis = 1.0 - smoothstep(0.012, 0.045, px);
+    vec2 q = vec2((atan(p.z, p.x) / TAU + 0.5) * 11.0, (p.y * 0.85 - r * 0.5 + 1.0) * 8.0); float row = floor(q.y) + 1.0, x = q.x - 0.5 * mod(row, 2.0), t = q.y - row, w = 0.5 * sqrt(max(1.0 - sq(t / 0.66), 0.0)), e = abs(fract(x) - 0.5) - w, seam;
+    if (e < 0.0) seam = smoothstep(-0.085, 0.0, e); else { seam = smoothstep(0.24, 0.0, e); row -= 1.0; x = q.x - 0.5 * mod(row, 2.0); t += 1.0; }          // on the tip of the upper scale, or beside it on the lower one
+    float own = hash12(vec2(mod(floor(x), 11.0), row) + 3.0), f = fract(x) - 0.5, k = fract(frameTimeCounter * 0.52 - p.y * 0.20 - own * 0.05), beat = exp(-sq((k - 0.12) * 12.0)) + 0.65 * exp(-sq((k - 0.33) * 12.0));
+    float drift = textureLod(noisetex, vec2(p.x + p.z * 0.7, p.y + p.z * 0.3) * 0.16 - vec2(0.0, frameTimeCounter * 0.012), 0.0).r; vec3 c = p - vec3(0.0, 0.42, 0.0); float s = dot(c, V), core = exp(-(dot(c, c) - s * s) * 26.0);
+    vec3 side = normalize(vec3(-p.z, 1e-4, p.x)), N = normalize(mix(gN, normalize(vec3(p.x, (p.y - 0.42) * 0.7, p.z)), 0.65) + (side * f * 0.75 - vec3(0.0, 0.30 * t, 0.0)) * vis); float nv = dot(N, V); if (nv < 0.05) { N = normalize(N + V * (0.05 - nv)); nv = 0.05; }
+    seam = mix(0.22, seam, vis) * smoothstep(0.15, 0.62, drift + 0.18 * beat); vec3 hue = mix(vec3(0.30, 0.02, 1.0), vec3(1.0, 0.24, 0.90), sat(beat * 0.8 + drift - 0.45));
+    outEmit = vec4((hue * (seam * (0.40 + 2.3 * beat) + core * (0.05 + 0.34 * beat)) + vec3(0.10, 0.03, 0.22) * pow4(1.0 - nv)) * lavaGlow(lm.y), 1.0);
+    writeSurface(vec3(0.011, 0.007, 0.016) * (0.5 + 1.0 * own), N, gN, 0.70 - 0.16 * own, 0.018, 0.0, 0.0, 1.0);
+}
+void emberSurface() { vec3 n = normalize(nrm); outEmit = vec4(mix(vec3(0.42, 0.05, 1.0), vec3(1.0, 0.35, 0.95), oreHost.g) * oreHost.r * 4.5 * lavaGlow(lm.y), 1.0); writeSurface(vec3(0.0), n, n, 0.0, 0.0, 0.0, 0.0, 1.0); }
 #ifdef CAMP
 #ifdef BUILT
 // Campfire: seven tongues of flame that rise between the logs, bend, tear off and cool from yellow over orange to red. The card is a window in
@@ -691,6 +704,8 @@ void main() {
     if (bid == ID_DRIPCONE || bid == ID_ICICLE) { spireSurface(); DISSOLVE return; }
     if (bid == ID_FLAME) { flameSurface(); DISSOLVE return; }
 #endif
+    if (bid == ID_EGG) { eggSurface(); DISSOLVE return; }
+    if (bid == ID_EMBER) { emberSurface(); DISSOLVE return; }
 #ifdef CAMP
     if (bid == ID_BILLET) { billetSurface(); DISSOLVE return; }
     if (bid == ID_HEARTH) { hearthSurface(); DISSOLVE return; }

@@ -328,6 +328,15 @@ bool spikeItem() {
 }
 #endif
 #endif
+#ifdef REALISTIC_MATERIALS
+// ---- sparks that circle around a dragon egg and rise, one for each triangle of its model
+void eggItem() {
+    vec3 o = floor(mid - N0 * 0.03 + fract(cameraPosition)) - fract(cameraPosition), h = hash33(floor((mid - o) * 48.0 + 0.5) + N0 * 7.0); float t = fract(frameTimeCounter * (0.13 + 0.12 * h.y) + h.x), an = (h.z + t * (0.35 + 0.5 * h.x)) * TAU;
+    cP = o + vec3(0.5, mix(0.03, 1.55, t), 0.5) + vec3(cos(an), 0.0, sin(an)) * mix(0.55 + 0.45 * h.y, 0.16, t * t); cN = normalize(-cP); vec3 a = normalize(cross(vec3(0.0, 1.0, 0.0), cN)), b = cross(cN, a);
+    float s = (0.0045 + 0.0065 * h.z * h.z) * sqrt(sin(PI * t)), r = an * 2.0 + h.x * 9.0; vec3 c = a * cos(r) + b * sin(r), e = b * cos(r) - a * sin(r); cX = (c + e * 0.45) * s; cY = (e * 0.45 - c) * s;          // slivers that tumble
+    cT = a; cCol = vec3(1.0); cData = vec3(0.35 + 0.65 * sin(PI * t), h.y, 0.0); cShape = PLATE; cId = ID_EMBER;
+}
+#endif
 // Nothing within r blocks of this place can be seen: it is behind the camera or beside the picture
 bool away(vec3 p, float r) { vec4 c = gl_ProjectionMatrix * vec4(sceneToView(p), 1.0); return any(greaterThan(abs(c.xy), vec2(c.w) + r * (1.1 + abs(vec2(gl_ProjectionMatrix[0][0], gl_ProjectionMatrix[1][1]))))); }
 // The same for a triangle, or it shows its back
@@ -344,7 +353,7 @@ void main() {
     centre = min(A, min(B, C)) + vec3(0.5, 0.0, 0.5);
     if (id == ID_GRASS && v_nrm[0].y > 0.5 && isTinted(v_tint[0].rgb) && length(centre) < GRASS_DISTANCE && !away(centre, 1.7)) {
         dist = length(centre); ivec3 v = ivec3(floor(centre + vec3(0.0, 0.5, 0.0) + fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5));
-        int up = any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, VOXEL_DIM)) ? 1 : voxelAt(v); if (up == 0 || (up >= ID_EMISSIVE && up < ID_ORE && up != VX_CAMPFIRE && up != VX_CAMPFIRE + 1)) grown = 1u;        // open above, or just a torch
+        int up = any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, VOXEL_DIM)) ? 1 : voxelAt(v); if (up == 0 || (up >= ID_EMISSIVE && up < ID_ORE && up != VX_CAMPFIRE && up != VX_CAMPFIRE + 1 && up != VX_EGG)) grown = 1u;        // open above, or just a torch
     }
 #endif
 #ifdef BUILT
@@ -393,8 +402,10 @@ void main() {
 #ifdef BLADES
     if (grown != 0u) total = grassSetup();
 #endif
+    bool egg = id == ID_EGG; if (egg && dist < 32.0 && !away(mid, 1.8)) total = 1;
     for (int j = 0; j < total; j++) {
         bool ok = false; cBack = false; cK = 1.0; cMode = 0.0;
+        if (egg) { eggItem(); ok = true; } else
 #ifdef BLADES
         if (grown != 0u) { grassItem(j); ok = true; } else
 #endif

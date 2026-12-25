@@ -67,6 +67,7 @@ A Minecraft Java Edition shader pack written from scratch, for Iris only. It mak
 - **Fireworks**: more than twice as large, and every kind becomes a shell of a real display: chrysanthemum with a coloured core (small ball), golden willow (large ball), double star, creeper with a golden waterfall, crossette (burst), long glittering tails (trail) and strobes (twinkle)
 - Volumetric fog and pulsing lava in the Nether; a black hole with gravitational lensing and nebulae in the End
 - **See-through portals**: Nether portals, End portals and End gateways show an imagined view of the world behind them, with real depth. It is not your actual terrain. The swirl and the stars are still there: each portal has its own style option
+- **Dragon egg**: black overlapping scales with violet light in the gaps that beats like a heart, a purple glow on its surroundings and slivers of light that rise around it
 
 ![Sunset, aurora, rainbow, moonlight, the Nether and the black hole in the End](docs/sky.jpg)
 

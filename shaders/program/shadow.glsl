@@ -57,6 +57,7 @@ void main() {
                 else if (bid == ID_MUD) id = uint(ID_CLAY);
                 else if (bid == ID_CAMPFIRE) id = uint(VX_CAMPFIRE);
                 else if (bid == ID_SOULFIRE) id = uint(VX_CAMPFIRE + 1);
+                else if (bid == ID_EGG) id = uint(VX_EGG);
                 else if (isPlant(bid)) id = 0u;
                 else if (bid == ID_METAL_THIN || bid == ID_DEADFIRE || isPart(bid)) id = uint(ID_PARTIAL);
                 else if ((bid >= ID_PLASTER && bid < 99) || bid >= 130) id = uint(voxelKind(bid));
