@@ -28,13 +28,15 @@ To build the file yourself, run `python tools/package.py`. It is written to `bui
 
 ### Grass and interaction
 - **Lush grass**: real blades grow on grass blocks; players and animals stand in them
-- **Windswept meadow** (off by default): long blades combed by the wind take the place of the lush grass, with waves that roll over the land to the horizon
+- **Windswept meadow** (off by default): long grass combed by the wind takes the place of the lush grass. Every blade is thin and bends; gusts keep changing their direction, strength and size and roll over the land to the horizon; walking through presses the grass aside
 - **Lush leaves**: real sprigs, needles and cherry blossoms grow out of leaf blocks, with branches inside the crown, and the crown of every tree nearby is rounded
 - **It moves aside**: grass and flowers lean over where players walk and rise again within seconds; animals and boats leave traces too
 - **Tracks**: walking through sand, red sand, snow, gravel, soul sand, mud and clay ploughs a shallow furrow with raised sides that stays for a while
 - **Ripples**: walking and swimming draw a V-shaped wake, diving in makes a bigger splash
 
 ![Trees with real leaves, cherry blossoms, branches inside the crown, a meadow](docs/plants.jpg)
+
+![The windswept meadow: at noon, at sunset, a gust from close by, in autumn](docs/meadow.jpg)
 
 ### Seasons
 - Spring, summer, autumn and winter follow the in-game calendar, 8 days each by default, or stay fixed on one
@@ -94,12 +96,12 @@ The settings menu is available in English and Traditional Chinese, with six pres
 |---|---|
 | Camera → Internal Resolution | Calculates the picture smaller and puts it together at full size over several frames. Helps everywhere; fine detail gets softer |
 | Grass and Leaves → Lush Grass | The most expensive one. Shorten its distance, lower its density or turn it off (off in Low, less dense in Medium) |
-| Grass and Leaves → Windswept Meadow | Off by default. Takes about as much time as Lush Grass, a little more on slopes. Lower its density first, then its distance |
+| Grass and Leaves → Windswept Meadow | Off by default. Takes about 0.5 to 1 ms per frame more than Lush Grass at its default height, about 2 ms more on slopes, and about the same as Lush Grass at full height. If it runs slowly, lower its density first, then its distance |
 | Grass and Leaves → Lush Leaves | Costs time when you stand close to or inside a tree. Shorten its distance or turn it off |
 | Surfaces → Deep Relief | Only costs much when you stand close to brick walls or stone |
 | Sun & Shadows → Entity Shadows | Heavy on the CPU with many mobs around |
 
-GPU time measured in the offline previewer on an RTX 4070 at 1440p: about 7.4 ms for a normal day, 7.6 ms at a lake at sunset, 9.8 ms in front of trees and 9.7 ms on a meadow, with the default settings. This covers the shaders only and is not the same as in-game FPS.
+GPU time measured in the offline previewer on an RTX 4070 at 1440p: about 7.4 ms for a normal day, 7.6 ms at a lake at sunset, 9.8 ms in front of trees and 9.7 ms on a meadow, with the default settings; about 10.3 ms on that meadow with Windswept Meadow turned on. This covers the shaders only and is not the same as in-game FPS.
 
 ### DLSS, FSR and XeSS
 
