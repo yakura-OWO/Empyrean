@@ -458,6 +458,24 @@ void writeSurface(vec3 alb, vec3 N, vec3 gN, float smoothness, float f0, float e
 #endif
 }
 #ifdef BLADES
+#ifdef COMBED
+#include "/lib/meadow.glsl"
+// Blades of the combed meadow, see meadow_gs.glsl: each one a body of its own
+void bladeSurface() {
+    vec2 lean = unpackSnorm2x16(g3.y) * REED_LEAN; vec4 r = unpackUnorm4x8(g3.z); float l = float(g3.w & 65535u) / 65535.0 * REED_LONG, side = uv.x, k = uv.y, id = r.x, snow = r.w, dist = length(scenePos), far1 = smoothstep(8.0, 30.0, dist), bent = length(lean); int kind = int(g3.w >> 16);
+    vec3 up = vec3(0.0, 1.0, 0.0), d = vec3(lean.x, 0.0, lean.y) / max(bent, 1e-3), across = normalize(vec3(-d.z, 0.0, d.x) + d * (r.y - 0.5) * 1.6 + 1e-4), L = lightDirW, V = normalize(eyeOffset() - scenePos); float high = stem(bent * k).y * k * l, near1 = 1.0 - smoothstep(0.25, 0.9, fwidth(side));
+    vec2 q = scenePos.xz + fract(cameraPosition.xz) + mod(floor(cameraPosition.xz), 128.0); float id2 = fract(id * 17.3), dry = textureLod(noisetex, q * MK(1.0 / 13.0), 0.0).r, lies = smoothstep(0.55, 1.65, bent) * (1.0 - 0.85 * smoothstep(1.9, 2.5, bent)), a = bent * k; vec3 T = up * cos(a) + d * sin(a);
+    vec3 alb = tint.rgb; float lum = luma(alb); alb = meadowTone(alb, sat(0.10 + 0.34 * r.z + 0.42 * lies + (id - 0.5) * 0.34));
+    alb = mix(alb, lum * vec3(2.30, 1.80, 0.86), max(smoothstep(0.95, 0.99, id2 + dry * 0.03) * 0.55, smoothstep(0.75, 1.0, k) * smoothstep(0.55, 0.85, id2) * 0.40));          // a few dried out, and the tips of others
+    if (kind == 3) alb = mix(alb, lum * mix(vec3(2.1, 2.1, 0.95), vec3(3.0, 2.4, 1.1), id2), smoothstep(0.70, 0.84, k));          // ears
+    float deep = max(smoothstep(0.0, 0.50, high / MEADOW_HEIGHT), smoothstep(0.3, 1.0, k) * 0.6);
+    alb *= (0.62 + 0.76 * fract(id * 5.1)) * (1.0 + 0.16 * smoothstep(0.20, 0.0, abs(side)) * near1) * mix(mix(mix(0.16, 0.60, snow), 0.75, far1 * 0.8), mix(1.15, 1.35, far1), deep);
+    alb = mix(alb, snowCol * 0.9, snow * mix(smoothstep(0.35, 0.95, k + (id2 - 0.5) * 0.5) * 0.80, 0.85, far1));          // hoar frost
+    vec3 flat1 = cross(T, across); if (dot(flat1, V) < 0.0) flat1 = -flat1;
+    vec3 N = normalize(meadowNormal(T, V, L, up, 0.5) * 0.9 + flat1 * 0.5 + up * 0.35 + across * (side * 0.40 * near1 + (id - 0.5) * 0.35));
+    writeSurface(alb, N, up, 0.30 + 0.06 * id2, mix(0.024, 0.036, far1), 0.0, 0.62, mix(0.35, 1.0, deep));
+}
+#else
 void bladeSurface() {
     float side, k, id;
     if (!bladeShape(uv, oreHost.r * 91.0, mix(1.0, 1.5, oreHost.g), ditherT(gl_FragCoord.xy), side, k, id)) discard;
@@ -478,6 +496,17 @@ void bladeSurface() {
     vec3 N = normalize(up * (0.30 + 0.55 * k) + face * (0.85 - 0.45 * k) + tangent.xyz * ((side < 0.0 ? -0.42 : 0.42) * near1 + (id - 0.5) * 0.7));
     writeSurface(alb, N, up, 0.10 + 0.14 * fib, 0.025, 0.0, 0.72, mix(0.38, 1.0, smoothstep(0.0, 0.7, uv.y)));
 }
+#endif
+#ifdef COMBED
+// The ground of the meadow: seen through the blades close by, and all there is of it where none grow any more. Strands that follow the same lines
+void meadowGround(vec2 q, vec3 mean, float white, inout vec3 alb, inout vec3 N, inout float smoothness, inout float f0, inout float ao) {
+    float d = length(scenePos), far1 = smoothstep(0.15, 0.80, d / MEADOW_DISTANCE), px = footprint(q), fine = 1.0 - smoothstep(0.02, 0.06, px), mid = 1.0 - smoothstep(0.15, 0.5, px); vec3 f = meadowFlow(q), V = normalize(eyeOffset() - scenePos), up = vec3(0.0, 1.0, 0.0); float g = meadowGust(q) * smoothstep(0.1, 0.8, lm.y);
+    float s = fine > 0.0 ? mix(0.5, sat(0.5 + (meadowStrands(q, f.xy, vec2(0.7, 9.0)) - 0.5) * 1.5), fine) : 0.5, c = mid > 0.0 ? mix(0.5, meadowStrands(q, f.xy, vec2(0.16, 1.7)), mid) : 0.5;
+    float lies = g * min(MEADOW_WIND, 1.25), light1 = sat(0.10 + 0.34 * f.z + 0.42 * lies + (c - 0.5) * 0.5), a = mix(0.75 + 0.3 * f.z, 1.45, lies); vec3 T = up * cos(a) + vec3(f.x, 0.0, f.y) * sin(a);
+    vec3 m = meadowTone(mean, light1) * (0.10 + 2.0 * s * s + 0.8 * c * c * mix(1.0, 0.8, fine)) * mix(0.16, 0.62, far1) * (1.0 - 0.28 * smoothstep(0.08, 0.35, V.y)); float k = 1.0 - max(white, 0.0);
+    alb = mix(alb, m, k) * mix(1.0, 0.70 + 0.5 * s, (1.0 - k) * fine * (1.0 - far1)); N = normalize(mix(N, normalize(meadowNormal(T, V, lightDirW, up, 0.5) + up * 0.6), k * mix(0.4, 0.8, far1))); smoothness = mix(smoothness, 0.26 * far1, k); f0 = mix(f0, 0.022 * far1, k); ao *= mix(mix(0.6, 1.0, far1), 1.0, max(white, 0.0));
+}
+#endif
 #endif
 
 // Chunks that give way to LODs. Last of all: pixels next to a discarded one lose their derivatives, and relief built from those
@@ -1081,7 +1110,9 @@ void main() {
         N = normalize(N - vec3(tilt.x, 0.0, tilt.y));
 #endif
         seamless = true;
-#ifdef BLADES
+#ifdef COMBED
+        if (id == ID_GRASS && soft && isTinted(tn)) meadowGround(q, mean * lt, white, alb, N, smoothness, f0, ao);
+#elif defined BLADES
         if (id == ID_GRASS && top && isTinted(tn)) alb *= mix(vec3(0.46, 0.36, 0.30), vec3(1.0), max(white, 0.0) + (1.0 - white) * smoothstep(0.30, 0.95, length(scenePos) / GRASS_DISTANCE));       // shaded by the blades
 #endif
     }

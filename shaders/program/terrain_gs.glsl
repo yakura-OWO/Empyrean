@@ -11,9 +11,9 @@ layout(triangles) in;
 #define PLANTED
 #define CARDS GRASS_DENSITY
 // 3 + 3 * cards, at most 1024 components / 20. Every terrain triangle pays for the room reserved here: up to 27 it is cheap
-#if GRASS_DENSITY <= 5
+#if GRASS_DENSITY <= 5 && !defined COMBED
 layout(triangle_strip, max_vertices = 24) out;
-#elif GRASS_DENSITY <= 8
+#elif GRASS_DENSITY <= 8 || defined COMBED
 layout(triangle_strip, max_vertices = 27) out;
 #elif GRASS_DENSITY <= 12
 layout(triangle_strip, max_vertices = 39) out;
@@ -57,7 +57,11 @@ uniform usampler3D voxelSampler;
 #define HEX 6               // one part of a crystal: 0..2 a side and the face of the point above it, 3 the three faces of the point behind
 #define SPIRE 8             // a part of a tapering body, 0.. rows from below
 #define ROOM 7              // rectangle in front of a crystal that the fragment shader looks up
+#define REED 9              // a single blade: a ribbon along a curve. uv x -1..1, y 0..1
 int cId, cShape; vec3 cP, cX, cY, cN, cT, cData, cCol; bool cBack; float cK, cMode;
+#ifdef COMBED
+uvec3 cReed; int cRows;
+#endif
 Crystal cGem; int cSide, cPart;
 // card that turns around its own axis towards the camera: what a round or many-sided stick looks like from here
 void stick(vec3 p, vec3 ax, float wide, int id, vec3 col, vec3 data) {
@@ -167,6 +171,9 @@ bool leafItem(int j) {
 }
 #endif
 #ifdef BLADES
+#ifdef COMBED
+#include "/program/meadow_gs.glsl"
+#else
 // ---- grass: the small things of a season first, then the cards of blades
 int extra, what; float snow; vec2 wrap, gc; vec3 centre, seed3;
 int grassSetup() {
@@ -209,6 +216,7 @@ void grassItem(int j) {
     if (dot(cross(s, tip), -p) < 0.0) s = -s;       // towards the camera: terrain is drawn with back faces culled
     cP = p - vec3(0.0, 0.02, 0.0); cX = s * wide; cY = tip + vec3(0.0, 0.01, 0.0); cN = normalize(cross(s, tip) + 1e-5); cT = s; cShape = TUFT; cId = ID_BLADE; cCol = v_tint[0].rgb; cData = vec3(h.z, f1, snow);
 }
+#endif
 #endif
 #if defined CAMP || defined SPIKES
 // room for a crystal that grows from p. n: out of the wall it stands on, what is behind that is left out
@@ -351,8 +359,12 @@ void main() {
     A = v_scenePos[0]; B = v_scenePos[1]; C = v_scenePos[2]; mid = (A + B + C) / 3.0; dist = length(mid); N0 = normalize(v_nrm[0] + 1e-9);
     bool fringe = id == ID_ICICLE && min(abs(N0.x), abs(N0.z)) < 0.3; if (fringe) face = ID_PARTIAL;         // the ice around the root of an icicle keeps its sprites
 #ifdef BLADES
+#ifdef COMBED
+    vec2 cam = fract(cameraPosition.xz); centre = vec3(floor(mid.x + cam.x) - cam.x + 0.5, A.y, floor(mid.z + cam.y) - cam.y + 0.5);          // of the block: this is only a piece of its top
+#else
     centre = min(A, min(B, C)) + vec3(0.5, 0.0, 0.5);
-    if (id == ID_GRASS && v_nrm[0].y > 0.5 && isTinted(v_tint[0].rgb) && length(centre) < GRASS_DISTANCE && !away(centre, 1.7)) {
+#endif
+    if (id == ID_GRASS && v_nrm[0].y > 0.5 && isTinted(v_tint[0].rgb) && length(centre) < SWARD_END && !away(centre, 1.7)) {
         dist = length(centre); ivec3 v = ivec3(floor(centre + vec3(0.0, 0.5, 0.0) + fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5));
         int up = any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, VOXEL_DIM)) ? 1 : voxelAt(v); if (up == 0 || (up >= ID_EMISSIVE && up < ID_ORE && up != VX_CAMPFIRE && up != VX_CAMPFIRE + 1 && up != VX_EGG)) grown = 1u;        // open above, or just a torch
     }
@@ -375,18 +387,9 @@ void main() {
 #else
     if (hidden()) keep = false;
 #endif
-    if (keep) {
-        for (int i = 0; i < 3; i++) {
-            g0 = vec4(v_scenePos[i], v_lm[i].x); g1 = vec4(v_tint[i].rgb, v_lm[i].y); g2 = v_uv[i];
-            g3 = packFlat(face, grown, v_nrm[2], v_tangent[2], v_oreHost[2]); g4 = packSprite(v_sprite[2]);
-            gl_Position = toPart(gl_in[i].gl_Position);
-#ifdef CROWNS
-            if (curved) { vec3 w = i == 0 ? A : i == 1 ? B : C; g0.xyz = w; gl_Position = gl_ProjectionMatrix * vec4(sceneToView(w), 1.0); gl_Position = toPart(jittered(gl_Position)); }
+#ifndef COMBED
+#include "/program/terrain_own.glsl"
 #endif
-            EmitVertex();
-        }
-        EndPrimitive();
-    }
 #ifdef REALISTIC_MATERIALS
 #ifdef BUILT
     if (drip) total = spireSetup(); if (grew) total = clusterSetup();
@@ -426,6 +429,9 @@ void main() {
 #endif
         if (!ok) continue;
         uvec4 f3 = packFlat(cId, 0u, cN, vec4(cT, 1.0), vec4(cData, cMode)); uvec2 f4 = packSprite(v_sprite[2]); int count = cShape == ROUND || cShape == TUFT ? 3 : cShape == TUBE ? 10 : cShape == HEX ? 5 : cShape == SPIRE ? cSide > 8 ? 12 : 8 : 4;
+#if defined BLADES && defined COMBED
+        if (cId == ID_BLADE) { f3.yzw = cReed; if (cShape == REED) count = cRows * 2 + 1; }
+#endif
         bool gem1 = cShape == HEX || cShape == ROOM; mat3 X = mat3(1.0); vec3 root = cCol; if (gem1) { X = crystalFrame(cT); f4 = uvec2(packHalf2x16(vec2(cGem.R, cGem.H)), packHalf2x16(vec2(cGem.cap, cGem.seed))); }
 #ifdef BUILT
         if (cShape == SPIRE) f4.x = packUnorm4x8(vec4(cCol, spireSeed));
@@ -435,6 +441,9 @@ void main() {
             if (cShape == ROUND) { q = i == 2 ? vec2(0.0, 2.0) : vec2((i == 0) != cBack ? -1.7320508 : 1.7320508, -1.0); k = q; } else if (cShape == TUFT) { q = i == 2 ? vec2(0.0, TUFT_TOP) : vec2(q.x * TUFT_BASE, 0.0); k = vec2(q.x * 0.5 + 0.5, q.y); }          // just encloses the card
             else if (cShape == TWIG) k.y = q.y *= 0.5; else if (cShape == STICK) k.y = q.y * 0.5 + 0.5; else k *= cK;
             vec3 w = cP + cX * q.x + cY * q.y;
+#if defined BLADES && defined COMBED
+            if (cShape == REED) w = reedVertex(i, k);
+#endif
             if (cShape == TUBE) { float an = (float(i >> 1) * 0.25 - 0.5) * PI; q = vec2(sin(an), (i & 1) == 0 ? 1.0 : -1.0); k = vec2(q.x, q.y * 0.5 + 0.5); w = cP + cX * q.x + cN * length(cX) * cos(an) + cY * q.y; }
 #ifdef BUILT
             if (cShape == HEX) w = root + X * crystalVertex(i); if (cShape == SPIRE) { cCol = spireVertex(i); w = spireFoot + cCol; }
@@ -445,5 +454,9 @@ void main() {
         }
         EndPrimitive();
     }
+#endif
+#ifdef COMBED
+    // after the blades: ground that they cover does not need to be worked out
+#include "/program/terrain_own.glsl"
 #endif
 }

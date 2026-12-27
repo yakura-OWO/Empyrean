@@ -23,6 +23,9 @@ void main() {
 #ifdef FSH
 uniform sampler2D noisetex;
 #include "/lib/season.glsl"
+#ifdef COMBED
+#include "/lib/meadow.glsl"
+#endif
 in vec2 lm;
 in vec4 tint;
 in vec3 nrm;
@@ -51,6 +54,9 @@ void main() {
     }
 #endif
     vec3 N = normalize(nrm), c = tint.rgb; bool plain = true;
+#ifdef COMBED
+    vec3 waves = N;
+#endif
 #ifdef DISTANT_HORIZONS_TEXTURES
     // Iris 1.12 hands on the sprites of Distant Horizons: each texel relative to the average colour, half grey is no change. This also cuts out plants
     if (dh_hasTexture()) { vec4 s = dh_sampleTexture(); c = mix(c, sat(c * s.rgb * 2.0), s.a); plain = false; }
@@ -59,7 +65,12 @@ void main() {
     if (mat == DH_BLOCK_GRASS && N.y > 0.5) {           // the drier patches of the lawn go on, see naturalMaterial
         vec2 q = (scenePos.xz + fract(cameraPosition.xz) + mod(floor(cameraPosition.xz), 128.0)) * 10.0 / 128.0; float far1 = smoothstep(2.0, 8.0, length(fwidth(scenePos)));
         vec3 l = toLinear(c); l = mix(vec3(luma(l)), l, 0.80) * vec3(0.99, 0.87, 0.88);
+#ifdef COMBED
+        vec2 at = scenePos.xz + fract(cameraPosition.xz) + mod(floor(cameraPosition.xz), 128.0); vec3 f = meadowFlow(at); float lies = meadowGust(at) * smoothstep(0.1, 0.8, lm.y) * min(MEADOW_WIND, 1.25), a = mix(0.75 + 0.3 * f.z, 1.45, lies);         // the waves of the meadow roll on, see meadowGround
+        c = toSrgb(meadowTone(toLinear(c), sat(0.10 + 0.34 * f.z + 0.42 * lies)) * 0.62); waves = normalize(meadowNormal(vec3(f.x * sin(a), cos(a), f.y * sin(a)), normalize(-scenePos), lightDirW, N, 0.5) + N * 0.6);
+#else
         c = toSrgb(l * mix(vec3(0.90, 1.0, 0.86), vec3(1.42, 1.04, 0.70), smoothstep(0.36, 0.78, mix(textureLod(noisetex, q, 0.0).r, 0.5, far1) * 0.7 + 0.15)));
+#endif
     }
     if (N.y > 0.5 && (mat == DH_BLOCK_LEAVES || mat == DH_BLOCK_GRASS || mat == DH_BLOCK_DIRT || mat == DH_BLOCK_STONE || mat == DH_BLOCK_SAND)) c = mix(c, vec3(0.91, 0.93, 0.96), snowAmount() * (mat == DH_BLOCK_LEAVES ? 0.55 : 0.97));
 #if defined DIM_NETHER || defined DIM_END
@@ -82,6 +93,9 @@ void main() {
     builtinMaterial(id, c, smoothness, f0, emission, sss);
     if (mat == DH_BLOCK_ILLUMINATED) emission = 0.35 * smoothstep(0.35, 0.95, luma(c));
     if (id == 0) smoothness = 0.06 + 0.20 * luma(c);
+#ifdef COMBED
+    if (mat == DH_BLOCK_GRASS && N.y > 0.5) { smoothness = mix(0.26, smoothness, snowAmount()); f0 = 0.022; }
+#endif
     smoothness = min(smoothness, 0.40);                 // below the reflection threshold: LODs never trace
     vec3 alb = toLinear(c);
     if (id == 105) {
@@ -97,5 +111,8 @@ void main() {
     outEmit = vec4(0.0, 0.0, 0.0, 0.5);                 // the alpha marks a LOD, see deferred1.glsl
     outA = vec4(pack8(enc.rg + dth), pack8(vec2(enc.b + dth, emission)), pack8(lm + dth * 0.5), pack8(vec2(sss * 0.94, 1.0)));
     outB = vec4(octEncode(N), pack8(vec2(smoothness, f0)), pack8(octEncode(N)));
+#ifdef COMBED
+    outB.xy = octEncode(normalize(mix(waves, N, snowAmount())));
+#endif
 }
 #endif

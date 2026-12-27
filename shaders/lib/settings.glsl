@@ -64,6 +64,14 @@ const float shadowDistance = 128.0; // [64.0 96.0 128.0 160.0 192.0 256.0 320.0]
 #define GRASS_HEIGHT 0.45 // [0.25 0.35 0.45 0.55 0.70 0.85]
 #define GRASS_DISTANCE 32.0 // [16.0 24.0 32.0 40.0 48.0]
 #define GRASS_DENSITY 8 // [5 8 12 16]
+//#define MEADOW
+#define MEADOW_HEIGHT 0.70 // [0.45 0.55 0.70 0.85 1.00]
+#define MEADOW_DISTANCE 40.0 // [24.0 32.0 40.0 56.0 72.0]
+#define MEADOW_DENSITY 1 // [1 2 3]
+#define MEADOW_WIND 1.0 // [0.25 0.5 0.75 1.0 1.25 1.5]
+#if defined MEADOW && defined REALISTIC_MATERIALS && defined COLORED_LIGHT && defined DIM_OW
+#define COMBED      // the meadow has all it needs to grow
+#endif
 #define SEASONS
 #define SEASON_MODE 0 // [0 1 2 3 4]
 #define SEASON_DAYS 8 // [1 2 4 8 16 32]
@@ -168,6 +176,8 @@ const float sunPathRotation = -32.0; // [-60.0 -50.0 -40.0 -32.0 -25.0 -15.0 0.0
 #ifdef SEASONS
 #endif
 #ifdef LUSH_GRASS
+#endif
+#ifdef MEADOW
 #endif
 #ifdef PARALLAX
 #endif

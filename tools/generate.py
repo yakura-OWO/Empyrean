@@ -51,6 +51,8 @@ def stubs():
             if name in BEFORE: (d / f"{name}.csh").write_text(f'#version 430 compatibility\n#define {dim}\n#define CSH\n#include "/program/{BEFORE[name]}.glsl"\n', newline="\n")
             if name.startswith("gbuffers_terrain"):      # plants the grass
                 (d / f"{name}.gsh").write_text(f'#version 430 compatibility\n#define {dim}\n' + "".join(f"#define {x}\n" for x in defs if x.endswith("PASS")) + f'#include "/program/terrain_gs.glsl"\n', newline="\n")
+            if name == "gbuffers_terrain" and dim == "DIM_OW":          # only used with the meadow, see shaders.properties
+                for ext in ("tcs", "tes"): (d / f"{name}.{ext}").write_text(f'#version 430 compatibility\n#define {dim}\n#define {ext.upper()}\n#include "/program/terrain_ts.glsl"\n', newline="\n")
             if "GB_SHEET" in defs: (d / f"{name}.gsh").write_text(f'#version 430 compatibility\n#define {dim}\n#include "/program/particle_gs.glsl"\n', newline="\n")
 
 def fade(t): return t * t * t * (t * (t * 6 - 15) + 10)
