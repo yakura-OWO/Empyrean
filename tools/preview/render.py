@@ -56,6 +56,7 @@ def source(path, opts, strict=True):
         for n, l in enumerate(p.read_text(encoding="utf8").splitlines(), 1):
             m = re.match(r'\s*#include\s+"(.+)"', l)
             if m:
+                if not l.rstrip().endswith('"'): raise SystemExit(f"{p.name}:{n}: Iris takes everything after #include for the name of the file")
                 q = SH / m[1].lstrip("/")
                 if q not in files: files.append(q)
                 o += [f"#line 1 {files.index(q)}", *inc(q), f"#line {n+1} {files.index(p)}"]; continue
@@ -73,9 +74,16 @@ def source(path, opts, strict=True):
     return "\n".join([head] + (["#pragma optionNV(strict on)"] if strict else []) + [f"#define {m}" for m in MACROS + new + (["DISTANT_HORIZONS"] if opts.get("DISTANT_HORIZONS") else []) + (sr_macros(float(opts["SR"])) if opts.get("SR") else [])]
         + (["in vec4 mc_Entity;", "int dhMaterialId = int(mc_Entity.x + 0.5);"] if dh and path.suffix == ".vsh" else []) + (DH_SPRITE if dh and new and path.suffix == ".fsh" else []) + ["#line 2 0"] + L[1:]) + "\n", files
 
+def enabled(name, dim, opts):
+    """Whether shaders.properties leaves a program of the geometry switched on"""
+    m = re.search(rf"^program\.{dim}/{name}\.enabled = (.+)$", (SH / "shaders.properties").read_text(encoding="utf8"), re.M)
+    if not m or not name.startswith("gbuffers"): return True
+    st = (SH / "lib" / "settings.glsl").read_text(encoding="utf8"); val = lambda n: bool(opts[n]) if n in opts else re.search(rf"^#define {n}\b", st, re.M) is not None
+    return eval(re.sub(r"\w+", lambda k: str(val(k[0])), m[1]).replace("&&", " and ").replace("||", " or ").replace("!", " not "))
+
 def programs(dim, opts):
     """Names of all programs. "name.csh" is a compute program that runs before the pass of that name"""
-    s = {p.stem for p in (SH / dim).iterdir() if opts.get("DISTANT_HORIZONS") or not p.stem.startswith("dh_")}; return sorted(s | {n + ".csh" for n in s if (SH / dim / f"{n}.csh").exists() and (SH / dim / f"{n}.fsh").exists()})
+    s = {p.stem for p in (SH / dim).iterdir() if (opts.get("DISTANT_HORIZONS") or not p.stem.startswith("dh_")) and enabled(p.stem, dim, opts)}; return sorted(s | {n + ".csh" for n in s if (SH / dim / f"{n}.csh").exists() and (SH / dim / f"{n}.fsh").exists()})
 
 def work_groups(src):
     """The size Iris reads from the source. Where it is given several times, the axis or the option in use picks one"""
@@ -86,7 +94,7 @@ def work_groups(src):
 class Program:
     def __init__(s, name, dim, opts, strict):
         s.name = name; s.id = gl.CreateProgram(); s.src = {}
-        for ext, t in (("vsh", 0x8B31), ("gsh", 0x8DD9), ("fsh", 0x8B30), ("csh", 0x91B9)):
+        for ext, t in (("vsh", 0x8B31), ("tcs", 0x8E88), ("tes", 0x8E87), ("gsh", 0x8DD9), ("fsh", 0x8B30), ("csh", 0x91B9)):
             p = SH / dim / f"{name}.{ext}" if not name.endswith(".csh") else SH / dim / name
             if not p.exists() or (ext == "csh") != (name.endswith(".csh") or name.startswith("shadowcomp")): continue
             src, files = source(p, opts, strict); s.src[ext] = src
@@ -193,7 +201,7 @@ class Renderer:
                  voxelSampler=(0x806F, s.vox), atlasTex=(0xDE1, s.atlas), nearSampler=(0x806F, s.near), lampSampler=(0xDE1, s.lamps), traceSampler=(0xDE1, s.trace), spriteTop=(0x806F, s.sprites[0]), spriteSide=(0x806F, s.sprites[1]), glassSampler=(0xDE1, s.glass), waveSampler=(0xDE1, s.wave), printSampler=(0xDE1, s.prints), burstSampler=(0xDE1, s.bmid), tileSampler=(0xDE1, s.tiles), floodSamplerA=(0x806F, s.fl[0]), floodSamplerB=(0x806F, s.fl[1]))
         return d
     def use(s, p, extra=None):
-        gl.UseProgram(p.id); sm = s.samplers(); unit = iu = 0
+        s.patches = "tes" in p.src; gl.UseProgram(p.id); sm = s.samplers(); unit = iu = 0
         for n, (loc, ty) in p.uni.items():
             if n in sm:
                 gl.ActiveTexture(0x84C0 + unit); gl.BindTexture(*sm[n]); gl.Uniform1i(loc, unit); unit += 1; continue
@@ -245,7 +253,7 @@ class Renderer:
         gl.EnableClientState(0x8074); gl.VertexPointer(3, 0x1406, st, o(0)); gl.EnableClientState(0x8075); gl.NormalPointer(0x1406, st, o(3)); gl.EnableClientState(0x8076); gl.ColorPointer(4, 0x1406, st, o(6))
         gl.ClientActiveTexture(0x84C0); gl.EnableClientState(0x8078); gl.TexCoordPointer(2, 0x1406, st, o(10)); gl.ClientActiveTexture(0x84C1); gl.EnableClientState(0x8078); gl.TexCoordPointer(2, 0x1406, st, o(12))
         for l, (k, c) in {11: (14, 4), 12: (18, 4), 13: (22, 4), 14: (26, 4)}.items(): gl.EnableVertexAttribArray(l); gl.VertexAttribPointer(l, c, 0x1406, 0, st, o(k))
-        gl.DrawElements(4, n, 0x1405, None)
+        gl.DrawElements(14 if s.patches else 4, n, 0x1405, None)          # patches of three corners for programs that tessellate
         for l in (11, 12, 13, 14): pass
         gl.ClientActiveTexture(0x84C1); gl.DisableClientState(0x8078); gl.ClientActiveTexture(0x84C0); gl.DisableClientState(0x8075); gl.DisableClientState(0x8076); check("geom " + layer)
     def particles(s, cam, mv, kind, clock):
@@ -561,6 +569,7 @@ def main():
     a.add_argument("--flicker", action="store_true", help="static camera: share of pixels that keep changing over the last 24 frames")
     a.add_argument("-D", action="append", default=[], metavar="OPT=VAL"); a.add_argument("--pack", help="folder of an extracted resource pack whose block textures replace the drawn ones"); a.add_argument("--suffix", default=""); a.add_argument("--times", action="store_true"); a.add_argument("--last", action="store_true", help="time only the final frame, e.g. the cost of a fast turn"); a.add_argument("--move", type=float, default=0); a.add_argument("--turn", type=float, default=0, help="degrees per frame"); a.add_argument("--fps", type=float, default=60); a.add_argument("--film", type=int, default=0, help="save a sheet with every n-th frame"); a.add_argument("--box", help="part of the picture for the film: left,top,right,bottom"); a.add_argument("--zoom", type=float, default=0, help="fov change per frame")
     a = a.parse_args(); print(*load(), sep=" | "); opts = dict((k, parse(v)) for k, v in (d.split("=", 1) for d in a.D)); w, h = map(int, a.size.split("x"))
+    gl.PatchParameteri(0x8E72, 3)
     if opts.get("VULKAN"): gl.ProvokingVertex(0x8E4D)            # flat values come from the first vertex of a triangle, not from the last
     if a.matrix:
         st = (SH / "lib/settings.glsl").read_text(); n = 0

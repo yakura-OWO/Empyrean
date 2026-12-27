@@ -33,7 +33,7 @@ SIG = {
     "EnableClientState": (v, u), "DisableClientState": (v, u), "CopyTexSubImage2D": (v, u, i, i, i, i, i, i, i),
     "TexImage3D": (v, u, i, i, i, i, i, i, u, u, p), "ActiveTexture": (v, u), "ClientActiveTexture": (v, u), "GenerateMipmap": (v, u), "ClearTexImage": (v, u, i, u, u, p),
     "CreateShader": (u, u), "ShaderSource": (v, u, i, p, p), "CompileShader": (v, u), "GetShaderiv": (v, u, u, p), "GetShaderInfoLog": (v, u, i, p, p),
-    "CreateProgram": (u,), "DeleteProgram": (v, u), "AttachShader": (v, u, u), "LinkProgram": (v, u), "GetProgramiv": (v, u, u, p), "GetProgramInfoLog": (v, u, i, p, p), "UseProgram": (v, u),
+    "CreateProgram": (u,), "DeleteProgram": (v, u), "AttachShader": (v, u, u), "LinkProgram": (v, u), "GetProgramiv": (v, u, u, p), "GetProgramInfoLog": (v, u, i, p, p), "UseProgram": (v, u), "PatchParameteri": (v, u, i),
     "BindAttribLocation": (v, u, u, C.c_char_p), "GetUniformLocation": (i, u, C.c_char_p), "GetActiveUniform": (v, u, u, i, p, p, p, p),
     "Uniform1i": (v, i, i), "Uniform1f": (v, i, f), "Uniform2f": (v, i, f, f), "Uniform3f": (v, i, f, f, f), "Uniform4f": (v, i, f, f, f, f), "Uniform2i": (v, i, i, i), "Uniform3i": (v, i, i, i, i),
     "UniformMatrix4fv": (v, i, i, C.c_ubyte, p), "GenFramebuffers": (v, i, p), "BindFramebuffer": (v, u, u), "FramebufferTexture2D": (v, u, u, u, u, i), "DrawBuffers": (v, i, p),
