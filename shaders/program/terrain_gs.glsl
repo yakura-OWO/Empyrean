@@ -34,6 +34,10 @@ flat in int v_bid[];
 flat in vec4 v_sprite[];
 in vec4 v_tangent[];
 flat in vec4 v_oreHost[];
+#ifdef COMBED
+in vec4 v_comb[];          // see terrain_ts.glsl
+flat in vec4 v_host[];
+#endif
 out vec4 g0;
 out vec4 g1;
 out vec2 g2;
@@ -360,20 +364,23 @@ void main() {
     bool fringe = id == ID_ICICLE && min(abs(N0.x), abs(N0.z)) < 0.3; if (fringe) face = ID_PARTIAL;         // the ice around the root of an icicle keeps its sprites
 #ifdef BLADES
 #ifdef COMBED
-    vec2 cam = fract(cameraPosition.xz); centre = vec3(floor(mid.x + cam.x) - cam.x + 0.5, A.y, floor(mid.z + cam.y) - cam.y + 0.5);          // of the block: this is only a piece of its top
+    if (v_host[0].x > 0.0) { vec2 cam = fract(cameraPosition.xz); centre = vec3(floor(mid.x + cam.x) - cam.x + 0.5, A.y, floor(mid.z + cam.y) - cam.y + 0.5); if (id == ID_TUFT) { mid = centre = v_oreHost[0].xyz - vec3(0.0, 0.5, 0.0); } dist = length(centre); grown = 1u; }          // of the block: this is only a piece of its top
 #else
     centre = min(A, min(B, C)) + vec3(0.5, 0.0, 0.5);
-#endif
     if (id == ID_GRASS && v_nrm[0].y > 0.5 && isTinted(v_tint[0].rgb) && length(centre) < SWARD_END && !away(centre, 1.7)) {
         dist = length(centre); ivec3 v = ivec3(floor(centre + vec3(0.0, 0.5, 0.0) + fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5));
         int up = any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, VOXEL_DIM)) ? 1 : voxelAt(v); if (up == 0 || (up >= ID_EMISSIVE && up < ID_ORE && up != VX_CAMPFIRE && up != VX_CAMPFIRE + 1 && up != VX_EGG)) grown = 1u;        // open above, or just a torch
     }
+#endif
 #endif
 #ifdef BUILT
     bool drip = id == ID_DRIPCONE || id == ID_ICICLE && !fringe, grew = id == ID_CLUSTER || id == ID_FROST; keep = !drip && !grew;
 #endif
 #ifdef CAMP
     bool dead = id == ID_DEADFIRE, fire = dead || id == ID_CAMPFIRE || id == ID_SOULFIRE; if (fire) keep = false;
+#endif
+#ifdef COMBED
+    if (id == ID_TUFT) keep = false;
 #endif
     if (!keep && away(mid, 2.0)) return;
 #endif
@@ -404,6 +411,9 @@ void main() {
     if (leaves && (!off || N0.y < -0.5)) total = leafSetup();
 #endif
 #ifdef BLADES
+    #ifdef COMBED
+    if (id == ID_TUFT) total = tuftSetup(); else
+#endif
     if (grown != 0u) total = grassSetup();
 #endif
     bool egg = id == ID_EGG; if (egg && dist < 32.0 && !away(mid, 1.8)) total = 1;

@@ -14,11 +14,20 @@
 // The tip of a stem of length 1 whose top leans by the angle a: it bends evenly, its length stays. x: aside, y: up
 vec2 stem(float a) { float h = max(a, 1e-3) * 0.5, s = sin(h); return vec2(s, cos(h)) * s / h; }
 // id, turn: random values of a blade, 0..1. ridge: see meadow.glsl. kind: see meadow_gs.glsl
-uvec3 packReed(vec2 lean, float id, float turn, float ridge, float snow, float l, int kind) { return uvec3(packSnorm2x16(lean / REED_LEAN), packUnorm4x8(vec4(id, turn, ridge, snow)), uint(sat(l / REED_LONG) * 65535.0) | uint(kind) << 16); }
-#define REEDS float(MEADOW_DENSITY * 52 + 60)          // blades per block next to the camera
-float reedsAt(float d) { return 1.0 + d * d / 65.0; }          // how many times fewer there are at the distance d
+uvec3 packReed(vec2 lean, float id, float turn, float ridge, float snow, float l, int kind, float gust) { return uvec3(packSnorm2x16(lean / REED_LEAN), packUnorm4x8(vec4(id, turn, ridge, snow)), uint(sat(l / REED_LONG) * 65535.0) | uint(kind) << 16 | uint(sat(gust) * 255.0 + 0.5) << 24); }
+#if MEADOW_DENSITY == 1          // blades along the side of a block next to the camera
+#define REED_GRID 16
+#elif MEADOW_DENSITY == 2
+#define REED_GRID 19
+#else
+#define REED_GRID 22
+#endif
+float reedShare(float d) { return 1.1 / (1.0 + d * d / 60.0); }          // which part of them is left at the distance d
 // How finely the top of a grass block is cut up there: a piece has room for 24 corners
-float reedCuts(float d) { float n = REEDS / reedsAt(d); return d < 3.2 ? 7.0 : d < 6.0 ? n > 85.0 ? 6.0 : 5.0 : d < 14.0 ? n > 85.0 ? 5.0 : n > 52.0 ? 4.0 : 3.0 : n > 14.0 ? 2.0 : 1.0; }
+float reedCuts(float d) { return ceil(sqrt(float(REED_GRID * REED_GRID) * min(reedShare(d), 1.0) / (d < 3.5 ? 2.2 : d < 6.0 ? 3.2 : d < 14.0 ? 4.6 : 7.0))); }
+// Short and tall grass, see tuftSetup: closer than this every triangle of the sprites is cut into six pieces with a blade each, further away it grows up to three
+#define TUFT_NEAR 8.0
+float tuftBlades(float d) { return max(6.0 / (1.0 + d * d / (TUFT_NEAR * TUFT_NEAR)), 1.0); }
 #endif
 #if defined REALISTIC_MATERIALS && defined COLORED_LIGHT
 // Sodium draws faces whose sprite has no holes in the solid pass: the top of the grass block, the logs of a campfire. Other renderers and some

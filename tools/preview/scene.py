@@ -204,7 +204,8 @@ kind = np.array([9] + [b[4] for b in BL[1:]]); kind[N["smooth_slab"]] = 5; kind[
 
 # what the game draws in its cut-out batch. Sodium moves faces whose sprite has no holes to the solid one: the grass block and the logs of a campfire
 OPAQUE = [43, 175, 176, 186]
-CUTOUT = [43, 50, 51, 52, 53, 54, 87, 100, 101, 107, 112, 115, 116, 118, 119, 121, 128, 152, 168, 173, 175, 176, 185, 186]
+SWAP = {}          # other ids for some blocks: options can change block.properties
+CUTOUT = [43, 50, 51, 52, 53, 54, 189, 190, 191, 87, 100, 101, 107, 112, 115, 116, 118, 119, 121, 128, 152, 168, 173, 175, 176, 185, 186]
 def fractal(n, f0, octv, seed):
     rng = np.random.default_rng(seed); out = np.zeros((n, n)); x = np.arange(n) / n
     for o in range(octv):
@@ -464,7 +465,7 @@ def gear(k, x, y, z):
 def mesh(w, has_sky=True):
     """returns {layer: float32[n,4,29]}; pos3 nrm3 col4 uv2 lm2 ent4 mid2->4 tan4 midb4"""
     sky, blk = light(w, has_sky); S = w.shape; out = {"solid": [], "translucent": []}
-    tile = np.array([[0, 0]] + [[T[b[2]], T[b[3]]] for b in BL[1:]]); ids = np.array([-1] + [b[1] if b[1] else -1 for b in BL[1:]])
+    tile = np.array([[0, 0]] + [[T[b[2]], T[b[3]]] for b in BL[1:]]); ids = np.array([-1] + [SWAP.get(b[0], b[1]) or -1 for b in BL[1:]])
     emi = np.array([0] + [b[5] for b in BL[1:]])
     def emit(layer, idx, corners, n, tl, lp, uvr=(0, 0, 1, 1), center=None, tint=None):
         m = len(idx)

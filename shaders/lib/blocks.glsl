@@ -114,6 +114,7 @@
 #define ID_ICICLE 185
 #define ID_EGG 187           // dragon egg
 #define ID_EMBER 188         // the sparks around it, set by the geometry shader
+#define ID_TUFT 189          // 189..191: short grass, the lower and the upper half of tall grass, only with the meadow. They stand for ID_PLANT..ID_PLANT_UP
 #define ID_DEADFIRE 186      // campfire that has gone out
 #define ID_FROST 128         // ice crystal
 #define ID_GLOWSTONE 122     // 122..125: light sources that are told apart by their surface

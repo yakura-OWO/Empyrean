@@ -44,8 +44,14 @@ void main() {
     vec3 sp = (shadowModelViewInverse * (gl_ModelViewMatrix * gl_Vertex)).xyz;
     bool terrain = renderStage == MC_RENDER_STAGE_TERRAIN_SOLID || renderStage == MC_RENDER_STAGE_TERRAIN_CUTOUT
                 || renderStage == MC_RENDER_STAGE_TERRAIN_CUTOUT_MIPPED || renderStage == MC_RENDER_STAGE_TERRAIN_TRANSLUCENT;
+#ifdef MEADOW
+    bool tuft = false;
+#endif
     if (terrain) {
         bid = int(max(mc_Entity.x, 0.0) + 0.5);
+#ifdef MEADOW
+        tuft = bid >= ID_TUFT && bid < ID_TUFT + 3; if (tuft) bid -= ID_TUFT - ID_PLANT;
+#endif
 #ifdef COLORED_LIGHT
         if (gl_VertexID % 4 == 0) {
             vec3 v = sp + at_midBlock.xyz / 64.0 + fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5;
@@ -99,6 +105,9 @@ void main() {
     gl_Position = vec4(c, 1.0);
     // the narrow top and bottom of glass panes would draw coloured lines on the ground
     if (terrain && bid >= ID_STAINED && bid <= ID_GLASS && abs(gl_Normal.y) > 0.5 && min(abs(at_midBlock.x), abs(at_midBlock.z)) < 8.0) gl_Position = vec4(-2.0, -2.0, -2.0, 1.0);
+#ifdef COMBED
+    if (tuft) gl_Position = vec4(-2.0, -2.0, -2.0, 1.0);          // it is drawn as blades, which are too fine for a shadow
+#endif
 #ifdef DIM_NETHER
     gl_Position = vec4(-2.0, -2.0, -2.0, 1.0);      // only the voxelisation matters here
 #endif

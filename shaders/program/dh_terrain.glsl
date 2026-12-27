@@ -55,7 +55,7 @@ void main() {
 #endif
     vec3 N = normalize(nrm), c = tint.rgb; bool plain = true;
 #ifdef COMBED
-    vec3 waves = N;
+    vec3 waves = N; float lies = 0.0;
 #endif
 #ifdef DISTANT_HORIZONS_TEXTURES
     // Iris 1.12 hands on the sprites of Distant Horizons: each texel relative to the average colour, half grey is no change. This also cuts out plants
@@ -66,8 +66,8 @@ void main() {
         vec2 q = (scenePos.xz + fract(cameraPosition.xz) + mod(floor(cameraPosition.xz), 128.0)) * 10.0 / 128.0; float far1 = smoothstep(2.0, 8.0, length(fwidth(scenePos)));
         vec3 l = toLinear(c); l = mix(vec3(luma(l)), l, 0.80) * vec3(0.99, 0.87, 0.88);
 #ifdef COMBED
-        vec2 at = scenePos.xz + fract(cameraPosition.xz) + mod(floor(cameraPosition.xz), 128.0); vec3 f = meadowFlow(at); float lies = meadowGust(at) * smoothstep(0.1, 0.8, lm.y) * min(MEADOW_WIND, 1.25), a = mix(0.75 + 0.3 * f.z, 1.45, lies);         // the waves of the meadow roll on, see meadowGround
-        c = toSrgb(meadowTone(toLinear(c), sat(0.10 + 0.34 * f.z + 0.42 * lies)) * 0.62); waves = normalize(meadowNormal(vec3(f.x * sin(a), cos(a), f.y * sin(a)), normalize(-scenePos), lightDirW, N, 0.5) + N * 0.6);
+        vec2 at = scenePos.xz + fract(cameraPosition.xz) + mod(floor(cameraPosition.xz), 128.0); vec3 f = meadowFlow(at); lies = meadowGust(at) * smoothstep(0.1, 0.8, lm.y) * min(MEADOW_WIND, 1.25); float a = mix(0.75 + 0.3 * f.z, 1.45, lies);         // the waves of the meadow roll on, see meadowGround
+        c = toSrgb(meadowTone(toLinear(c), sat(0.10 + 0.40 * f.z + 0.52 * lies)) * 0.95); waves = normalize(meadowNormal(vec3(f.x * sin(a), cos(a), f.y * sin(a)), normalize(-scenePos), lightDirW, N, 0.5) + N * 0.6);
 #else
         c = toSrgb(l * mix(vec3(0.90, 1.0, 0.86), vec3(1.42, 1.04, 0.70), smoothstep(0.36, 0.78, mix(textureLod(noisetex, q, 0.0).r, 0.5, far1) * 0.7 + 0.15)));
 #endif
@@ -94,7 +94,7 @@ void main() {
     if (mat == DH_BLOCK_ILLUMINATED) emission = 0.35 * smoothstep(0.35, 0.95, luma(c));
     if (id == 0) smoothness = 0.06 + 0.20 * luma(c);
 #ifdef COMBED
-    if (mat == DH_BLOCK_GRASS && N.y > 0.5) { smoothness = mix(0.26, smoothness, snowAmount()); f0 = 0.022; }
+    if (mat == DH_BLOCK_GRASS && N.y > 0.5) { smoothness = mix(mix(0.12, 0.26, min(lies, 1.0)), smoothness, snowAmount()); f0 = 0.022 * mix(0.25, 1.0, min(lies, 1.0)); }
 #endif
     smoothness = min(smoothness, 0.40);                 // below the reflection threshold: LODs never trace
     vec3 alb = toLinear(c);

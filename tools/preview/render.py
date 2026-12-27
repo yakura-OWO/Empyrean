@@ -74,12 +74,13 @@ def source(path, opts, strict=True):
     return "\n".join([head] + (["#pragma optionNV(strict on)"] if strict else []) + [f"#define {m}" for m in MACROS + new + (["DISTANT_HORIZONS"] if opts.get("DISTANT_HORIZONS") else []) + (sr_macros(float(opts["SR"])) if opts.get("SR") else [])]
         + (["in vec4 mc_Entity;", "int dhMaterialId = int(mc_Entity.x + 0.5);"] if dh and path.suffix == ".vsh" else []) + (DH_SPRITE if dh and new and path.suffix == ".fsh" else []) + ["#line 2 0"] + L[1:]) + "\n", files
 
+def switched(n, opts):
+    return bool(opts[n]) if n in opts else re.search(rf"^#define {n}\b", (SH / "lib" / "settings.glsl").read_text(encoding="utf8"), re.M) is not None
 def enabled(name, dim, opts):
     """Whether shaders.properties leaves a program of the geometry switched on"""
     m = re.search(rf"^program\.{dim}/{name}\.enabled = (.+)$", (SH / "shaders.properties").read_text(encoding="utf8"), re.M)
     if not m or not name.startswith("gbuffers"): return True
-    st = (SH / "lib" / "settings.glsl").read_text(encoding="utf8"); val = lambda n: bool(opts[n]) if n in opts else re.search(rf"^#define {n}\b", st, re.M) is not None
-    return eval(re.sub(r"\w+", lambda k: str(val(k[0])), m[1]).replace("&&", " and ").replace("||", " or ").replace("!", " not "))
+    return eval(re.sub(r"\w+", lambda k: str(switched(k[0], opts)), m[1]).replace("&&", " and ").replace("||", " or ").replace("!", " not "))
 
 def programs(dim, opts):
     """Names of all programs. "name.csh" is a compute program that runs before the pass of that name"""
@@ -178,7 +179,7 @@ class Renderer:
     def vbo(s, a, target=0x8892):
         b = gen(gl.GenBuffers); gl.BindBuffer(target, b); raw = np.ascontiguousarray(a).tobytes(); gl.BufferData(target, len(raw), raw, 0x88E4); return b
     def set_world(s, w, sky):
-        s.mesh = {}
+        s.mesh = {}; scene.SWAP = dict(tallgrass=189, tall_lo=190, tall_up=191) if switched("MEADOW", s.opts) else {}          # as in block.properties
         m = scene.mesh(w, sky); bid = m["solid"][:, 0, 14]; cut = np.isin(bid, scene.CUTOUT) & ~(np.isin(bid, scene.OPAQUE) & (np.abs(m["solid"][:, 0, 3:6]).max(1) > .99)); m["cutout"] = m["solid"][cut]; s.faces = m["solid"]; m["solid"] = m["solid"][~cut]
         for k, q in m.items():
             n = len(q); i = (np.arange(n, dtype=np.uint32)[:, None] * 4 + np.array([0, 1, 2, 0, 2, 3], np.uint32)).ravel()

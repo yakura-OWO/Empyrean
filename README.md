@@ -94,7 +94,7 @@ The settings menu is available in English and Traditional Chinese, with six pres
 |---|---|
 | Camera → Internal Resolution | Calculates the picture smaller and puts it together at full size over several frames. Helps everywhere; fine detail gets softer |
 | Grass and Leaves → Lush Grass | The most expensive one. Shorten its distance, lower its density or turn it off (off in Low, less dense in Medium) |
-| Grass and Leaves → Windswept Meadow | Off by default. Takes about as much time as Lush Grass or a little more. Lower its density first, then its distance |
+| Grass and Leaves → Windswept Meadow | Off by default. Takes about as much time as Lush Grass, a little more on slopes. Lower its density first, then its distance |
 | Grass and Leaves → Lush Leaves | Costs time when you stand close to or inside a tree. Shorten its distance or turn it off |
 | Surfaces → Deep Relief | Only costs much when you stand close to brick walls or stone |
 | Sun & Shadows → Entity Shadows | Heavy on the CPU with many mobs around |

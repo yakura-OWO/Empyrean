@@ -16,14 +16,14 @@ vec3 meadowFlow(vec2 q) {
 // carried past at the speed of the wind, would shake the blades several times a second
 float meadowGust(vec2 q) {
     float t = frameTimeCounter; vec2 d = meadowWind * t; float w = (textureLod(noisetex, q * MK(1.0 / 42.7) - d * 0.018, 0.0).r - 0.5) * 0.10;
-    return smoothstep(0.30, 0.76, textureLod(noisetex, q * MK(1.0 / 64.0) - d * 0.042 + w, 0.0).r * 0.55 + textureLod(noisetex, q * MK(1.0 / 32.0) - d * 0.103 + w, 0.0).r * 0.45 + 0.08 * rainStrength);
+    return smoothstep(0.38, 0.65, textureLod(noisetex, q * MK(1.0 / 64.0) - d * 0.042 + w, 0.0).r * 0.55 + textureLod(noisetex, q * MK(1.0 / 32.0) - d * 0.103 + w, 0.0).r * 0.45 + 0.08 * rainStrength);
 }
 // How far and which way the tips are bent over at q, in radians. rest: which way they lie by themselves, gust: 0..1, push: see interact.glsl.
 // Wind and feet push the tips; the roots stay where they are. So a blade that leans the other way first rises and then goes over
 vec2 meadowLean(vec2 q, vec3 rest, float gust, vec3 push) {
     float t = frameTimeCounter, l = length(push.xz); const float u = TAU / 128.0;          // whole waves per 128 blocks, where q starts again
     vec2 b = rest.xy * (0.62 + 0.36 * rest.z) * (1.0 - 0.35 * gust) + meadowWind * (gust * 1.05 + (0.07 + 0.26 * gust) * (sin(dot(q, vec2(23.0, 17.0) * u) - t * 4.6) * 0.65 + sin(dot(q, vec2(29.0, 9.0) * u) - t * 5.7 + 2.0) * 0.35));
-    b = mix(b, push.xz / max(l, 1e-3) * 1.95, 0.92 * smoothstep(0.02, 0.42, l)); float a = length(b), down = sat(-push.y * 2.4); return b * (mix(a, max(a, 1.9), down) / max(a, 1e-3));
+    b = mix(b, push.xz / max(l, 1e-3) * 1.55, 0.80 * smoothstep(0.02, 0.42, l)); float a = length(b), down = sat(-push.y * 2.4); return b * (mix(a, max(a, 1.6), down) / max(a, 1e-3));
 }
 // Fine strands that run along d. Noise stretched in a direction that turns from place to place would tear, so it lies in fixed directions a few degrees apart, blended.
 // x, y: cells of the noise per block along and across
@@ -31,8 +31,8 @@ float meadowStrands(vec2 q, vec2 d, vec2 s) {
     float a = atan(d.y, d.x) / 0.2618, k = floor(a), r = 0.0; for (int i = 0; i < 2; i++) { float b = (k + float(i)) * 0.2618; vec2 u = vec2(cos(b), sin(b)); r += (i == 0 ? k + 1.0 - a : a - k) * textureLod(noisetex, vec2(dot(q, floor(u * s.x * 128.0 + 0.5)), dot(q, floor(vec2(-u.y, u.x) * s.y * 128.0 + 0.5))) / 128.0 + float(i) * 0.37, 0.0).r; }
     return r;
 }
-// Colour of the grass, dark and cool where it stands, light and warm where it lies. light1: 0..1
-vec3 meadowTone(vec3 alb, float light1) { float l = luma(alb); return mix(mix(alb, vec3(l), 0.12) * vec3(0.55, 0.80, 1.05), mix(alb, vec3(l), 0.04) * vec3(2.60, 1.95, 1.05), light1); }
+// Colour of the grass: dark and bluish where it stands, green in between, light and yellow where it lies. light1: 0..1
+vec3 meadowTone(vec3 alb, float light1) { alb = mix(alb, vec3(luma(alb)), 0.06); return alb * (light1 < 0.5 ? mix(vec3(0.24, 0.42, 0.95), vec3(0.98, 1.12, 1.35), light1 * 2.0) : mix(vec3(0.98, 1.12, 1.35), vec3(3.10, 2.60, 1.70), light1 * 2.0 - 1.0)); }
 // Normal that makes a thin round blade along T shine the way hair does (Kajiya and Kay): of all directions around it the one closest to the light and
 // the eye, so that any highlight computed with it follows the angle between the blade and H. up: a share of the open sky
 vec3 meadowNormal(vec3 T, vec3 V, vec3 L, vec3 up, float k) { vec3 h = normalize(normalize(V + L) + up * k); return normalize(h - T * dot(h, T) + 1e-4); }
