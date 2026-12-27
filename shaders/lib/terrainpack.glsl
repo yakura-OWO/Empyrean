@@ -13,6 +13,10 @@
 #define REED_LEAN 3.2          // nor bent further, in radians
 // The tip of a stem of length 1 whose top leans by the angle a: it bends evenly, its length stays. x: aside, y: up
 vec2 stem(float a) { float h = max(a, 1e-3) * 0.5, s = sin(h); return vec2(s, cos(h)) * s / h; }
+// How wide a blade is at the height s, of its widest part. ear: a stalk that carries seeds
+float reedWide(float s, bool ear) { float x = sat((s - 0.78) / 0.22); return ear ? max(0.30 * (1.0 - x), sin(PI * pow(x, 0.7))) : (1.0 - 0.20 * s - 0.80 * s * s * s) * (0.65 + 0.35 * smoothstep(0.0, 0.28, s)); }
+// How many times closer everything seems: whoever looks through a spyglass sees blades as they are nearby. Running and drawing a bow change nothing
+float reedZoom() { return max(gbufferProjection[1][1] / 2.1, 1.0); }
 // id, turn: random values of a blade, 0..1. ridge: see meadow.glsl. kind: see meadow_gs.glsl
 uvec3 packReed(vec2 lean, float id, float turn, float ridge, float snow, float l, int kind, float gust) { return uvec3(packSnorm2x16(lean / REED_LEAN), packUnorm4x8(vec4(id, turn, ridge, snow)), uint(sat(l / REED_LONG) * 65535.0) | uint(kind) << 16 | uint(sat(gust) * 255.0 + 0.5) << 24); }
 #if MEADOW_DENSITY == 1          // blades along the side of a block next to the camera

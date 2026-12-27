@@ -84,7 +84,7 @@ void main() {
         if (tuft) {          // short or tall grass: two crossed sprites, each seen from both sides, make eight triangles. Every one of them grows its share of the tuft
             n = 0.0; if (v_oreHost[0].w < 1.5 && dist < MEADOW_DISTANCE && !away(centre, 2.2)) {
                 vec3 a = v_scenePos[0], b = v_scenePos[1], c = v_scenePos[2], o = cross(b - a, c - a); float part = (o.x > 0.0 ? 1.0 : 0.0) + (o.z > 0.0 ? 2.0 : 0.0) + (mid.y * 2.0 > min(a.y, min(b.y, c.y)) + max(a.y, max(b.y, c.y)) ? 4.0 : 0.0);
-                host = vec4(1.0, snowAmount() * smoothstep(0.80, 0.95, v_lm[0].y), dist < 15.0 ? 1.0 : 0.0, part); n = dist < TUFT_NEAR ? 2.0 : 1.0;
+                host = vec4(1.0, snowAmount() * smoothstep(0.80, 0.95, v_lm[0].y), dist < 15.0 ? 1.0 : 0.0, part); n = dist < TUFT_NEAR * reedZoom() ? 2.0 : 1.0;
             }
         }
         if (lawn) {
@@ -93,7 +93,7 @@ void main() {
                 int side = 0; if (dist < MEADOW_DISTANCE * 0.8 && voxelAt(b) != 0) side = (voxelAt(b + ivec3(1, 0, 0)) == 0 ? 1 : 0) + (voxelAt(b - ivec3(1, 0, 0)) == 0 ? 2 : 0) + (voxelAt(b + ivec3(0, 0, 1)) == 0 ? 4 : 0) + (voxelAt(b - ivec3(0, 0, 1)) == 0 ? 8 : 0);
                 float snow = snowAmount() * smoothstep(0.80, 0.95, v_lm[0].y); if (snow > 0.0) snow *= openSky(underRoof(centre, vec3(0.0, 1.0, 0.0)));
                 bool feet = false; if (dist < 15.0) for (int i = 0; i < 5 && !feet; i++) { vec3 p = iaPush(centre + 0.5 * vec3(i == 1 ? 1.0 : i == 2 ? -1.0 : 0.0, 1.0, i == 3 ? 1.0 : i == 4 ? -1.0 : 0.0)); feet = dot(p, p) > 1e-6; }
-                host = vec4(1 + side, snow, feet ? 1.0 : 0.0, 0.0); n = reedCuts(dist);
+                host = vec4(1 + side, snow, feet ? 1.0 : 0.0, 0.0); n = reedCuts(dist / reedZoom());
 #ifdef SPRIGS
                 if (dist < 26.0) host.w = float(sown(v, mod(floor(centre.xz + wrap), 128.0)));
 #endif

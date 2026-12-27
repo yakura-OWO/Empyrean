@@ -470,14 +470,19 @@ void writeSurface(vec3 alb, vec3 N, vec3 gN, float smoothness, float f0, float e
 void bladeSurface() {
     vec2 lean = unpackSnorm2x16(g3.y) * REED_LEAN; vec4 r = unpackUnorm4x8(g3.z); float l = float(g3.w & 65535u) / 65535.0 * REED_LONG, side = uv.x, k = uv.y, id = r.x, snow = r.w, dist = length(scenePos), far1 = smoothstep(8.0, 30.0, dist), bent = length(lean), lies = float(g3.w >> 24) / 255.0; int kind = int(g3.w >> 16 & 255u);
     vec3 up = vec3(0.0, 1.0, 0.0), d = vec3(lean.x, 0.0, lean.y) / max(bent, 1e-3), across = normalize(vec3(-d.z, 0.0, d.x) + d * (r.y - 0.5) * 1.6 + 1e-4), L = lightDirW, V = normalize(eyeOffset() - scenePos); float high = stem(bent * k).y * k * l, near1 = 1.0 - smoothstep(0.25, 0.9, fwidth(side));
-    float id2 = fract(id * 17.3), a = bent * k; vec3 T = up * cos(a) + d * sin(a);
+    float id2 = fract(id * 17.3), a = bent * k; vec3 T = up * cos(a) + d * sin(a); vec2 made = unpackHalf2x16(g4.x);
+    if (made.y > 0.0) {          // cut out of its ribbon: between two corners that is straight, the blade is an arc. made: pieces, half its width in blocks
+        float from = unpackHalf2x16(g4.y).x, h = (1.0 - from) / made.x, t = fract((k - from) / h), px = dist * 0.7 / (gbufferProjection[1][1] * viewHeight);
+        side = (side * made.y + 0.5 * t * (1.0 - t) * h * h * l * bent * dot(d * cos(a) - up * sin(a), normalize(cross(T, V)))) / max(made.y * reedWide(k, kind == 3), px); if (abs(side) > 1.0) discard;
+    }
     vec3 alb = tint.rgb; float lum = luma(alb); alb = meadowTone(alb, sat(0.42 * r.z + 0.56 * lies + 0.10 * k + (id - 0.5) * 0.10));
+    alb *= 1.0 + near1 * (0.16 * smoothstep(0.24, 0.06, abs(side)) - 0.14 * side * side);          // a rib along the middle
     alb = mix(alb, lum * vec3(2.10, 1.75, 0.80), smoothstep(0.80, 1.0, k) * smoothstep(0.70, 0.95, id2) * 0.25);          // some tips have dried out
     if (kind == 3) alb = mix(alb, lum * mix(vec3(1.55, 1.95, 0.70), vec3(2.10, 2.05, 0.75), id2), smoothstep(0.80, 0.90, k));          // ears
     float deep = max(smoothstep(0.0, 0.60, high / MEADOW_HEIGHT), smoothstep(0.3, 1.0, k) * 0.7);
     alb *= (0.90 + 0.20 * fract(id * 5.1)) * mix(mix(mix(0.34, 0.60, snow), 0.80, max(far1, smoothstep(3.0, 9.0, dist) * 0.65)), mix(1.15, 1.30, far1), deep) * mix(1.0, smoothstep(-0.06, 0.16, high / MEADOW_HEIGHT), 0.6 * (1.0 - far1));
     alb = mix(alb, snowCol * 0.9, snow * mix(smoothstep(0.35, 0.95, k + (id2 - 0.5) * 0.5) * 0.80, 0.85, far1));          // hoar frost
-    vec3 N = normalize(meadowNormal(T, V, L, up, 0.5) * 0.8 + up * 0.55 + across * (side * 0.25 * near1 + (id - 0.5) * 0.12));
+    vec3 N = normalize(meadowNormal(T, V, L, up, 0.5) * 0.8 + up * 0.55 + across * (side * 0.45 * near1 + (id - 0.5) * 0.12));
     writeSurface(alb, N, up, mix(0.12, 0.32, lies) + 0.04 * id2, mix(0.024, 0.036, far1) * mix(0.25, 1.0, lies), 0.0, 0.62, mix(0.45, 1.0, deep));
 }
 #else

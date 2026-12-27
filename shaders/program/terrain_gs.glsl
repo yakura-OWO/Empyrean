@@ -440,7 +440,7 @@ void main() {
         if (!ok) continue;
         uvec4 f3 = packFlat(cId, 0u, cN, vec4(cT, 1.0), vec4(cData, cMode)); uvec2 f4 = packSprite(v_sprite[2]); int count = cShape == ROUND || cShape == TUFT ? 3 : cShape == TUBE ? 10 : cShape == HEX ? 5 : cShape == SPIRE ? cSide > 8 ? 12 : 8 : 4;
 #if defined BLADES && defined COMBED
-        if (cId == ID_BLADE) { f3.yzw = cReed; if (cShape == REED) count = cRows * 2 + 1; }
+        if (cId == ID_BLADE) { f3.yzw = cReed; if (cShape == REED) { count = cRows * 2 + (cRound ? 2 : 1); f4 = uvec2(packHalf2x16(vec2(cRows, cRound ? cY.z : 0.0)), packHalf2x16(vec2(cFrom, 0.0))); } }
 #endif
         bool gem1 = cShape == HEX || cShape == ROOM; mat3 X = mat3(1.0); vec3 root = cCol; if (gem1) { X = crystalFrame(cT); f4 = uvec2(packHalf2x16(vec2(cGem.R, cGem.H)), packHalf2x16(vec2(cGem.cap, cGem.seed))); }
 #ifdef BUILT
