@@ -133,3 +133,15 @@ Needs Python 3, numpy and Pillow. The previewer runs on Windows only and uses a 
 ## Credits
 
 AgX polynomial approximation by Benjamin Wrensch, ACES fit by Stephen Hill, filmic curve by John Hable, environment BRDF approximation by Brian Karis. The licenses of the first two are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+## License
+
+Copyright © 2026 yakura-OWO. Empyrean is available under [Creative Commons Attribution-NonCommercial 4.0 International](https://creativecommons.org/licenses/by-nc/4.0/) (CC BY-NC 4.0); the full text is in [LICENSE](LICENSE). In short:
+
+- You may change it and share it, with or without changes
+- Name the original author, link to this repository, and say what you changed
+- No commercial use
+
+For example: `Based on Empyrean by yakura-OWO (https://github.com/yakura-OWO/Empyrean), CC BY-NC 4.0, modified`
+
+The parts listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) keep their own licenses.

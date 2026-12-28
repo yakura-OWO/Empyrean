@@ -133,3 +133,15 @@ python tools/testmap.py                         # 產生遊戲內測試圖
 ## 參考
 
 AgX 多項式近似來自 Benjamin Wrensch，ACES 擬合來自 Stephen Hill，Filmic 曲線來自 John Hable，環境 BRDF 近似來自 Brian Karis。前兩者的授權條款在 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+
+## 授權
+
+Copyright © 2026 yakura-OWO。Empyrean 採用[創用 CC 姓名標示-非商業性 4.0 國際](https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hant)（CC BY-NC 4.0）授權，完整條款在 [LICENSE](LICENSE)。簡單說：
+
+- 可以修改，原版或修改版都可以再發布
+- 要標示原作者、附上本專案連結，並說明改了什麼
+- 不可以用於商業用途
+
+標示範例：`改自 yakura-OWO 的 Empyrean 蒼穹（https://github.com/yakura-OWO/Empyrean），CC BY-NC 4.0，有修改`
+
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) 列出的部分維持各自的授權。
