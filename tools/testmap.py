@@ -183,24 +183,24 @@ def views():
 
 def control():
     F["start"] = ['tellraw @s {"text":"\\nEmpyrean test map","color":"aqua","bold":true}',
-        f'tellraw @s {{"text":"會把你腳下往東 {W} 格、往南 {D} 格、高 {H + 3} 格範圍內的東西全部換掉，無法復原。建議在新的創造模式超平坦世界使用。","color":"yellow"}}',
-        f'tellraw @s {{"text":"It replaces everything within {W} blocks east, {D} blocks south and {H + 3} blocks of height from your feet. This cannot be undone. Use a new creative superflat world.","color":"gray"}}',
-        'tellraw @s {"text":"[ 在這裡生成 / Build it here ]","color":"green","click_event":{"action":"run_command","command":"/function empyrean:build"},"hover_event":{"action":"show_text","value":"/function empyrean:build"}}']
+        f'tellraw @s {{"text":"生成測試地圖將覆蓋以玩家為基準，向東 {W} 格、向南 {D} 格、高 {H + 3} 格範圍內的原有方塊，且無法復原。建議在新建立的創造模式超平坦世界中使用。","color":"yellow"}}',
+        f'tellraw @s {{"text":"Generating the test map overwrites all blocks within {W} blocks east, {D} blocks south and {H + 3} blocks of height from the player. This cannot be undone. Using a new superflat world in Creative mode is recommended.","color":"gray"}}',
+        'tellraw @s {"text":"[ 開始生成 / Generate ]","color":"green","click_event":{"action":"run_command","command":"/function empyrean:build"},"hover_event":{"action":"show_text","value":"/function empyrean:build"}}']
     c = [(x, z) for x in range(0, W + 16, 16) for z in range(0, D + 16, 16)]
-    F["build"] = ["execute if entity @e[type=marker,tag=empyrean_origin] run tellraw @s {\"text\":\"已經有一張測試圖，請先移除 / There is one already, remove it first: /function empyrean:clear\",\"color\":\"red\"}", "execute unless entity @e[type=marker,tag=empyrean_origin] align xyz run function empyrean:build_begin"]
-    F["build_begin"] = ['summon marker ~ ~ ~ {Tags:["empyrean_origin"]}', f"forceload add ~ ~ ~{W} ~{D}", 'tellraw @s {"text":"載入區域中，5 秒後開始生成 / Loading the area, building in 5 seconds","color":"gray"}', "schedule function empyrean:build_step1 5s"]
+    F["build"] = ["execute if entity @e[type=marker,tag=empyrean_origin] run tellraw @s {\"text\":\"測試地圖已存在，請先移除 / A test map already exists. Remove it first: /function empyrean:clear\",\"color\":\"red\"}", "execute unless entity @e[type=marker,tag=empyrean_origin] align xyz run function empyrean:build_begin"]
+    F["build_begin"] = ['summon marker ~ ~ ~ {Tags:["empyrean_origin"]}', f"forceload add ~ ~ ~{W} ~{D}", 'tellraw @s {"text":"正在載入區域，5 秒後開始生成 / Loading the area. Generation starts in 5 seconds","color":"gray"}', "schedule function empyrean:build_step1 5s"]
     at = "execute as @e[type=marker,tag=empyrean_origin,limit=1] at @s run function empyrean:"
     F["build_step1"] = [at + "ground", "schedule function empyrean:build_step2 10t"]
     F["build_step2"] = [at + p for p in ("samples", "shapes", "lawn")] + ["schedule function empyrean:build_step3 10t"]
-    F["build_step3"] = [at + p for p in ("water", "glass", "cave", "redstone", "figures", "newer", "views")] + [at + "unload", 'tellraw @a {"text":"測試圖完成 / The test map is ready. /function empyrean:tour","color":"green"}', "execute as @a run function empyrean:tour"]
+    F["build_step3"] = [at + p for p in ("water", "glass", "cave", "redstone", "figures", "newer", "views")] + [at + "unload", 'tellraw @a {"text":"測試地圖已生成 / Test map generated. /function empyrean:tour","color":"green"}', "execute as @a run function empyrean:tour"]
     F["unload"] = [f"forceload remove ~ ~ ~{W} ~{D}"]
-    F["clear"] = ['tellraw @s {"text":"請先站在測試圖上。整個範圍會變成空氣，原本的東西不會回來 / Stand on the map first. The area becomes empty air, what was there before does not come back.","color":"yellow"}', 'tellraw @s {"text":"[ 移除測試圖 / Remove it ]","color":"red","click_event":{"action":"run_command","command":"/function empyrean:clear_now"}}']
+    F["clear"] = ['tellraw @s {"text":"請先站在測試地圖範圍內。範圍內的方塊將全部清空，不會恢復原有地形 / Stand inside the test map first. All blocks in the area are removed, and the original terrain is not restored.","color":"yellow"}', 'tellraw @s {"text":"[ 移除測試地圖 / Remove ]","color":"red","click_event":{"action":"run_command","command":"/function empyrean:clear_now"}}']
     F["clear_now"] = ["kill @e[tag=empyrean]", at + "clear_area", "kill @e[type=marker,tag=empyrean_origin]", 'tellraw @s {"text":"已移除 / Removed","color":"green"}']
     F["clear_area"] = [f"forceload add ~ ~ ~{W} ~{D}"]; fill("clear_area", (0, -2, 0), (W - 1, H, D - 1), "air"); F["clear_area"] += [f"kill @e[type=item,dx={W},dy={H},dz={D}]", f"forceload remove ~ ~ ~{W} ~{D}"]
     link = lambda t, c, col="aqua": {"text": f"[{t}] ", "color": col, "click_event": {"action": "run_command", "command": "/" + c}}
-    tour = ['tellraw @s {"text":"\\nEmpyrean 測試圖：點擊傳送 / click to go there","color":"gold"}']; F["tour"] = tour
+    tour = ['tellraw @s {"text":"\\nEmpyrean 測試地圖：點擊傳送 / Click to teleport","color":"gold"}']; F["tour"] = tour
     for k in range(0, len(STOPS), 5): tour.append("tellraw @s " + json.dumps([""] + [link(s[0], f"function empyrean:go/{k + j}") for j, s in enumerate(STOPS[k:k + 5])]))
-    tour.append("tellraw @s " + json.dumps(["", link("正午 Noon", "time set noon", "yellow"), link("日落 Sunset", "time set 12300", "yellow"), link("夜晚 Night", "time set midnight", "yellow"), link("晴天 Clear", "weather clear", "gray"), link("下雨 Rain", "weather rain", "gray"), link("關夜視 Night vision off", "effect clear @s night_vision", "gray")]))
+    tour.append("tellraw @s " + json.dumps(["", link("正午 Noon", "time set noon", "yellow"), link("日落 Sunset", "time set 12300", "yellow"), link("夜晚 Night", "time set midnight", "yellow"), link("晴天 Clear", "weather clear", "gray"), link("下雨 Rain", "weather rain", "gray"), link("關閉夜視 Night vision off", "effect clear @s night_vision", "gray")]))
     for k, (t, x, y, z, yaw, pitch) in enumerate(STOPS): F[f"go/{k}"] = [f"execute at @e[type=marker,tag=empyrean_origin,limit=1] run tp @s ~{x}.5 ~{y} ~{z}.5 {yaw} {pitch}"]
 
 def fireworks():
@@ -221,7 +221,7 @@ def fireworks():
     # the last thing the player sees is the sky right in front of them, whatever way they turn afterwards
     F["fireworks"] = ["function empyrean:fireworks_stop", 'execute at @s rotated ~ 0 positioned ^ ^4 ^42 run summon marker ~ ~ ~ {Tags:["empyrean_fw"]}', "schedule function empyrean:fw/0 40t replace"]
     F["fireworks_stop"] = [f"schedule clear empyrean:fw/{k}" for k in range(len(show))] + ["kill @e[type=marker,tag=empyrean_fw]"]
-    F["tour"].append("tellraw @s " + json.dumps(["", {"text": "[依序放全部煙火 / All fireworks] ", "color": "light_purple", "click_event": {"action": "run_command", "command": "/function empyrean:fireworks"}}, {"text": "[停止 / Stop]", "color": "red", "click_event": {"action": "run_command", "command": "/function empyrean:fireworks_stop"}}]))
+    F["tour"].append("tellraw @s " + json.dumps(["", {"text": "[依序施放所有煙火 / All fireworks] ", "color": "light_purple", "click_event": {"action": "run_command", "command": "/function empyrean:fireworks"}}, {"text": "[停止 / Stop]", "color": "red", "click_event": {"action": "run_command", "command": "/function empyrean:fireworks_stop"}}]))
 
 def check():
     """What can be told without the game: balanced brackets, bounds, command sizes, unique stops"""
