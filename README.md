@@ -1,6 +1,6 @@
 # Empyrean
 
-English | [繁體中文](README.zh-TW.md)
+English | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
 A Minecraft Java Edition shader pack written from scratch, for Iris only. It makes ground, blocks, ores and grass look realistic without a resource pack; if you use one, its colours are kept.
 

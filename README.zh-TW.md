@@ -1,6 +1,6 @@
 # Empyrean 蒼穹
 
-[English](README.md) | 繁體中文
+[English](README.md) | [简体中文](README.zh-CN.md) | 繁體中文
 
 從零撰寫的 Minecraft Java 版光影包（Iris 專用）。不需要材質包，就能讓地面、方塊、礦石和草地變得寫實；裝了材質包則沿用它的顏色。
 
