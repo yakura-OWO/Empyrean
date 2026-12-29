@@ -1,13 +1,15 @@
 #ifndef VOXEL_GLSL
 #define VOXEL_GLSL
 #include "/lib/blocks.glsl"
-// Flood-filled coloured light, stored in a 128x64x128 grid that follows the camera.
+// Flood-filled coloured light, stored in a 128x128x128 grid that follows the camera.
 uniform sampler3D floodSamplerA, floodSamplerB;
 
 vec3 sceneToVoxel(vec3 scenePos) { return scenePos + fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5; }
+vec3 sceneToFar(vec3 scenePos) { return scenePos / FAR_CELL + fract(cameraPosition / FAR_CELL) + vec3(FAR_DIM) * 0.5; }
+float gridFade(vec3 v, ivec3 dim) { vec3 e = abs(v / vec3(dim) - 0.5) * 2.0; return 1.0 - smoothstep(0.80, 0.97, max(e.x, max(e.y, e.z))); }
 bool inVoxel(vec3 v) { return all(greaterThan(v, vec3(1.0))) && all(lessThan(v, vec3(VOXEL_DIM) - 1.0)); }
 vec3 sampleFlood(vec3 v) {
-    vec3 uv = v / vec3(VOXEL_DIM);
+    vec3 uv = v / vec3(VOXEL_DIM.x, VOXEL_TALL, VOXEL_DIM.z);
     return (frameCounter & 1) == 0 ? textureLod(floodSamplerB, uv, 0.0).rgb : textureLod(floodSamplerA, uv, 0.0).rgb;
 }
 // How many blocks it is from here out from under the roof, 0 in the open, 4 at most: rain is blown in below the edge. The light of the sky cannot tell, it goes
@@ -24,18 +26,17 @@ float underRoof(vec3 scenePos, vec3 n) {
 #endif
 }
 float openSky(float under) { return 1.0 - smoothstep(0.5, 3.0, under); }
-// hue of nearby light sources; intensity keeps following the vanilla light map so walls never leak
+vec3 lampHue(vec3 c) {
+    c += warmLight * 2e-5; c /= max(c.r, max(c.g, c.b));
+    return c / mix(1.0, luma(c) / luma(warmLight), 0.55);   // partially equalise perceived brightness
+}
+// hue of the light sources around; intensity keeps following the vanilla light map so walls never leak
 vec3 blockLightHue(vec3 scenePos, vec3 n) {
 #ifdef COLORED_LIGHT
-    vec3 v = sceneToVoxel(scenePos + n * 0.55);
-    vec3 e = abs(v / vec3(VOXEL_DIM) - 0.5) * 2.0;
-    float fade = 1.0 - smoothstep(0.80, 0.97, max(e.x, max(e.y, e.z)));
-    if (fade <= 0.0) return warmLight;
-    vec3 c = sampleFlood(v) + warmLight * 2e-5;
-    float m = max(c.r, max(c.g, c.b));
-    c /= m;
-    c /= mix(1.0, luma(c) / luma(warmLight), 0.55);   // partially equalise perceived brightness
-    return mix(warmLight, c, fade);
+    vec3 v = sceneToVoxel(scenePos + n * 0.55), far = sceneToFar(scenePos + n * 2.0);
+    float fade = gridFade(v, VOXEL_DIM), farFade = gridFade(far, FAR_DIM);
+    vec3 c = farFade > 0.0 && fade < 1.0 ? mix(warmLight, lampHue(sampleFlood(far + vec3(0.0, FAR_FLOOR, 0.0))), farFade) : warmLight;
+    return fade > 0.0 ? mix(c, lampHue(sampleFlood(v)), fade) : c;
 #else
     return warmLight;
 #endif

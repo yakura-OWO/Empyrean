@@ -58,6 +58,10 @@ void main() {
         if (gl_VertexID % 4 == 0) {
             vec3 v = sp + at_midBlock.xyz / 64.0 + fract(cameraPosition) + vec3(VOXEL_DIM) * 0.5;
             ivec3 iv = ivec3(floor(v));
+            if (bid >= ID_EMISSIVE && bid < ID_ORE || bid == ID_GLOWSTONE || bid == ID_LANTERN || bid == ID_CAMPFIRE || bid == ID_SOULFIRE || bid == ID_EGG || bid == ID_CRYING) {
+                ivec3 f = ivec3(floor((sp + at_midBlock.xyz / 64.0) / FAR_CELL + fract(cameraPosition / FAR_CELL) + vec3(FAR_DIM) * 0.5));
+                if (all(greaterThanEqual(f, ivec3(0))) && all(lessThan(f, FAR_DIM))) imageStore(voxelImg, f + ivec3(0, FAR_FLOOR, 0), uvec4(bid == ID_CAMPFIRE ? VX_CAMPFIRE : bid == ID_SOULFIRE ? VX_CAMPFIRE + 1 : bid == ID_EGG ? VX_EGG : bid, 0, 0, 0));
+            }
             if (all(greaterThanEqual(iv, ivec3(0))) && all(lessThan(iv, VOXEL_DIM))) {
                 uint id = uint(clamp(bid, 0, 255));
                 if (bid == 0) id = 1u;                               // opaque

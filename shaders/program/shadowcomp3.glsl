@@ -6,15 +6,15 @@
 #include "/lib/blocks.glsl"
 #if AXIS == 0
 layout(local_size_x = 64) in;
-const ivec3 workGroups = ivec3(1, 32, 64);
+const ivec3 workGroups = ivec3(1, 64, 64);
 #define ROW 64
 #elif AXIS == 1
-layout(local_size_y = 32) in;
+layout(local_size_y = 64) in;
 const ivec3 workGroups = ivec3(64, 1, 64);
-#define ROW 32
+#define ROW 64
 #else
 layout(local_size_z = 64) in;
-const ivec3 workGroups = ivec3(64, 32, 1);
+const ivec3 workGroups = ivec3(64, 64, 1);
 #define ROW 64
 #endif
 uniform usampler3D voxelSampler;

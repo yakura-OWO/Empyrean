@@ -206,6 +206,10 @@ const float sunPathRotation = -32.0; // [-60.0 -50.0 -40.0 -32.0 -25.0 -15.0 0.0
 #ifdef FILM_GRAIN
 #endif
 
-const ivec3 VOXEL_DIM = ivec3(128, 64, 128);
+const ivec3 VOXEL_DIM = ivec3(128);
+// Above the grid, in the same images: another one that knows only lamps, in cells of FAR_CELL blocks. It gives the light further away its colour
+const int FAR_FLOOR = 136, VOXEL_TALL = 200;
+const ivec3 FAR_DIM = ivec3(128, 64, 128);
+const float FAR_CELL = 4.0;
 
 #endif

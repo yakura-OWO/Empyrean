@@ -3,7 +3,7 @@
 uniform usampler2D lampSampler;
 uniform usampler3D voxelSampler, nearSampler;
 const int LAMP_TRIES = 12;
-vec3 lampAt(uint e) { return vec3(uvec3(e, e >> 7, e >> 13) & uvec3(127u, 63u, 127u)) + 0.5; }
+vec3 lampAt(uint e) { return vec3(uvec3(e, e >> 7, e >> 14) & 127u) + 0.5; }
 // from v to a lamp in the voxel grid, leaping over empty space like traceVoxels()
 bool seesLamp(vec3 v, vec3 to) {
     vec3 dir = to - v, inv = 1.0 / (max(abs(dir), vec3(1e-4)) * mix(vec3(-1.0), vec3(1.0), greaterThanEqual(dir, vec3(0.0)))), fw = step(0.0, dir);
@@ -36,6 +36,6 @@ vec3 farLamps(vec3 scene, vec3 n, inout uint rs) {
     }
     if (sum <= 0.0 || !seesLamp(v, lampAt(pick) + (vec3(rnd(rs), rnd(rs), rnd(rs)) - 0.5) * 0.7)) return vec3(0.0);
     float l = sum * float(all) / float(tries);
-    vec3 hue = emitColor(int(pick >> 20)); hue /= max(hue.r, max(hue.g, hue.b)); hue /= mix(1.0, luma(hue) / luma(warmLight), 0.55);
+    vec3 hue = emitColor(int(pick >> 21)); hue /= max(hue.r, max(hue.g, hue.b)); hue /= mix(1.0, luma(hue) / luma(warmLight), 0.55);
     return hue * l / (1.0 + l / 0.25);          // walls full of lamps: not brighter than close to one of them
 }

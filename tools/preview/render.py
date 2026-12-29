@@ -146,10 +146,10 @@ class Renderer:
         s.noise = s.tex2d(256, 256, 0x8058, 0x1908, 0x1401, np.array(Image.open(SH / "tex/noise.png")), repeat=True)
         s.nlod = s.tex2d(196, 134, 0x8058, 0x1908, 0x1401, np.array(Image.open(SH / "tex/noiselod.png")))
         s.cloud = s.tex3d(128, 128, 128, 0x822B, 0x8227, 0x1401, (SH / "tex/clouds.bin").read_bytes(), True)
-        s.vox = s.tex3d(128, 64, 128, 0x8232, 0x8D94, 0x1401, None, False, True)
-        s.near = s.tex3d(64, 32, 64, 0x8232, 0x8D94, 0x1401, None, False, True)
-        s.sprites = [s.tex3d(128, 64, 128, 0x805B, 0x1908, 0x1406, None, False, True) for _ in (0, 1)]
-        s.fl = [s.tex3d(128, 64, 128, 0x881A, 0x1908, 0x1406, None, False) for _ in (0, 1)]
+        s.vox = s.tex3d(128, 200, 128, 0x8232, 0x8D94, 0x1401, None, False, True)
+        s.near = s.tex3d(64, 64, 64, 0x8232, 0x8D94, 0x1401, None, False, True)
+        s.sprites = [s.tex3d(128, 128, 128, 0x805B, 0x1908, 0x1406, None, False, True) for _ in (0, 1)]
+        s.fl = [s.tex3d(128, 200, 128, 0x881A, 0x1908, 0x1406, None, False) for _ in (0, 1)]
         s.wave = s.tex2d(512, 256, 0x881A, 0x1908, 0x1406); s.stir = s.tex2d(256, 256, 0x8236, 0x8D94, 0x1405, near=True); s.lamps = s.tex2d(128, 33, 0x8236, 0x8D94, 0x1405, near=True); s.prints = s.tex2d(512, 512, 0x881A, 0x1908, 0x1406); s.burst = s.tex2d(512, 1600, 0x8235, 0x8D94, 0x1404, near=True); s.bmid = s.tex2d(64, 16, 0x8814, 0x1908, 0x1406, near=True); s.fire = s.tex2d(w, h * 3, 0x8236, 0x8D94, 0x1405, near=True); s.tiles = s.tex2d(768, 512, 0x881A, 0x1908, 0x1406)
         for t in s.fl + s.sprites: gl.ClearTexImage(t, 0, 0x1908, 0x1406, None)
         s.trace = s.tex2d(w, h, 0x881A, 0x1908, 0x1406)

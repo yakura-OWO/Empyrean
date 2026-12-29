@@ -681,7 +681,7 @@ int groundAt(ivec3 p, ivec3 n) {
 // without knowing about each other. False if the point stays with its own block. wash: colour and strength of what is stained beyond the seam
 // over: how far a helper pixel lies beyond the edge of its face, in blocks
 bool blendBlock(int me, vec3 scene, vec3 N, vec2 q, vec2 over, vec3 T, vec3 B, out int id, out vec4 spr, out vec4 wash) {
-    id = 0; spr = wash = vec4(0.0); float k = 1.0 - smoothstep(42.0, 60.0, length(scene)); vec3 v = sceneToVoxel(scene) - N * 0.1;
+    id = 0; spr = wash = vec4(0.0); float k = 1.0 - smoothstep(50.0, 62.0, length(scene)); vec3 v = sceneToVoxel(scene) - N * 0.1;
     if (k <= 0.0 || !inVoxel(v)) return false;
     bool wall = abs(N.y) < 0.5, loose = isLoose(me); vec3 own = v - T * over.x - B * over.y; ivec3 p = ivec3(floor(own)), n = ivec3(round(N)), t = ivec3(round(T)), b = ivec3(round(B));
     vec2 f = fract(vec2(dot(own, T), dot(own, B))) + over; float d = 1.0, down = 0.0; ivec3 at = p; int g = 0, h[12]; bool other = false;
