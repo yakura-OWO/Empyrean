@@ -70,7 +70,12 @@ void main() {
     vec2 puv = texcoord - vel;
     if (drawScale < 1.0) { near1 = min(sharp.a, 1.0); cur = itm(max(fromY(smooth1.rgb / smooth1.a), 0.0)); }         // near1: how much this frame knows about this very place
     vec3 res = cur;
+    // The history also counts how many frames it goes back, below zero where the hand was. Where the hand comes or goes nothing of it is of use, and grass would let its shape through
+    bool hand = dmin < 0.56; float age = 0.0;
     if (all(greaterThan(puv, vec2(0.0))) && all(lessThan(puv, vec2(1.0))) && frameCounter > 1) {
+        float was = texelFetch(colortex5, ivec2(puv * viewSize), 0).a;
+        if (!hand && was < 0.0) for (int i = 0; i < 8; i++) { ivec2 o = ivec2(i % 3 - 1, i / 3 - 1); if (i == 4) o = ivec2(1); if (depth0(clamp(px + o * 3, ivec2(0), mx)) < 0.56) hand = true; }          // the edge of a hand at rest: the jitter alone moves it
+        if (hand == was < 0.0) age = abs(was);
         vec3 h = toY(tm(sanitize(historyCR(puv))));
         float spd = length(vel * viewSize);
         vec3 e = sd * mix(2.2, 1.35, sat(spd * 0.25)) + 1e-4, dlt = h - m1;       // more patience while the view rests: fine detail would flicker
@@ -78,15 +83,20 @@ void main() {
         float k = max(a.x, max(a.y, a.z));
         if (k > 1.0) h = m1 + dlt / k;
         float w = mix(0.06, 0.14, sat(spd * 0.06));
-        if (dmin < 0.56) w = 0.35;
-        if (drawScale < 1.0) res = itm(max(fromY(mix(h, sharp.rgb / max(sharp.a, 1e-5), w * near1 * 1.6)), 0.0));
+        if (hand) w = mix(0.10, 0.35, smoothstep(0.5, 1.2, k));         // the hand moves in ways nobody tells: trust the new picture where the old one no longer fits
+        w = max(w, 1.0 / (age + 1.0));
+        if (age < 1.0) res = cur;
+        else if (drawScale < 1.0) res = itm(max(fromY(mix(h, sharp.rgb / max(sharp.a, 1e-5), min(w * near1 * 1.6, 1.0))), 0.0));
         else res = itm(max(fromY(mix(h, toY(tm(cur)), w)), 0.0));
     }
-    cur = sanitize(res);
+    cur = sanitize(res); float mark = min(age + 1.0, 32.0) * (hand ? -1.0 : 1.0);
 #else
     vec3 cur = textureLod(colortex0, inPart(texcoord), 0.0).rgb;
 #endif
+#if defined UPSCALER || !defined TAA
+    float mark = 1.0;
+#endif
     outCol = vec4(cur + fireworks(), 1.0);
-    outHist = vec4(cur, 1.0);
+    outHist = vec4(cur, mark);
 }
 #endif
