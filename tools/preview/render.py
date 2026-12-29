@@ -351,7 +351,7 @@ class Renderer:
         if block != getattr(s, "held", None):
             w = np.zeros((3, 3, 3), np.uint8); w[1, 1, 1] = scene.N[block]; s.held = block
             for k, v in scene.mesh(w).items(): v[..., 13] = 240; s.dyn("hand_" + k, v)
-        h = rotx(math.radians(24)) @ roty(math.radians(35)) @ np.diag([.5, .5, .5, 1]); h[:3, 3] = (.62, -.52, -1.05); p = np.diag([1, 1, .125, 1]) @ pr; cam, s.cam = s.cam, np.array((1.5, 1.5, 1.5))
+        h = rotx(math.radians(24)) @ roty(math.radians(35)) @ np.diag([.5, .5, .5, 1]); h[:3, 3] = (.62, -.52, -1.05); z = 1 / math.tan(math.radians(35)) / pr[1, 1]; p = np.diag([z, z, .125, 1]) @ pr; cam, s.cam = s.cam, np.array((1.5, 1.5, 1.5))
         s.use(s.p["gbuffers_hand" if layer == "solid" else "gbuffers_hand_water"], {"currentRenderedItemId": scene.BL[scene.N[block]][1]}); s.geom("hand_" + layer, p, h, 0); s.cam = cam
     def gear(s, cfg, pr, mv, p=None):
         """Armour stands and swords, drawn like Iris does: one draw per item with its id as a uniform"""

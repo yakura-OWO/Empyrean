@@ -164,12 +164,14 @@ vec4 toPart(vec4 c) { if (drawScale < 1.0) { vec2 s = renderSize / outSize; c.xy
 vec4 jittered(vec4 c) { c.xy += taaJitter(frameCounter) * 2.0 * c.w; return c; }
 #define CUT_OUTSIDE if (drawScale < 1.0 && any(greaterThan(gl_FragCoord.xy, renderSize))) discard;
 vec3 screenToView(vec3 s) {
-    if (s.z < 0.56) s.z = (s.z - 0.5) / MC_HAND_DEPTH + 0.5;
+    bool hand = s.z < 0.56; if (hand) s.z = (s.z - 0.5) / MC_HAND_DEPTH + 0.5;
     s.xy -= taaJitter(frameCounter);
 #ifdef DISTANT_HORIZONS
     if (s.z >= 1.0) return projDiv(dhProjectionInverse, vec3(s.xy, s.z - 1.0) * 2.0 - 1.0);
 #endif
-    return projDiv(gbufferProjectionInverse, s * 2.0 - 1.0);
+    vec3 v = projDiv(gbufferProjectionInverse, s * 2.0 - 1.0);
+    if (hand) v.xy *= gbufferProjection[1][1] * 0.70021;          // tan 35: the game draws the hand at 70 degrees, whatever the setting, a sprint or a zoom make of the world
+    return v;
 }
 vec3 viewToScreen(vec3 v) {
     vec3 s = projDiv(gbufferProjection, v) * 0.5 + 0.5;
