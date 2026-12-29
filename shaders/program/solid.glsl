@@ -124,7 +124,7 @@ void main() {
 #endif
     scenePos = viewToScene(view);
 #ifdef GB_TERRAIN
-    bid = int(max(mc_Entity.x, 0.0) + 0.5);
+    bid = drawnAs(int(max(mc_Entity.x, 0.0) + 0.5));
 #ifdef MEADOW
     int tuft = bid - ID_TUFT; if (tuft >= 0 && tuft < 3) bid = ID_PLANT + tuft; else tuft = -1; vec3 block = scenePos + at_midBlock.xyz / 64.0;
 #endif
@@ -153,7 +153,7 @@ void main() {
     bid = int(max(mc_Entity.x, 0.0) + 0.5);
 #endif
 #if defined GB_HAND || defined GB_ENTITY
-    bid = currentRenderedItemId > 0 && currentRenderedItemId < 256 ? currentRenderedItemId : 0;
+    bid = currentRenderedItemId > 0 && currentRenderedItemId < 256 ? drawnAs(currentRenderedItemId) : 0;
     sprite = vec4(mc_midTexCoord.xy, abs(gl_MultiTexCoord0.xy - mc_midTexCoord.xy));
 #endif
 #ifdef STIR
@@ -351,7 +351,7 @@ void crystalMaterial(vec3 mean, vec3 wp, vec3 size, vec3 gN, vec3 V, vec3 r, vec
     smoothness = 0.95;
 }
 #endif
-#if defined GB_TERRAIN && defined REALISTIC_MATERIALS && !defined SPRIGS && !defined SOLID_PASS
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS && !defined SPRIGS && !defined SOLID_PASS && defined MAT_LEAVES
 // Single leaves in front of a block of foliage. f: position on the sprite, cell: which block. Returns the visible leaf
 struct Leaf { bool hit; vec2 n; float tone, rib, deep; vec2 at; };
 Leaf foliage(vec2 p, bool needles, float grow) {
@@ -635,7 +635,7 @@ void spireSurface() {
 #endif
 #endif
 
-#if defined GB_TERRAIN && defined REALISTIC_MATERIALS && !defined CUTOUT_PASS
+#if defined GB_TERRAIN && defined REALISTIC_MATERIALS && !defined CUTOUT_PASS && defined MAT_LAVA
 #define LAVA
 // Molten rock: broad hot and dull patches, drawn out into streaks by the current. It creeps on level ground, runs down slopes and falls along
 // walls. Two pictures of the current take turns, so it never gets stretched out of shape. y of p: the way it runs
@@ -793,7 +793,7 @@ void main() {
 #endif
 #ifdef SEAMLESS
     vec2 gx = dFdx(uv) * drawScale, gy = dFdy(uv) * drawScale;
-    if (isFramed(bid)) tuv = connectedUV(uv, scenePos, normalize(nrm), bid, false, sprite.xy);
+    if (isFramed(bid) && !keepsSprite(bid)) tuv = connectedUV(uv, scenePos, normalize(nrm), bid, false, sprite.xy);
     c = textureGrad(gtexture, tuv, gx, gy);
 #else
     c = textureGrad(gtexture, tuv, dFdx(uv) * drawScale, dFdy(uv) * drawScale);
@@ -846,7 +846,7 @@ void main() {
 #endif
 #if defined GB_TERRAIN && defined REALISTIC_MATERIALS
     // a discard would also end the helper pixels beyond the edge, and with them the derivatives used further down
-    int matId = materialOf(bid); gPx = length(scenePos) * 1.4 / viewHeight;
+    int matId = keepsSprite(bid) ? 0 : materialOf(bid); gPx = length(scenePos) * 1.4 / viewHeight;
     bool solidGround = (isGround(matId) || isCrafted(matId) || isOre(matId)) && !(bid == ID_GRASS && isTinted(tint.rgb) && abs(nrm.y) < 0.5);
 #ifdef CROWNS
     // the inside of the crown: dark, a plain backdrop for the sprigs of terrain_gs.glsl
@@ -856,7 +856,7 @@ void main() {
         vec4 in1 = textureLod(gtexture, sprite.xy, spriteLod(sprite.zw));
         c = vec4(mix(c.rgb, in1.rgb / max(in1.a, 0.3) * mix(0.08, 0.34, textureLod(noisetex, (uv - sprite.xy) / sprite.zw * 0.22 + floor(scenePos.xz + cameraPosition.xz) * 0.37, 0.0).g), crown), crown > ditherT(gl_FragCoord.xy) ? 1.0 : c.a);
     }
-#elif !defined SOLID_PASS
+#elif !defined SOLID_PASS && defined MAT_LEAVES
     Leaf leaf = Leaf(false, vec2(0.0), 0.5, 0.0, 1.0, vec2(0.0)); float leafy = 0.0; vec3 lT = vec3(1.0, 0.0, 0.0), lB = vec3(0.0, 1.0, 0.0);
     if (isLeaves(bid) && sprite.z > 0.0) {
         leafy = 1.0 - smoothstep(0.010, 0.026, length(scenePos) * 1.4 / viewHeight);
@@ -1152,7 +1152,7 @@ void main() {
 #endif
 #if defined GB_TERRAIN && defined CROWNS
     if (crown > 0.0) { smoothness = mix(smoothness, 0.08, crown); f0 = mix(f0, 0.010, crown); ao *= mix(1.0, 0.6, crown); sss *= 1.0 - 0.7 * crown; }
-#elif defined GB_TERRAIN && defined REALISTIC_MATERIALS && !defined SOLID_PASS
+#elif defined GB_TERRAIN && defined REALISTIC_MATERIALS && !defined SOLID_PASS && defined MAT_LEAVES
     if (leaf.hit) {
         N = normalize(gN + (lT * leaf.n.x + lB * leaf.n.y) * leafy * min(SURFACE_BUMP, 1.5));
         smoothness = mix(smoothness, 0.14 + 0.08 * leaf.tone, leafy); f0 = mix(f0, 0.016, leafy); ao *= mix(1.0, 0.70, leaf.deep * leafy);

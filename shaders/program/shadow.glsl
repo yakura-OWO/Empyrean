@@ -100,7 +100,7 @@ void main() {
         sp += wavingOffset(sp + cameraPosition, bid, gl_MultiTexCoord0.y < mc_midTexCoord.y, skyl, at_midBlock.xyz / 64.0);
     }
 #ifdef REALISTIC_MATERIALS
-    if (terrain && (bid == ID_CAMPFIRE || bid == ID_SOULFIRE || bid == ID_DEADFIRE)) {          // the cone of logs that is drawn instead of the model, see terrain_gs.glsl
+    if (terrain && drawnAs(bid) == bid && (bid == ID_CAMPFIRE || bid == ID_SOULFIRE || bid == ID_DEADFIRE)) {          // the cone of logs that is drawn instead of the model, see terrain_gs.glsl
         vec3 o = at_midBlock.xyz / 64.0; sp.xz += o.xz * mix(0.40, 0.90, smoothstep(0.0, 0.6, 0.5 - o.y));
     }
 #endif

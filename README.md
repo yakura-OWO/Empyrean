@@ -98,7 +98,7 @@ Jungles, savannas and deserts are not affected by the seasons.
 Procedural materials and LabPBR resource packs are supported. The following effects do not require an additional resource pack.
 
 - **Realistic materials**  
-  Dedicated materials for stone, dirt, sand, wood, bricks, sandstone, concrete, terracotta, glazed terracotta, quartz, wool, sponge, honeycomb and other blocks, including stairs, slabs and walls.
+  Dedicated materials for stone, dirt, sand, wood, bricks, sandstone, concrete, terracotta, glazed terracotta, quartz, wool, sponge, honeycomb and other blocks, including stairs, slabs and walls. Each block can be turned off separately in the settings, and quartz can look like marble or plain quartz.
 
 - **Surface relief**  
   Adds depth to brick joints, plank seams, rock and bark.

@@ -267,6 +267,247 @@ int voxelKind(int id) {
 bool isTinted(vec3 c) { float hi = max(c.r, c.g); return hi - c.b > 0.04 * hi + 0.002; }
 bool isPlant(int id) { return id >= ID_PLANT && id <= ID_VINE; }
 
+// Every material has a switch of its own, see screen.MATERIALS. Without it a block is drawn as one of no special kind, with the texture of the resource pack: 0 a cube, 60 anything smaller.
+// The voxel grid still knows what it is
+int drawnAs(int id) {
+#ifndef MAT_DIRT
+    if (id == 42) return 0;
+#endif
+#ifndef MAT_PODZOL
+    if (id == 17) return 0;
+#endif
+#ifndef MAT_MOSS
+    if (id == 16) return 0;
+#endif
+#ifndef MAT_MUD
+    if (id == 18 || id == 174) return 0;
+#endif
+#ifndef MAT_SAND
+    if (id == 75) return 0;
+#endif
+#ifndef MAT_GRAVEL
+    if (id == 44) return 0;
+#endif
+#ifndef MAT_SNOW
+    if (id == 76) return 0;
+#endif
+#ifndef MAT_ICE
+    if (id == 37) return 0;
+#endif
+#ifndef MAT_SOUL
+    if (id == 11 || id == 12) return 0;
+#endif
+#ifndef MAT_NYLIUM
+    if (id == 57) return 0;
+#endif
+#ifndef MAT_STONE
+    if (id == 41) return 0; if (id == 89) return 60;
+#endif
+#ifndef MAT_COBBLE
+    if (id == 45) return 0; if (id == 90) return 60;
+#endif
+#ifndef MAT_GRANITE
+    if (id == 61) return 0; if (id == 64) return 60;
+#endif
+#ifndef MAT_DEEPSLATE
+    if (id == 62) return 0;
+#endif
+#ifndef MAT_TUFF
+    if (id == 55) return 0; if (id == 66) return 60;
+#endif
+#ifndef MAT_CALCITE
+    if (id == 19) return 0; if (id == 182) return 60;
+#endif
+#ifndef MAT_DRIPSTONE
+    if (id == 56) return 0; if (id == 173) return 60;
+#endif
+#ifndef MAT_SULFUR
+    if (id == 63) return 0; if (id == 183) return 60;
+#endif
+#ifndef MAT_SANDSTONE
+    if (id == 68) return 0; if (id == 69) return 60;
+#endif
+#ifndef MAT_BASALT
+    if (id == 13 || id == 14) return 0;
+#endif
+#ifndef MAT_BLACKSTONE
+    if (id == 15) return 0; if (id == 65) return 60;
+#endif
+#ifndef MAT_NETHERRACK
+    if (id == 46) return 0;
+#endif
+#ifndef MAT_OBSIDIAN
+    if (id == 77) return 0;
+#endif
+#ifndef MAT_BEDROCK
+    if (id == 58) return 0;
+#endif
+#ifndef MAT_END_STONE
+    if (id == 59) return 0;
+#endif
+#ifndef MAT_BRICKS
+    if (id == 88) return 0; if (id == 91) return 60;
+#endif
+#ifndef MAT_POLISHED
+    if (id == 79) return 0; if (id == 93) return 60;
+#endif
+#ifndef MAT_CRYSTALLINE
+    if (id == 141) return 0; if (id == 142) return 60;
+#endif
+#ifndef MAT_SMOOTH_STONE
+    if (id == 150) return 0; if (id == 151) return 60;
+#endif
+#ifndef MAT_CARVED
+    if (id == 154) return 0;
+#endif
+#ifndef MAT_CONCRETE
+    if (id == 67) return 0; if (id == 181) return 60;
+#endif
+#ifndef MAT_TERRACOTTA
+    if (id == 140) return 0;
+#endif
+#ifndef MAT_GLAZED
+    if (id == 153) return 0; if (id == 184) return 60;
+#endif
+#ifndef MAT_WOOL
+    if (id == 147) return 0; if (id == 166) return 60;
+#endif
+#ifndef MAT_LOG
+    if (id == 47 || id == 48 || id == 49 || id == 94) return 0;
+#endif
+#ifndef MAT_STRIPPED
+    if (id == 143 || id == 144 || id == 145 || id == 146) return 0;
+#endif
+#ifndef MAT_PLANKS
+    if (id == 78) return 0; if (id == 92) return 60;
+#endif
+#ifndef MAT_GOURD
+    if (id == 155) return 0;
+#endif
+#ifndef MAT_HAY
+    if (id == 163 || id == 164 || id == 165) return 0;
+#endif
+#ifndef MAT_KELP
+    if (id == 159) return 0;
+#endif
+#ifndef MAT_COMB
+    if (id == 157) return 0;
+#endif
+#ifndef MAT_SPONGE
+    if (id == 156) return 0;
+#endif
+#ifndef MAT_WART
+    if (id == 158) return 0;
+#endif
+#ifndef MAT_BONE
+    if (id == 160 || id == 161 || id == 162) return 0;
+#endif
+#ifndef MAT_IRON
+    if (id == 70) return 80;
+#endif
+#ifndef MAT_GOLD
+    if (id == 71) return 80;
+#endif
+#ifndef MAT_COPPER
+    if (id == 72 || id == 82) return 80;
+#endif
+#ifndef MAT_DIAMOND
+    if (id == 73) return 0;
+#endif
+#ifndef MAT_EMERALD
+    if (id == 84) return 0;
+#endif
+#ifndef MAT_AMETHYST
+    if (id == 85) return 0;
+#endif
+#ifndef MAT_CLUSTER
+    if (id == 116) return 115;
+#endif
+#ifndef MAT_LAPIS
+    if (id == 83) return 0;
+#endif
+#ifndef MAT_COAL
+    if (id == 86) return 0;
+#endif
+#ifndef MAT_ORE_COAL
+    if (id == 137) return 0;
+#endif
+#ifndef MAT_ORE_IRON
+    if (id == 136) return 0;
+#endif
+#ifndef MAT_ORE_COPPER
+    if (id == 135) return 0;
+#endif
+#ifndef MAT_ORE_GOLD
+    if (id == 134) return 0;
+#endif
+#ifndef MAT_ORE_REDSTONE
+    if (id == 130) return 0;
+#endif
+#ifndef MAT_ORE_LAPIS
+    if (id == 133) return 0;
+#endif
+#ifndef MAT_ORE_DIAMOND
+    if (id == 131) return 0;
+#endif
+#ifndef MAT_ORE_EMERALD
+    if (id == 132) return 0;
+#endif
+#ifndef MAT_ORE_QUARTZ
+    if (id == 139) return 0;
+#endif
+#ifndef MAT_DEBRIS
+    if (id == 138) return 0;
+#endif
+#ifndef MAT_CAMPFIRE
+    if (id == 175) return 100; if (id == 176) return 101; if (id == 186) return 60;
+#endif
+#ifndef MAT_DRAGON_EGG
+    if (id == 187) return 0;
+#endif
+#ifndef MAT_ICICLE
+    if (id == 185) return 60; if (id == 128) return 115;
+#endif
+#if QUARTZ_STYLE == 0
+    if (id == ID_MARBLE || id == ID_MARBLE_CUT) return 0; if (id == ID_MARBLE_PART) return ID_PARTIAL;
+#endif
+    return id;
+}
+// These keep their kind, for it also says how they shine or what grows on them
+bool keepsSprite(int id) {
+#if !defined MAT_GRASS && !defined COMBED
+    if (id == 43) return true;
+#endif
+#ifndef MAT_CRYING
+    if (id == 124) return true;
+#endif
+#ifndef MAT_JACK
+    if (id == 125) return true;
+#endif
+#ifndef MAT_REDSTONE
+    if (id == 102) return true;
+#endif
+#ifndef MAT_GLOWSTONE
+    if (id == 122) return true;
+#endif
+#ifndef MAT_SEA_LANTERN
+    if (id == 104) return true;
+#endif
+#ifndef MAT_SHROOMLIGHT
+    if (id == 108) return true;
+#endif
+#ifndef MAT_FROGLIGHT
+    if (id == 109 || id == 110 || id == 111) return true;
+#endif
+#ifndef MAT_MAGMA
+    if (id == 106) return true;
+#endif
+#ifndef MAT_SCULK
+    if (id == 123) return true;
+#endif
+    return false;
+}
+
 // procedural material parameters for vanilla textures
 void builtinMaterial(int bid, vec3 alb, inout float smoothness, inout float f0, inout float emission, inout float sss) {
     int id = materialOf(bid);

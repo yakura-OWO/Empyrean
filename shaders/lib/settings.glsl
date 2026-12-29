@@ -59,6 +59,85 @@ const float shadowDistance = 128.0; // [64.0 96.0 128.0 160.0 192.0 256.0 320.0]
 #define METAL_STYLE 1 // [0 1]
 #define REALISTIC_MATERIALS
 #define EDGE_BLEND
+#define QUARTZ_STYLE 2 // [0 1 2]
+#define MAT_GRASS
+#define MAT_DIRT
+#define MAT_PODZOL
+#define MAT_MOSS
+#define MAT_MUD
+#define MAT_SAND
+#define MAT_GRAVEL
+#define MAT_SNOW
+#define MAT_ICE
+#define MAT_SOUL
+#define MAT_NYLIUM
+#define MAT_STONE
+#define MAT_COBBLE
+#define MAT_GRANITE
+#define MAT_DEEPSLATE
+#define MAT_TUFF
+#define MAT_CALCITE
+#define MAT_DRIPSTONE
+#define MAT_SULFUR
+#define MAT_SANDSTONE
+#define MAT_BASALT
+#define MAT_BLACKSTONE
+#define MAT_NETHERRACK
+#define MAT_OBSIDIAN
+#define MAT_CRYING
+#define MAT_BEDROCK
+#define MAT_END_STONE
+#define MAT_BRICKS
+#define MAT_POLISHED
+#define MAT_CRYSTALLINE
+#define MAT_SMOOTH_STONE
+#define MAT_CARVED
+#define MAT_CONCRETE
+#define MAT_TERRACOTTA
+#define MAT_GLAZED
+#define MAT_WOOL
+#define MAT_LOG
+#define MAT_STRIPPED
+#define MAT_PLANKS
+#define MAT_LEAVES
+#define MAT_GOURD
+#define MAT_JACK
+#define MAT_HAY
+#define MAT_KELP
+#define MAT_COMB
+#define MAT_SPONGE
+#define MAT_WART
+#define MAT_BONE
+#define MAT_IRON
+#define MAT_GOLD
+#define MAT_COPPER
+#define MAT_DIAMOND
+#define MAT_EMERALD
+#define MAT_AMETHYST
+#define MAT_CLUSTER
+#define MAT_LAPIS
+#define MAT_REDSTONE
+#define MAT_COAL
+#define MAT_ORE_COAL
+#define MAT_ORE_IRON
+#define MAT_ORE_COPPER
+#define MAT_ORE_GOLD
+#define MAT_ORE_REDSTONE
+#define MAT_ORE_LAPIS
+#define MAT_ORE_DIAMOND
+#define MAT_ORE_EMERALD
+#define MAT_ORE_QUARTZ
+#define MAT_DEBRIS
+#define MAT_GLOWSTONE
+#define MAT_SEA_LANTERN
+#define MAT_SHROOMLIGHT
+#define MAT_FROGLIGHT
+#define MAT_MAGMA
+#define MAT_SCULK
+#define MAT_LAVA
+#define MAT_CAMPFIRE
+#define MAT_DRAGON_EGG
+#define MAT_ICICLE
 #define ORE_GLOW
 #define LUSH_GRASS
 #define GRASS_HEIGHT 0.45 // [0.25 0.35 0.45 0.55 0.70 0.85]
@@ -166,6 +245,162 @@ const float sunPathRotation = -32.0; // [-60.0 -50.0 -40.0 -32.0 -25.0 -15.0 0.0
 #ifdef REALISTIC_MATERIALS
 #endif
 #ifdef EDGE_BLEND
+#endif
+#ifdef MAT_GRASS
+#endif
+#ifdef MAT_DIRT
+#endif
+#ifdef MAT_PODZOL
+#endif
+#ifdef MAT_MOSS
+#endif
+#ifdef MAT_MUD
+#endif
+#ifdef MAT_SAND
+#endif
+#ifdef MAT_GRAVEL
+#endif
+#ifdef MAT_SNOW
+#endif
+#ifdef MAT_ICE
+#endif
+#ifdef MAT_SOUL
+#endif
+#ifdef MAT_NYLIUM
+#endif
+#ifdef MAT_STONE
+#endif
+#ifdef MAT_COBBLE
+#endif
+#ifdef MAT_GRANITE
+#endif
+#ifdef MAT_DEEPSLATE
+#endif
+#ifdef MAT_TUFF
+#endif
+#ifdef MAT_CALCITE
+#endif
+#ifdef MAT_DRIPSTONE
+#endif
+#ifdef MAT_SULFUR
+#endif
+#ifdef MAT_SANDSTONE
+#endif
+#ifdef MAT_BASALT
+#endif
+#ifdef MAT_BLACKSTONE
+#endif
+#ifdef MAT_NETHERRACK
+#endif
+#ifdef MAT_OBSIDIAN
+#endif
+#ifdef MAT_CRYING
+#endif
+#ifdef MAT_BEDROCK
+#endif
+#ifdef MAT_END_STONE
+#endif
+#ifdef MAT_BRICKS
+#endif
+#ifdef MAT_POLISHED
+#endif
+#ifdef MAT_CRYSTALLINE
+#endif
+#ifdef MAT_SMOOTH_STONE
+#endif
+#ifdef MAT_CARVED
+#endif
+#ifdef MAT_CONCRETE
+#endif
+#ifdef MAT_TERRACOTTA
+#endif
+#ifdef MAT_GLAZED
+#endif
+#ifdef MAT_WOOL
+#endif
+#ifdef MAT_LOG
+#endif
+#ifdef MAT_STRIPPED
+#endif
+#ifdef MAT_PLANKS
+#endif
+#ifdef MAT_LEAVES
+#endif
+#ifdef MAT_GOURD
+#endif
+#ifdef MAT_JACK
+#endif
+#ifdef MAT_HAY
+#endif
+#ifdef MAT_KELP
+#endif
+#ifdef MAT_COMB
+#endif
+#ifdef MAT_SPONGE
+#endif
+#ifdef MAT_WART
+#endif
+#ifdef MAT_BONE
+#endif
+#ifdef MAT_IRON
+#endif
+#ifdef MAT_GOLD
+#endif
+#ifdef MAT_COPPER
+#endif
+#ifdef MAT_DIAMOND
+#endif
+#ifdef MAT_EMERALD
+#endif
+#ifdef MAT_AMETHYST
+#endif
+#ifdef MAT_CLUSTER
+#endif
+#ifdef MAT_LAPIS
+#endif
+#ifdef MAT_REDSTONE
+#endif
+#ifdef MAT_COAL
+#endif
+#ifdef MAT_ORE_COAL
+#endif
+#ifdef MAT_ORE_IRON
+#endif
+#ifdef MAT_ORE_COPPER
+#endif
+#ifdef MAT_ORE_GOLD
+#endif
+#ifdef MAT_ORE_REDSTONE
+#endif
+#ifdef MAT_ORE_LAPIS
+#endif
+#ifdef MAT_ORE_DIAMOND
+#endif
+#ifdef MAT_ORE_EMERALD
+#endif
+#ifdef MAT_ORE_QUARTZ
+#endif
+#ifdef MAT_DEBRIS
+#endif
+#ifdef MAT_GLOWSTONE
+#endif
+#ifdef MAT_SEA_LANTERN
+#endif
+#ifdef MAT_SHROOMLIGHT
+#endif
+#ifdef MAT_FROGLIGHT
+#endif
+#ifdef MAT_MAGMA
+#endif
+#ifdef MAT_SCULK
+#endif
+#ifdef MAT_LAVA
+#endif
+#ifdef MAT_CAMPFIRE
+#endif
+#ifdef MAT_DRAGON_EGG
+#endif
+#ifdef MAT_ICICLE
 #endif
 #ifdef ORE_GLOW
 #endif

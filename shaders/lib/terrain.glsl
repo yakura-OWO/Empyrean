@@ -372,6 +372,10 @@ vec3 knit(vec2 q) {
 }
 // Polished marble: pale, clouded stone crossed by veins that run on from block to block. vein: 0..1
 vec3 marble(vec3 base, vec2 q, vec4 M, vec4 F, float px, out float vein) {
+#if QUARTZ_STYLE == 1         // quartz: milky white, clouds inside and a few bright grains, no veins
+    float cloud = nz(q * K(1.0 / 5.0), 0.20).r * 0.5 + M.r * 0.35 + M.a * 0.15, grain = smoothstep(0.70, 0.86, F.a) * (1.0 - smoothstep(0.004, 0.020, px)); vein = 0.0;
+    return base * (0.92 + 0.14 * smoothstep(0.30, 0.70, cloud)) * mix(vec3(1.0, 0.985, 0.965), vec3(0.965, 0.985, 1.0), smoothstep(0.35, 0.65, M.g)) * (1.0 + 0.10 * grain);
+#endif
     vec4 W = nz(q * K(1.0 / 7.0), 0.15);
     // long slanting cracks, bent by the noise: distance to the next one, in blocks
     float t = dot(q, vec2(K(0.34), K(0.50))) + (W.r - 0.5) * 1.3 + (M.r - 0.5) * 0.20 + (F.r - 0.5) * 0.020, u = dot(q, vec2(K(0.70), K(-0.38))) + (W.a - 0.5) * 1.5 + (M.a - 0.5) * 0.22 + (F.a - 0.5) * 0.020;
@@ -673,7 +677,7 @@ bool isLoose(int id) { return isSoft(id) || id == ID_DIRT || id == ID_GRASS || i
 // Ground at a place next to this one, 0: none, or covered by another block: that border is a corner, not a transition
 int groundAt(ivec3 p, ivec3 n) {
     int id = int(texelFetch(voxelSampler, p, 0).r); id = id == VX_SAND ? ID_SAND : id == VX_SNOW ? ID_SNOW : id;
-    if (!isGround(id)) return 0;
+    if (!isGround(id) || drawnAs(id) != id || keepsSprite(id)) return 0;
     int above = int(texelFetch(voxelSampler, p + n, 0).r); return above == 0 || above == ID_PARTIAL || above == ID_WATER ? id : 0;
 }
 // Which block shows at this point. Beds of rock reach into each other sideways and hardly up or down. Loose ground spreads over the rock next to it and
@@ -682,7 +686,7 @@ int groundAt(ivec3 p, ivec3 n) {
 // over: how far a helper pixel lies beyond the edge of its face, in blocks
 bool blendBlock(int me, vec3 scene, vec3 N, vec2 q, vec2 over, vec3 T, vec3 B, out int id, out vec4 spr, out vec4 wash) {
     id = 0; spr = wash = vec4(0.0); float k = 1.0 - smoothstep(50.0, 62.0, length(scene)); vec3 v = sceneToVoxel(scene) - N * 0.1;
-    if (k <= 0.0 || !inVoxel(v)) return false;
+    if (k <= 0.0 || !inVoxel(v) || keepsSprite(me)) return false;
     bool wall = abs(N.y) < 0.5, loose = isLoose(me); vec3 own = v - T * over.x - B * over.y; ivec3 p = ivec3(floor(own)), n = ivec3(round(N)), t = ivec3(round(T)), b = ivec3(round(B));
     vec2 f = fract(vec2(dot(own, T), dot(own, B))) + over; float d = 1.0, down = 0.0; ivec3 at = p; int g = 0, h[12]; bool other = false;
     for (int i = 0; i < 12; i++) h[i] = int(texelFetch(voxelSampler, p + t * (i % 3 - 1) + b * (i / 3 - 2), 0).r);         // two blocks above, one above, this one and one below. All at once: asking one by one takes longer

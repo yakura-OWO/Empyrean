@@ -47,7 +47,7 @@ float tuftBlades(float d) { return max(6.0 / (1.0 + d * d / (TUFT_NEAR * TUFT_NE
 #if defined GEM_SPIKES && !defined CUTOUT_PASS
 #define SPIKES
 #endif
-#ifdef LUSH_LEAVES
+#if defined LUSH_LEAVES && defined MAT_LEAVES
 #define SPRIGS
 #ifndef SOLID_PASS
 #define CROWNS      // leaf blocks
