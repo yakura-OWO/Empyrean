@@ -198,7 +198,7 @@ The appearance and particles of vanilla fireworks have been redesigned, and thei
 
 ## Performance
 
-The settings menu is available in English and Traditional Chinese, with six quality presets.
+The settings menu is available in English, Simplified Chinese and Traditional Chinese, with six quality presets.
 
 **Turbo / Low / Medium / High / Ultra / Cinema**
 
