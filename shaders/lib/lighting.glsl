@@ -62,7 +62,9 @@ vec3 shadeDiffuse(Surface s, vec3 scenePos, vec3 V, vec3 shadow, float thick, ve
     vec3 E = vec3(0.0);
 #ifndef DIM_NETHER
     float diff = sat(ndl);
-    E += sun * diff * shadow;
+    // Against a low sun one sees the back of every leaf, and edge on, where the highlight turns into a mirror and a meadow into a white sheet: leaves are too rough for that
+    float leaf = s.sss > 0.0 ? smoothstep(0.15, 0.35, s.roughness) * smoothstep(0.2, 0.9, dot(-V, L)) : 0.0;
+    E += sun * diff * shadow * (1.0 - 0.4 * leaf);
     if (s.sss > 0.0) {
         float through = exp(-thick * (2.2 / (s.sss * max(SUBSURFACE, 0.01)))) * s.sss * SUBSURFACE;
         float fw = 0.35 + 2.4 * phaseHG(dot(-V, L), 0.55) * PI;
@@ -87,7 +89,7 @@ vec3 shadeDiffuse(Surface s, vec3 scenePos, vec3 V, vec3 shadow, float thick, ve
     vec3 col = s.albedo * (E / PI + gi) * (1.0 - s.metal * (1.0 - METAL_DIFFUSE));
     col += s.albedo * s.emission * 9.0 * EMISSION_STRENGTH;
 #ifndef DIM_NETHER
-    if (ndl > 0.0) col += sun * shadow * specGGX(s.N, V, L, s.F0, s.roughness);
+    if (ndl > 0.0) col += sun * shadow * specGGX(s.N, V, L, s.F0, s.roughness) * (1.0 - 0.93 * leaf);
 #endif
     return col;
 }
