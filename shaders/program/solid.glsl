@@ -268,6 +268,18 @@ float texelHeight(vec2 p, vec2 as) { return luma(textureLod(gtexture, clamp(p, s
 uniform usampler3D voxelSampler;
 #include "/lib/gate.glsl"
 int gateRun(ivec3 p, ivec3 s) { int n = 0; for (; n < 3; n++) { p += s; if (texelFetch(voxelSampler, clamp(p, ivec3(0), VOXEL_DIM - 1), 0).r != 0u) break; } return n; }
+#ifdef DIM_END
+// Next to stone the portal keeps the starry skin it has in the game, or the pillar in the middle of the exit portal would end in mid-air. 1: only stars, 0: clear
+float gateSkin(vec3 v, vec2 w) {
+    float d = 1.0; vec2 f = fract(v.xz);
+    for (int i = 0; i < 9; i++) {
+        ivec2 o = ivec2(i % 3, i / 3) - 1; vec3 at = v + vec3(o.x, 0.0, o.y); if (i == 4 || !inVoxel(at) || !stopsRay(int(texelFetch(voxelSampler, ivec3(floor(at)), 0).r))) continue;
+        d = min(d, length(max(vec2(o) - f, f - vec2(o) - 1.0) * vec2(notEqual(o, ivec2(0)))));
+    }
+    float t = frameTimeCounter * 0.004, n = textureLod(noisetex, w / 9.0 + t, 0.0).r * 0.6 + textureLod(noisetex, w / 3.1 - t * 1.7, 0.0).a * 0.4;
+    return smoothstep(0.44, 0.14, d + (n - 0.5) * 0.70);
+}
+#endif
 // Down through an end portal, or into a gateway: out to the islands around
 vec3 gateWindow(vec3 d) {
     vec3 v = sceneToVoxel(scenePos), b = floor(v), w = v - vec3(VOXEL_DIM) * 0.5 + floor(cameraPosition); bool pool = abs(nrm.y) > 0.5 && abs(fract(v.y) - 0.5) < 0.4;
@@ -1188,11 +1200,16 @@ void main() {
 #ifdef GB_BLOCK
     if (bid == ID_END_PORTAL) {
 #ifdef GATE
-        outEmit.rgb = gateWindow(normalize(scenePos - eyeOffset())); smoothness = f0 = 0.0;
+        vec3 through = normalize(scenePos - eyeOffset()); alb = vec3(0.0); smoothness = f0 = 0.0;
+        outEmit.rgb = gateWindow(through);
+#ifdef DIM_END
+        if (gN.y > 0.5) { vec3 v = sceneToVoxel(scenePos); outEmit.rgb = mix(outEmit.rgb, portalStars(through) * 1.5, gateSkin(v, v.xz - vec2(VOXEL_DIM.xz) * 0.5 + floor(cameraPosition.xz))); }
+#endif
 #else
+        alb = vec3(0.0);
         outEmit.rgb = portalStars(normalize(scenePos - eyeOffset())) * 6.0; smoothness = 0.9;
 #endif
-        alb = vec3(0.0); emission = 0.0;
+        emission = 0.0;
     }
 #endif
     // keep shading normals facing the viewer so grazing speculars do not go black
