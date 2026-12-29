@@ -4,6 +4,8 @@ uniform sampler2D shadowtex0, shadowtex1, shadowcolor0;
 uniform usampler2D glassSampler;
 
 const float SHADOW_Z = 0.25;
+bool ownHand = false;       // set for the hand in the first person: the body of the player, whose arms swing, throws no shadow on it
+bool ownBody(vec2 uv) { return ownHand && abs(texelFetch(shadowcolor0, ivec2(uv * vec2(textureSize(shadowcolor0, 0))), 0).a - 0.75) < 0.1; }
 float shadowDistort(vec2 p) { return length(p) * 0.90 + 0.10; }
 vec3 shadowClip(vec3 scenePos) {    // undistorted shadow clip space
     return (shadowProjection * (shadowModelView * vec4(scenePos, 1.0))).xyz;
@@ -26,6 +28,7 @@ vec3 shadowTint(vec2 uv, float depthBlocks) {
 vec3 shadowHardClip(vec3 c) {       // one tap, used by fog and forward passes
     vec3 uv = shadowUV(c);
     if (any(greaterThan(abs(uv - 0.5), vec3(0.5)))) return vec3(1.0);
+    if (ownBody(uv.xy)) return vec3(1.0);
     float z = uv.z - 0.00015;
 #ifdef COLORED_SHADOWS
     float z0 = textureLod(shadowtex0, uv.xy, 0.0).r;            // water and glass included: what is lit here needs no second look
@@ -61,7 +64,7 @@ vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, vec2 noise, out float sssDepth
         float r = i == 0 ? 0.0 : sqrt((float(i) + j0) / float(BN)), a = a0 + float(i) * 2.3999632;
         vec2 o = vec2(cos(a), sin(a)) * r * search * u2c;
         vec2 uv = (c.xy + o) / shadowDistort(c.xy + o) * 0.5 + 0.5;
-        float z = textureLod(shadowtex0, uv, 0.0).r;
+        float z = ownBody(uv) ? 1.0 : textureLod(shadowtex0, uv, 0.0).r;
         float d = (zRef - z) * zb;
         ssum += max(d, 0.0);
         if (zRef - bias > z) { bsum += d; bcnt += 1.0; }
@@ -79,6 +82,7 @@ vec3 shadowSoft(vec3 scenePos, vec3 n, float ndl, vec2 noise, out float sssDepth
         vec2 o = vec2(cos(a), sin(a)) * r * pen * u2c;
         vec2 uv = (c.xy + o) / shadowDistort(c.xy + o) * 0.5 + 0.5;
         float z = zRef - bias - r * pen * 0.35 / zb;
+        if (ownBody(uv)) { sum += 1.0; continue; }         // nothing lies between the body and the sun, or that would be in the map
 #ifdef COLORED_SHADOWS
         float z0 = textureLod(shadowtex0, uv, 0.0).r;
         if (z <= z0) sum += 1.0; else if (z <= textureLod(shadowtex1, uv, 0.0).r) sum += shadowTint(uv, (z - z0) * zb);

@@ -111,6 +111,7 @@ void main() {
         float relief = clamp(1.0 + 1.5 * dot(s.N - gN, from), 0.35, 1.7);
         ao *= relief; gi *= relief;
     }
+    ownHand = hand;
     float thick; vec3 sh = sunShadow(scene, s.N, gN, s.sss, s.lm.y, thick);
     vec3 col = shadeDiffuse(s, scene, -rd, sh, thick, gi, ao);
     if (showCount().x > 0) col += s.albedo * (1.0 - 0.7 * s.metal) / PI * showLight(scene, s.sss > 0.9 ? gN : s.N) * ao * smoothstep(0.30, 0.95, s.lm.y);          // fireworks

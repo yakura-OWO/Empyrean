@@ -17,6 +17,8 @@ flat out int bid;
 flat out vec2 mid;
 flat out float facing;
 flat out float leafy;
+flat out float own;
+uniform int entityId;           // see entity.properties
 uniform int renderStage;
 uniform sampler2D gtexture;
 #include "/lib/waving.glsl"
@@ -38,7 +40,7 @@ layout(rgba16) writeonly uniform image3D sideImg;
 void main() {
     uv = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     tint = gl_Color;
-    bid = 0; leafy = 1.0;
+    bid = 0; leafy = 1.0; own = entityId == 2 ? 1.0 : 0.0;
     mid = mc_midTexCoord.xy;
     facing = dot(mat3(shadowModelViewInverse) * (gl_NormalMatrix * gl_Normal), lightDirW);
     vec3 sp = (shadowModelViewInverse * (gl_ModelViewMatrix * gl_Vertex)).xyz;
@@ -122,6 +124,7 @@ flat in int bid;
 flat in vec2 mid;
 flat in float facing;
 flat in float leafy;
+flat in float own;
 uniform sampler2D gtexture;
 #if defined SH_WATER && defined COLORED_SHADOWS
 uniform sampler2D shadowtex1;
@@ -173,6 +176,6 @@ void main() {
         }
 #endif
     }
-    outCol = vec4(sqrt(col), 1.0);
+    outCol = vec4(sqrt(col), own > 0.5 ? 0.75 : 1.0);          // the mark of the own body, see ownBody()
 }
 #endif

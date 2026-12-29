@@ -16,6 +16,9 @@ bool isLate() { return texelFetch(burstSampler, LIT_NOTE, 0).r == float(frameCou
 vec3 lightNow(vec3 alb, vec3 N, vec3 gN, float smoothness, float f0, float emission, float sss, float ao) {
     Surface s; s.albedo = alb; s.N = N; s.roughness = max(sq(1.0 - smoothness), 0.002); s.metal = f0 > 0.898 ? 1.0 : 0.0;
     s.F0 = mix(vec3(max(f0, 0.02)), alb, s.metal); s.emission = emission; s.sss = sss; s.lm = lm;
+#ifdef GB_HAND
+    ownHand = true;
+#endif
     vec3 V = normalize(eyeOffset() - scenePos); float thick; vec3 sh = sunShadow(scenePos, N, gN, sss, lm.y, thick), col = shadeDiffuse(s, scenePos, V, sh, thick, vec3(0.0), ao);
     // the mirror of the later passes only knows what was there before
     float shine = smoothstep(0.35, 0.75, smoothness);

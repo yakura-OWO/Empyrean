@@ -268,6 +268,9 @@ void main() {
         c.a = 0.42 + 0.12 * b.x;
     }
 #endif
+#ifdef GB_HANDWATER
+    ownHand = true;
+#endif
     vec3 sh = shadowHard(scenePos + N * 0.06) * cloudShadow(wp, lightDirW);
     if (shadowFade(scenePos) >= 1.0) sh = vec3(smoothstep(0.8, 0.95, lm.y));
     vec3 col = shadeDiffuse(s, scenePos, V, sh, 1.0 - luma(sh), vec3(0.0), 1.0);
