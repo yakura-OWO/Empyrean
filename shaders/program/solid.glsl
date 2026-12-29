@@ -374,11 +374,11 @@ Leaf foliage(vec2 p, bool needles, float grow) {
 #include "/lib/metal.glsl"
 #endif
 // Continuous material under a toned down sprite. mean: average colour of the sprite, tex: this texel
-void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, float dist, mat2x3 tb, inout vec3 alb, inout vec3 N, inout float smoothness) {
+void seamlessMaterial(int id, vec3 mean, vec3 tex, vec3 wp, vec3 gN, vec3 V, vec3 L, float dist, mat2x3 tb, inout vec3 alb, inout vec3 N, inout float smoothness) {
     vec3 T = tb[0], B = tb[1];
     vec2 q = vec2(dot(wp, T), dot(wp, B));
     float near1 = 1.0 - smoothstep(40.0, 140.0, dist);
-    vec3 r = refract(-V, gN, 1.0 / (id == ID_ICE ? 1.31 : 1.9)), L = lightDirW;        // view ray inside the block
+    vec3 r = refract(-V, gN, 1.0 / (id == ID_ICE ? 1.31 : 1.9));        // view ray inside the block
     if (id == ID_ICE) {         // dense ice: pale veins and haze at several depths below the mirror
         float haze = NZ(q * 0.03125, 0.03).r, veins = 0.0;
         vec2 rq = vec2(dot(r, T), dot(r, B)) / max(-dot(r, gN), 0.3);
@@ -954,12 +954,17 @@ void main() {
         vec3 e = eyeOffset() - scenePos; float dist = length(e);
 #ifdef GB_TERRAIN
         vec3 mT = normalize(cross(abs(gN.y) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0), gN)), mB = cross(gN, mT), mp = scenePos + fract(cameraPosition) + mod(floor(cameraPosition), 128.0);
-#else       // items: pattern fixed to the face, which spans one block
+#else       // items: pattern fixed to the face, which spans one block. Worked out in the axes of the face, or every turn of the head would cut the crystals anew
         vec3 mT = normalize(tangent.xyz - gN * dot(gN, tangent.xyz) + 1e-5), mB = cross(gN, mT);
         vec2 l = (uv - sprite.xy) / max(sprite.zw, vec2(1e-6)) * 0.5;
-        vec3 mp = mT * l.x + mB * l.y;
+        mat3 face = mat3(mT, mB, gN);
 #endif
-        seamlessMaterial(bid, toLinear(textureLod(gtexture, sprite.xy, 4.0).rgb), toLinear(c.rgb / max(tint.rgb, 0.05)), mp, gN, e / dist, dist, mat2x3(mT, mB), alb, N, smoothness);
+        vec3 mean = toLinear(textureLod(gtexture, sprite.xy, 4.0).rgb), tex = toLinear(c.rgb / max(tint.rgb, 0.05));
+#ifdef GB_TERRAIN
+        seamlessMaterial(bid, mean, tex, mp, gN, e / dist, lightDirW, dist, mat2x3(mT, mB), alb, N, smoothness);
+#else
+        vec3 n = vec3(0.0, 0.0, 1.0); seamlessMaterial(bid, mean, tex, vec3(l, 0.0), n, e / dist * face, lightDirW * face, dist, mat2x3(1.0), alb, n, smoothness); N = normalize(face * n);
+#endif
 #ifdef WORN_METAL
         if (isMetal(bid)) f0 = wornF0;
 #endif
